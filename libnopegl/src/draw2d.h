@@ -125,7 +125,7 @@ struct draw2d {
 
 void ngli_draw2d_init(struct draw2d *s);
 
-/* Build the program of node; stroke_node may be NULL */
+/* Build the program of node; fill_node and stroke_node may be NULL */
 int ngli_draw2d_craft(struct draw2d *s, struct ngl_node *node,
                       struct ngl_node *fill_node, struct ngl_node *stroke_node,
                       const struct draw2d_params *params);

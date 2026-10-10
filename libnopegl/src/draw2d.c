@@ -42,7 +42,10 @@
 #include "helper_noise_glsl.h"
 #include "helper_srgb_glsl.h"
 
-/* ngli_stroke() for the no-stroke case: transparent */
+/* ngli_color() and ngli_stroke() without paint: transparent */
+static const char no_fill_glsl[] =
+    "vec4 ngli_color(const ngl_FragmentInput frag) { return vec4(0.0); }\n";
+
 static const char no_stroke_glsl[] =
     "vec4 ngli_stroke(const ngl_FragmentInput frag) { return vec4(0.0); }\n";
 
@@ -255,21 +258,26 @@ static int write_fragment_shader(struct draw2d *s, const struct draw2d_params *p
     ngli_shader2d_write_header(&s->shader, b);
     write_fragment_input(b, "fill");
     write_fragment_input(b, "stroke");
-    if (fill_paint->texture)
+    if (fill_paint && fill_paint->texture)
         ngli_shader2d_write_texture_helpers(b, paint_texture_names[PAINT_SHADER_ROLE_FILL]);
     if (stroke_paint && stroke_paint->texture)
         ngli_shader2d_write_texture_helpers(b, paint_texture_names[PAINT_SHADER_ROLE_STROKE]);
-    const uint32_t helper_flags = fill_paint->helper_flags | (stroke_paint ? stroke_paint->helper_flags : 0);
+    const uint32_t helper_flags = (fill_paint ? fill_paint->helper_flags : 0) |
+                                  (stroke_paint ? stroke_paint->helper_flags : 0);
     if (helper_flags & PAINT_HELPER_MISC_UTILS) ngli_bstr_print(b, helper_misc_utils_glsl);
     if (helper_flags & PAINT_HELPER_NOISE)      ngli_bstr_print(b, helper_noise_glsl);
     if (helper_flags & PAINT_HELPER_SRGB)       ngli_bstr_print(b, helper_srgb_glsl);
 
-    int ret = ngli_paint_glsl_write(b, fill_paint, PAINT_SHADER_ROLE_FILL,
-                                    fill_paint->color_output_count ? "ngli_colors" : "ngli_color");
-    if (ret >= 0 && fill_paint->color_output_count) {
+    const size_t nb_outputs = fill_paint ? fill_paint->color_output_count : 0;
+    int ret = 0;
+    if (fill_paint)
+        ret = ngli_paint_glsl_write(b, fill_paint, PAINT_SHADER_ROLE_FILL, nb_outputs ? "ngli_colors" : "ngli_color");
+    else
+        ngli_bstr_print(b, no_fill_glsl);
+    if (ret >= 0 && nb_outputs) {
         ngli_bstr_print(b, "void main() { ngli_colors(ngli_fill_fragment_input()); }\n");
     } else if (ret >= 0) {
-        if (stroke_paint && fill_paint->custom && stroke_paint->custom &&
+        if (stroke_paint && fill_paint && fill_paint->custom && stroke_paint->custom &&
             fill_paint->texture == stroke_paint->texture &&
             !strcmp(fill_paint->glsl, stroke_paint->glsl)) {
             ngli_bstr_print(b, "vec4 ngli_stroke(const ngl_FragmentInput frag) { return ngli_color(frag); }\n");
@@ -290,6 +298,12 @@ static int write_fragment_shader(struct draw2d *s, const struct draw2d_params *p
     }
     ngli_bstr_freep(&b);
     return ret;
+}
+
+/* A resource of the stroke paint also bound by the fill paint, declared by the fill */
+static int is_fill_resource(const struct draw2d *s, const char *name)
+{
+    return s->fill_paint && ngli_paint_get_custom_resource(s->fill_paint, name);
 }
 
 static int push_uniform(struct draw2d *s, const char *name, enum ngpu_type type,
@@ -320,7 +334,7 @@ static int add_paint_uniforms(struct draw2d *s, const struct paint_info *paint, 
     }
     for (size_t i = 0; i < paint->custom_uniforms.count; i++) {
         const struct paint_custom_uniform_def *def = &paint->custom_uniforms.data[i];
-        if (role == PAINT_SHADER_ROLE_STROKE && ngli_paint_get_custom_resource(s->fill_paint, def->name))
+        if (role == PAINT_SHADER_ROLE_STROKE && is_fill_resource(s, def->name))
             continue;
         int ret = push_uniform(s, def->name, def->type, NULL, def->node);
         if (ret < 0)
@@ -355,7 +369,7 @@ static int add_paint_textures(struct draw2d *s, struct texture_darray *textures,
     }
     for (size_t i = 0; i < paint->custom_textures.count; i++) {
         const struct paint_custom_texture_def *def = &paint->custom_textures.data[i];
-        if (role == PAINT_SHADER_ROLE_STROKE && ngli_paint_get_custom_resource(s->fill_paint, def->name))
+        if (role == PAINT_SHADER_ROLE_STROKE && is_fill_resource(s, def->name))
             continue;
         int ret = push_texture(textures, def->name, def->texture_node);
         if (ret < 0)
@@ -370,7 +384,7 @@ static int add_paint_blocks(struct draw2d *s, struct block_darray *blocks, const
     struct ngpu_ctx *gpu_ctx = s->ctx->gpu_ctx;
     for (size_t i = 0; i < paint->custom_blocks.count; i++) {
         const struct paint_custom_block_def *def = &paint->custom_blocks.data[i];
-        if (role == PAINT_SHADER_ROLE_STROKE && ngli_paint_get_custom_resource(s->fill_paint, def->name))
+        if (role == PAINT_SHADER_ROLE_STROKE && is_fill_resource(s, def->name))
             continue;
         struct block_info *block_info = def->node->priv_data;
         struct ngpu_block_desc *block = &block_info->block;
@@ -459,7 +473,7 @@ static int craft_program(struct draw2d *s, const struct ngl_node *node, const st
         return ret;
 
     ngpu_block_desc_init(gpu_ctx, &s->user_block_desc, NGPU_BLOCK_LAYOUT_STD140);
-    if ((ret = add_paint_uniforms(s, fill_paint, PAINT_SHADER_ROLE_FILL)) < 0 ||
+    if ((fill_paint && (ret = add_paint_uniforms(s, fill_paint, PAINT_SHADER_ROLE_FILL)) < 0) ||
         (stroke_paint && (ret = add_paint_uniforms(s, stroke_paint, PAINT_SHADER_ROLE_STROKE)) < 0))
         return ret;
     if (s->uniforms.count) {
@@ -469,11 +483,11 @@ static int craft_program(struct draw2d *s, const struct ngl_node *node, const st
             return ret;
     }
 
-    if ((ret = add_paint_blocks(s, blocks, fill_paint, PAINT_SHADER_ROLE_FILL)) < 0 ||
+    if ((fill_paint && (ret = add_paint_blocks(s, blocks, fill_paint, PAINT_SHADER_ROLE_FILL)) < 0) ||
         (stroke_paint && (ret = add_paint_blocks(s, blocks, stroke_paint, PAINT_SHADER_ROLE_STROKE)) < 0))
         return ret;
 
-    if ((ret = add_paint_textures(s, textures, fill_paint, PAINT_SHADER_ROLE_FILL)) < 0 ||
+    if ((fill_paint && (ret = add_paint_textures(s, textures, fill_paint, PAINT_SHADER_ROLE_FILL)) < 0) ||
         (stroke_paint && (ret = add_paint_textures(s, textures, stroke_paint, PAINT_SHADER_ROLE_STROKE)) < 0))
         return ret;
     for (size_t i = 0; i < params->nb_textures; i++) {
@@ -506,7 +520,7 @@ static int craft_program(struct draw2d *s, const struct ngl_node *node, const st
         .nb_blocks        = blocks->count,
         .vert_out_vars    = s->shader.varyings.data,
         .nb_vert_out_vars = s->shader.varyings.count,
-        .nb_frag_output   = fill_paint->color_output_count,
+        .nb_frag_output   = fill_paint ? fill_paint->color_output_count : 0,
     };
 
     s->crafter = ngpu_pgcraft_create(gpu_ctx);
@@ -517,7 +531,8 @@ static int craft_program(struct draw2d *s, const struct ngl_node *node, const st
     if (ret < 0) {
         const struct stroke2d_info *stroke = s->stroke;
         LOG(ERROR, "%s %s: GLSL source 1 is fill %s; source 2 is stroke %s",
-            node->cls->name, node->label, fill_node->label, stroke ? stroke->paint->label : "(none)");
+            node->cls->name, node->label, fill_node ? fill_node->label : "(none)",
+            stroke ? stroke->paint->label : "(none)");
         return ret;
     }
 
@@ -535,10 +550,10 @@ int ngli_draw2d_craft(struct draw2d *s, struct ngl_node *node,
     s->ctx = node->ctx;
     s->topology = params->topology;
 
-    const struct paint_info *fill_paint = fill_node->priv_data;
+    const struct paint_info *fill_paint = fill_node ? fill_node->priv_data : NULL;
     const struct stroke2d_info *stroke = stroke_node ? ngli_stroke2d_get_info(stroke_node) : NULL;
     const struct paint_info *stroke_paint = stroke ? stroke->paint->priv_data : NULL;
-    if (fill_paint->color_output_count && stroke_paint) {
+    if (fill_paint && fill_paint->color_output_count && stroke_paint) {
         LOG(ERROR, "%s.stroke is not supported with a multi-render-target CustomPaint", node->cls->name);
         return NGL_ERROR_INVALID_USAGE;
     }
@@ -546,7 +561,7 @@ int ngli_draw2d_craft(struct draw2d *s, struct ngl_node *node,
         LOG(ERROR, "a Stroke2D paint cannot be a multi-render-target CustomPaint");
         return NGL_ERROR_INVALID_USAGE;
     }
-    int ret = ngli_paint_check_compatible(fill_paint, stroke_paint);
+    int ret = fill_paint ? ngli_paint_check_compatible(fill_paint, stroke_paint) : 0;
     if (ret < 0)
         return ret;
     s->fill_paint = fill_paint;
@@ -604,7 +619,7 @@ static int register_paint_images(struct draw2d *s)
         }
         for (size_t j = 0; j < paint->custom_textures.count; j++) {
             const struct paint_custom_texture_def *ct = &paint->custom_textures.data[j];
-            if (i == PAINT_SHADER_ROLE_STROKE && ngli_paint_get_custom_resource(s->fill_paint, ct->name))
+            if (i == PAINT_SHADER_ROLE_STROKE && is_fill_resource(s, ct->name))
                 continue;
             const struct texture_info *info = ngli_node_texture_get_texture_info(ct->texture_node);
             int ret = ngli_pipeline_set_image_source(s->pipeline, image_index++, info->resource);
@@ -619,7 +634,7 @@ static int register_paint_blocks(struct draw2d *s, const struct paint_info *pain
 {
     for (size_t i = 0; i < paint->custom_blocks.count; i++) {
         const struct paint_custom_block_def *def = &paint->custom_blocks.data[i];
-        if (role == PAINT_SHADER_ROLE_STROKE && ngli_paint_get_custom_resource(s->fill_paint, def->name))
+        if (role == PAINT_SHADER_ROLE_STROKE && is_fill_resource(s, def->name))
             continue;
         const struct block_info *info = def->node->priv_data;
         const int32_t index = ngpu_pgcraft_get_block_index(s->crafter, def->name, NGPU_PROGRAM_STAGE_FRAG);
@@ -662,7 +677,7 @@ int ngli_draw2d_prepare(struct draw2d *s, const struct ngpu_rendertarget_layout 
         return ret;
 
     if ((ret = register_paint_images(s)) < 0 ||
-        (ret = register_paint_blocks(s, s->fill_paint, PAINT_SHADER_ROLE_FILL)) < 0 ||
+        (s->fill_paint && (ret = register_paint_blocks(s, s->fill_paint, PAINT_SHADER_ROLE_FILL)) < 0) ||
         (s->stroke_paint && (ret = register_paint_blocks(s, s->stroke_paint, PAINT_SHADER_ROLE_STROKE)) < 0))
         return ret;
 
@@ -725,7 +740,7 @@ int ngli_draw2d_draw(struct draw2d *s, const struct draw2d_state *state,
     struct ngl_ctx *ctx = s->ctx;
     struct ngpu_ctx *gpu_ctx = ctx->gpu_ctx;
     const struct paint_info *fill_paint = s->fill_paint;
-    const struct paint_base_opts *fill_opts = fill_paint->opts;
+    const struct paint_base_opts *fill_opts = fill_paint ? fill_paint->opts : NULL;
     const struct paint_info *stroke_paint = s->stroke_paint;
     const struct paint_base_opts *stroke_opts = stroke_paint ? stroke_paint->opts : NULL;
     const float *rect = state->paint_rect;
@@ -738,7 +753,7 @@ int ngli_draw2d_draw(struct draw2d *s, const struct draw2d_state *state,
 
     float zoom = state->content.zoom > 0.f ? state->content.zoom : 1.f;
     float translate[2] = {state->content.translate[0], state->content.translate[1]};
-    if (fill_opts->scaling == PAINT_SCALING_FIT) {
+    if (fill_opts && fill_opts->scaling == PAINT_SCALING_FIT) {
         zoom = 1.f;
         const float max_tx = (fill_uv_scale[0] - 1.f) * 0.5f;
         const float max_ty = (fill_uv_scale[1] - 1.f) * 0.5f;
@@ -771,11 +786,11 @@ int ngli_draw2d_draw(struct draw2d *s, const struct draw2d_state *state,
     struct draw2d_frag_block common_frag = {
         .paint_size          = {rect[2], rect[3]},
         .opacity             = state->opacity * ctx->opacity_2d,
-        .fill_opacity        = fill_opts->opacity,
+        .fill_opacity        = fill_opts ? fill_opts->opacity : 1.f,
         .stroke_opacity      = stroke_opts ? stroke_opts->opacity : 1.f,
-        .fill_content_wrap   = fill_opts->wrap,
+        .fill_content_wrap   = fill_opts ? fill_opts->wrap : PAINT_WRAP_DEFAULT,
         .stroke_content_wrap = stroke_opts ? stroke_opts->wrap : PAINT_WRAP_DEFAULT,
-        .fill_premult        = fill_opts->premult,
+        .fill_premult        = fill_opts ? fill_opts->premult : 1,
         .stroke_premult      = stroke_opts ? stroke_opts->premult : 1,
         .content_uv          = content_uv,
         .fill_uv             = fill_uv,
