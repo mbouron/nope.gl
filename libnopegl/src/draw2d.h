@@ -48,8 +48,9 @@ struct texture_resource;
  *   - vertex GLSL defining void ngli_vertex(), which calls
  *     ngli_emit_vertex(local_pos, rect_uv) with a position in the node's local
  *     space and its normalized coordinates in the paint rectangle
- *   - fragment GLSL defining vec2 ngli_coverage(), the fill (x) and stroke (y)
- *     coverages of the fragment; the ngli_sdf_* helpers are available
+ *   - fragment GLSL defining ngli_coverage_info ngli_coverage(), with fill and
+ *     stroke coverages and an alpha factor applied after compositing them;
+ *     the ngli_sdf_* helpers are available
  *   - the fields it appends to the vertex and fragment uniform blocks, filled
  *     from C structs with the matching std140 layout
  *   - optional textures and varyings of its own
