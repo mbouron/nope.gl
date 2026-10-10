@@ -271,6 +271,7 @@ lib_src = files(
   'src/text_external.c',
   'src/timerange.c',
   'src/transforms.c',
+  'src/unicode.c',
   'src/utils/conic.c',
   'src/utils/cubic_to_quad.c',
   'src/utils/error.c',
@@ -808,6 +809,11 @@ test_progs = {
   'Path': {
     'exe': 'test_path',
     'src': files('src/test_path.c', 'src/path.c', 'src/log.c', ) + math_utils_src + utils_src,
+  },
+  'Unicode': {
+    'exe': 'test_unicode',
+    'src': files('src/test_unicode.c', 'src/unicode.c'),
+    'args': files('src/data/LineBreakTest.txt', 'src/data/GraphemeBreakTest.txt'),
   },
   '2D shader assembly': {
     'exe': 'test_shader2d',
