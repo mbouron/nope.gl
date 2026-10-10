@@ -34,6 +34,10 @@ struct stroke2d_opts {
     struct ngl_node *width_node;
     float width;
     int alignment;
+    int cap;
+    int join;
+    struct ngl_node *miter_limit_node;
+    float miter_limit;
 };
 
 struct stroke2d_priv {
@@ -50,6 +54,26 @@ static const struct param_choices stroke2d_alignment_choices = {
     },
 };
 
+static const struct param_choices stroke2d_cap_choices = {
+    .name = "stroke2d_cap",
+    .consts = {
+        {"butt",   NGLI_PATH2D_CAP_BUTT,   .desc = NGLI_DOCSTRING("the stroke ends at the contour end")},
+        {"round",  NGLI_PATH2D_CAP_ROUND,  .desc = NGLI_DOCSTRING("a half disk ends the stroke")},
+        {"square", NGLI_PATH2D_CAP_SQUARE, .desc = NGLI_DOCSTRING("the stroke extends past the end by half its width")},
+        {NULL},
+    },
+};
+
+static const struct param_choices stroke2d_join_choices = {
+    .name = "stroke2d_join",
+    .consts = {
+        {"miter", NGLI_PATH2D_JOIN_MITER, .desc = NGLI_DOCSTRING("sharp corner, beveled beyond the miter limit")},
+        {"round", NGLI_PATH2D_JOIN_ROUND, .desc = NGLI_DOCSTRING("rounded corner")},
+        {"bevel", NGLI_PATH2D_JOIN_BEVEL, .desc = NGLI_DOCSTRING("corner cut straight")},
+        {NULL},
+    },
+};
+
 static void update_stroke2d_info(struct ngl_node *node)
 {
     const struct stroke2d_opts *o = node->opts;
@@ -59,21 +83,28 @@ static void update_stroke2d_info(struct ngl_node *node)
         .width_node        = o->width_node,
         .width             = o->width,
         .alignment         = o->alignment,
+        .cap               = (enum path2d_cap)o->cap,
+        .join              = (enum path2d_join)o->join,
+        .miter_limit_node  = o->miter_limit_node,
+        .miter_limit       = o->miter_limit,
     };
 }
 
 /*
- * Only the direct value is rejected: a width driven by a variable node changes
+ * Only the direct values are rejected: values driven by a variable node change
  * over time, so an out of range value must not fail the frame.  Such values are
- * clamped by ngli_stroke2d_get_width() instead.
+ * clamped by ngli_stroke2d_get_width() and ngli_stroke2d_get_miter_limit()
+ * instead.
  */
 static int validate_stroke2d(struct ngl_node *node)
 {
     const struct stroke2d_opts *o = node->opts;
-    if (o->width_node)
-        return 0;
-    if (!isfinite(o->width) || o->width < 0.f) {
+    if (!o->width_node && (!isfinite(o->width) || o->width < 0.f)) {
         LOG(ERROR, "Stroke2D.width must be finite and non-negative");
+        return NGL_ERROR_INVALID_ARG;
+    }
+    if (!o->miter_limit_node && (!isfinite(o->miter_limit) || o->miter_limit < 1.f)) {
+        LOG(ERROR, "Stroke2D.miter_limit must be finite and at least 1");
         return NGL_ERROR_INVALID_ARG;
     }
     return 0;
@@ -122,6 +153,31 @@ static const struct node_param stroke2d_params[] = {
         .choices = &stroke2d_alignment_choices,
         .flags = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
         .desc = NGLI_DOCSTRING("placement relative to the shape boundary"),
+    }, {
+        .key = "cap",
+        .type = NGLI_PARAM_TYPE_SELECT,
+        .offset = OFFSET(cap),
+        .def_value = {.i32 = NGLI_PATH2D_CAP_BUTT},
+        .choices = &stroke2d_cap_choices,
+        .flags = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc = NGLI_DOCSTRING("shape of the ends of open path contours"),
+    }, {
+        .key = "join",
+        .type = NGLI_PARAM_TYPE_SELECT,
+        .offset = OFFSET(join),
+        .def_value = {.i32 = NGLI_PATH2D_JOIN_MITER},
+        .choices = &stroke2d_join_choices,
+        .flags = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc = NGLI_DOCSTRING("shape of the path corners; DrawRect2D corners follow the rectangle"),
+    }, {
+        .key = "miter_limit",
+        .type = NGLI_PARAM_TYPE_F32,
+        .offset = OFFSET(miter_limit_node),
+        .def_value = {.f32 = 4.f},
+        .flags = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .update_func = validate_stroke2d,
+        .desc = NGLI_DOCSTRING("maximum ratio of the miter length to the width, beyond which "
+                               "miter joins are beveled; at least 1"),
     },
     {NULL},
 };
@@ -142,6 +198,12 @@ float ngli_stroke2d_get_outer_edge(const struct stroke2d_info *info)
 
     const float width = ngli_stroke2d_get_width(info);
     return info->alignment == NGLI_STROKE2D_ALIGNMENT_CENTER ? width * 0.5f : width;
+}
+
+float ngli_stroke2d_get_miter_limit(const struct stroke2d_info *info)
+{
+    const float limit = *(const float *)ngli_node_get_data_ptr(info->miter_limit_node, &info->miter_limit);
+    return isfinite(limit) && limit > 1.f ? limit : 1.f;
 }
 
 const struct stroke2d_info *ngli_stroke2d_get_info(const struct ngl_node *node)

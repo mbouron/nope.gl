@@ -23,6 +23,7 @@
 #define NODE_STROKE2D_H
 
 #include "node_paint.h"
+#include "path2d_stroke.h"
 
 struct ngl_node;
 
@@ -37,6 +38,10 @@ struct stroke2d_info {
     struct ngl_node *width_node;
     float width;
     int alignment;
+    enum path2d_cap cap;
+    enum path2d_join join;
+    struct ngl_node *miter_limit_node;
+    float miter_limit;
 };
 
 const struct stroke2d_info *ngli_stroke2d_get_info(const struct ngl_node *node);
@@ -44,5 +49,7 @@ const struct stroke2d_info *ngli_stroke2d_get_info(const struct ngl_node *node);
 float ngli_stroke2d_get_width(const struct stroke2d_info *info);
 
 float ngli_stroke2d_get_outer_edge(const struct stroke2d_info *info);
+
+float ngli_stroke2d_get_miter_limit(const struct stroke2d_info *info);
 
 #endif

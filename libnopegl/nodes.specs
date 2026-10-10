@@ -622,6 +622,34 @@
         "desc": "stroke lies outside the shape boundary"
       }
     ],
+    "stroke2d_cap": [
+      {
+        "name": "butt",
+        "desc": "the stroke ends at the contour end"
+      },
+      {
+        "name": "round",
+        "desc": "a half disk ends the stroke"
+      },
+      {
+        "name": "square",
+        "desc": "the stroke extends past the end by half its width"
+      }
+    ],
+    "stroke2d_join": [
+      {
+        "name": "miter",
+        "desc": "sharp corner, beveled beyond the miter limit"
+      },
+      {
+        "name": "round",
+        "desc": "rounded corner"
+      },
+      {
+        "name": "bevel",
+        "desc": "corner cut straight"
+      }
+    ],
     "paint_wrap": [
       {
         "name": "default",
@@ -3881,6 +3909,29 @@
           "choices": "stroke2d_alignment",
           "flags": ["live"],
           "desc": "placement relative to the shape boundary"
+        },
+        {
+          "name": "cap",
+          "type": "select",
+          "default": "butt",
+          "choices": "stroke2d_cap",
+          "flags": ["live"],
+          "desc": "shape of the ends of open path contours"
+        },
+        {
+          "name": "join",
+          "type": "select",
+          "default": "miter",
+          "choices": "stroke2d_join",
+          "flags": ["live"],
+          "desc": "shape of the path corners; DrawRect2D corners follow the rectangle"
+        },
+        {
+          "name": "miter_limit",
+          "type": "f32",
+          "default": 4.000000,
+          "flags": ["live", "node"],
+          "desc": "maximum ratio of the miter length to the width, beyond which miter joins are beveled; at least 1"
         }
       ]
     },
