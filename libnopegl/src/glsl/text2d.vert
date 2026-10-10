@@ -50,5 +50,6 @@ void ngli_vertex()
     vec2 extent = max(ngli_glyph_rect.zw - ngli_glyph_rect.xy, vec2(1e-20));
     ngli_v_image_uv = mix(ngli_glyph_image_rect.xy, ngli_glyph_image_rect.zw, (em - ngli_glyph_rect.xy) / extent);
     ngli_v_image_rect = ngli_glyph_image_rect;
+    ngli_v_image_layer_offset = ngli_glyph_image_layer_offset;
     ngli_emit_vertex(local_pos, (rest_pos - ngli_paint_rect.xy) / ngli_paint_rect.zw);
 }

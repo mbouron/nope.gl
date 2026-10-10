@@ -31,6 +31,9 @@
 #include "libnopeutil/memory.h"
 #include "libnopeutil/utils.h"
 
+/* Pixels per em of the color glyphs painted from their layers, like the bitmaps of the emoji fonts */
+#define PAINT_PPEM 128
+
 static int face_has_outlines(hb_face_t *face)
 {
     const hb_tag_t tags[] = {
@@ -220,6 +223,48 @@ static void close_path(hb_draw_funcs_t *funcs, void *user, hb_draw_state_t *stat
         s->ret = ngli_path2d_close(s->path);
 }
 
+/* Paint functions only telling whether a glyph paints with the foreground color */
+static void probe_color_line(hb_color_line_t *color_line, int *foreground)
+{
+    hb_color_stop_t stops[16];
+    unsigned int start = 0;
+    unsigned int count;
+    do {
+        count = NGLI_ARRAY_SIZE(stops);
+        const unsigned int nb_stops = hb_color_line_get_color_stops(color_line, start, &count, stops);
+        for (unsigned int i = 0; i < count; i++)
+            *foreground |= stops[i].is_foreground;
+        start += count;
+        if (start >= nb_stops)
+            break;
+    } while (count);
+}
+
+static void probe_color(hb_paint_funcs_t *funcs, void *paint_data, hb_bool_t is_foreground, hb_color_t color,
+                        void *user_data)
+{
+    int *foreground = paint_data;
+    *foreground |= is_foreground;
+}
+
+static void probe_linear_gradient(hb_paint_funcs_t *funcs, void *paint_data, hb_color_line_t *color_line,
+                                  float x0, float y0, float x1, float y1, float x2, float y2, void *user_data)
+{
+    probe_color_line(color_line, paint_data);
+}
+
+static void probe_radial_gradient(hb_paint_funcs_t *funcs, void *paint_data, hb_color_line_t *color_line,
+                                  float x0, float y0, float r0, float x1, float y1, float r1, void *user_data)
+{
+    probe_color_line(color_line, paint_data);
+}
+
+static void probe_sweep_gradient(hb_paint_funcs_t *funcs, void *paint_data, hb_color_line_t *color_line,
+                                 float x0, float y0, float start_angle, float end_angle, void *user_data)
+{
+    probe_color_line(color_line, paint_data);
+}
+
 int ngli_text2d_font_init(struct text2d_font *s, const char *path, int32_t index)
 {
     memset(s, 0, sizeof(*s));
@@ -232,6 +277,8 @@ int ngli_text2d_font_init(struct text2d_font *s, const char *path, int32_t index
     s->color = hb_ot_color_has_png(face) || hb_ot_color_has_layers(face) || hb_ot_color_has_paint(face);
     if (hb_ot_color_has_png(face))
         s->bitmap_ppem = get_largest_strike_ppem(face);
+    /* The bitmaps of a font prevail over its layers */
+    s->paint = !s->bitmap_ppem && (hb_ot_color_has_paint(face) || hb_ot_color_has_layers(face));
     if (!hb_face_get_glyph_count(face) || (!face_has_outlines(face) && !s->bitmap_ppem)) {
         LOG(ERROR, "the font %s is not scalable", path);
         hb_face_destroy(face);
@@ -269,11 +316,25 @@ int ngli_text2d_font_init(struct text2d_font *s, const char *path, int32_t index
     hb_draw_funcs_set_cubic_to_func(s->draw_funcs, cubic_to, NULL, NULL);
     hb_draw_funcs_set_close_path_func(s->draw_funcs, close_path, NULL, NULL);
     hb_draw_funcs_make_immutable(s->draw_funcs);
+
+    if (!s->paint)
+        return 0;
+    s->foreground_funcs = hb_paint_funcs_create();
+    if (s->foreground_funcs == hb_paint_funcs_get_empty()) {
+        s->foreground_funcs = NULL;
+        return NGL_ERROR_MEMORY;
+    }
+    hb_paint_funcs_set_color_func(s->foreground_funcs, probe_color, NULL, NULL);
+    hb_paint_funcs_set_linear_gradient_func(s->foreground_funcs, probe_linear_gradient, NULL, NULL);
+    hb_paint_funcs_set_radial_gradient_func(s->foreground_funcs, probe_radial_gradient, NULL, NULL);
+    hb_paint_funcs_set_sweep_gradient_func(s->foreground_funcs, probe_sweep_gradient, NULL, NULL);
+    hb_paint_funcs_make_immutable(s->foreground_funcs);
     return 0;
 }
 
 void ngli_text2d_font_reset(struct text2d_font *s)
 {
+    hb_paint_funcs_destroy(s->foreground_funcs);
     hb_draw_funcs_destroy(s->draw_funcs);
     hb_font_destroy(s->hb_font);
     memset(s, 0, sizeof(*s));
@@ -292,6 +353,37 @@ int ngli_text2d_font_get_glyph_path(const struct text2d_font *s, uint32_t glyph,
     if (ctx.ret < 0)
         return ctx.ret;
     return dst->contour_open ? ngli_path2d_close(dst) : 0;
+}
+
+/*
+ * The pixels of the layers of a bitmap, images of the same extents: premultiplied
+ * BGRA rows from the bottom up to RGBA rows from the top down
+ */
+static int copy_images(hb_raster_image_t *const *images, uint32_t nb_images, const hb_raster_extents_t *rect,
+                       struct text2d_bitmap *dst)
+{
+    const size_t size = (size_t)rect->width * rect->height * 4;
+    dst->pixels = ngli_calloc(nb_images, size);
+    if (!dst->pixels)
+        return NGL_ERROR_MEMORY;
+    for (uint32_t i = 0; i < nb_images; i++) {
+        const uint8_t *buffer = hb_raster_image_get_buffer(images[i]);
+        uint8_t *pixels = dst->pixels + size * i;
+        for (uint32_t y = 0; y < rect->height; y++) {
+            const uint8_t *src = buffer + (size_t)(rect->height - 1 - y) * rect->stride;
+            uint8_t *row = pixels + (size_t)y * rect->width * 4;
+            for (uint32_t x = 0; x < rect->width; x++) {
+                row[4 * x + 0] = src[4 * x + 2];
+                row[4 * x + 1] = src[4 * x + 1];
+                row[4 * x + 2] = src[4 * x + 0];
+                row[4 * x + 3] = src[4 * x + 3];
+            }
+        }
+    }
+    dst->width = rect->width;
+    dst->height = rect->height;
+    dst->nb_layers = nb_images;
+    return 0;
 }
 
 /*
@@ -327,25 +419,9 @@ static int get_strike_bitmap(const struct text2d_font *s, uint32_t glyph, struct
     if (!rect.width || !rect.height || !hb_font_get_glyph_extents(s->hb_font, source, &extents))
         goto end;
 
-    dst->pixels = ngli_malloc((size_t)rect.width * rect.height * 4);
-    if (!dst->pixels) {
-        ret = NGL_ERROR_MEMORY;
+    ret = copy_images(&image, 1, &rect, dst);
+    if (ret < 0)
         goto end;
-    }
-    /* Premultiplied BGRA rows from the bottom up to RGBA rows from the top down */
-    const uint8_t *buffer = hb_raster_image_get_buffer(image);
-    for (uint32_t y = 0; y < rect.height; y++) {
-        const uint8_t *src = buffer + (size_t)(rect.height - 1 - y) * rect.stride;
-        uint8_t *row = dst->pixels + (size_t)y * rect.width * 4;
-        for (uint32_t x = 0; x < rect.width; x++) {
-            row[4 * x + 0] = src[4 * x + 2];
-            row[4 * x + 1] = src[4 * x + 1];
-            row[4 * x + 2] = src[4 * x + 0];
-            row[4 * x + 3] = src[4 * x + 3];
-        }
-    }
-    dst->width = rect.width;
-    dst->height = rect.height;
 
     /* The glyph extents are the strike bearings in font units: back to whole pixels */
     const float px_per_unit = (float)s->bitmap_ppem / s->units_per_em;
@@ -365,11 +441,93 @@ end:
     return ret;
 }
 
+/* The foregrounds of the layers of the glyphs painted with the foreground color */
+static const hb_color_t layer_foregrounds[] = {
+    HB_COLOR(0, 0, 0, 0),
+    HB_COLOR(0, 0, 0, 255),
+    HB_COLOR(255, 255, 255, 255),
+};
+
+/*
+ * A glyph painted by HarfBuzz from its layers of outlines (COLR), without paint
+ * without bitmap. A glyph painted with the foreground color is painted with
+ * each foreground of the layers.
+ */
+static int paint_bitmap(const struct text2d_font *s, uint32_t glyph, struct text2d_bitmap *dst)
+{
+    hb_raster_paint_t *paint = hb_raster_paint_create_or_fail();
+    if (!paint)
+        return NGL_ERROR_MEMORY;
+    /* Glyph space in pixels */
+    hb_font_t *font = hb_font_create_sub_font(s->hb_font);
+    hb_font_set_scale(font, PAINT_PPEM, PAINT_PPEM);
+
+    /* Whether the glyph paints with the foreground color: a glyph without paint fails below */
+    int foreground = 0;
+    hb_font_paint_glyph_or_fail(font, glyph, s->foreground_funcs, &foreground, 0, HB_COLOR(0, 0, 0, 255));
+    const uint32_t nb_layers = foreground ? NGLI_ARRAY_SIZE(layer_foregrounds) : 1;
+
+    int ret = 0;
+    hb_raster_image_t *images[NGLI_ARRAY_SIZE(layer_foregrounds)] = {NULL};
+    hb_glyph_extents_t extents;
+    hb_bool_t painted = hb_font_get_glyph_extents(font, glyph, &extents);
+    if (!painted)
+        goto end;
+    for (uint32_t i = 0; i < nb_layers; i++) {
+        if (foreground)
+            hb_raster_paint_set_foreground(paint, layer_foregrounds[i]);
+        painted = hb_raster_paint_set_glyph_extents(paint, &extents);
+        if (!painted)
+            goto end;
+        painted = hb_raster_paint_glyph_or_fail(paint, font, glyph);
+        if (!painted)
+            goto end;
+        images[i] = hb_raster_paint_render(paint);
+        if (!images[i]) {
+            ret = NGL_ERROR_MEMORY;
+            goto end;
+        }
+    }
+
+    hb_raster_extents_t rect;
+    hb_raster_image_get_extents(images[0], &rect);
+    if (!rect.width || !rect.height)
+        goto end;
+    for (uint32_t i = 1; i < nb_layers; i++) {
+        hb_raster_extents_t layer_rect;
+        hb_raster_image_get_extents(images[i], &layer_rect);
+        const int same_rect = !memcmp(&layer_rect, &rect, sizeof(rect));
+        if (!same_rect) {
+            LOG(ERROR, "the layers of glyph %u differ in size", glyph);
+            ret = NGL_ERROR_BUG;
+            goto end;
+        }
+    }
+    ret = copy_images(images, nb_layers, &rect, dst);
+    if (ret < 0)
+        goto end;
+    /* The origin of the image is its bottom left corner, y up */
+    const float scale = 1.f / PAINT_PPEM;
+    dst->rect[0] = (float)rect.x_origin * scale;
+    dst->rect[1] = -(float)(rect.y_origin + (int)rect.height) * scale;
+    dst->rect[2] = (float)(rect.x_origin + (int)rect.width) * scale;
+    dst->rect[3] = -(float)rect.y_origin * scale;
+
+end:
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(images); i++)
+        hb_raster_image_destroy(images[i]);
+    hb_font_destroy(font);
+    hb_raster_paint_destroy(paint);
+    return ret;
+}
+
 int ngli_text2d_font_get_glyph_bitmap(const struct text2d_font *s, uint32_t glyph, struct text2d_bitmap *dst)
 {
     memset(dst, 0, sizeof(*dst));
     if (s->bitmap_ppem)
         return get_strike_bitmap(s, glyph, dst);
+    if (s->paint)
+        return paint_bitmap(s, glyph, dst);
     return 0;
 }
 

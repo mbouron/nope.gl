@@ -834,7 +834,8 @@ test_progs = {
     'objects': libnopegl.extract_all_objects(recursive: true),
     'c_args': lib_c_args,
     'args': files('../tests/assets/fonts/Quicksand-Medium.ttf', '../tests/assets/fonts/Cairo-SemiBold.ttf',
-                  '../tests/assets/fonts/TsukimiRounded-Regular.ttf', '../tests/assets/fonts/NotoColorEmoji-Subset.ttf'),
+                  '../tests/assets/fonts/TsukimiRounded-Regular.ttf', '../tests/assets/fonts/NotoColorEmoji-Subset.ttf',
+                  '../tests/assets/fonts/NotoColorEmojiCOLRv1-Subset.ttf'),
     'text': true,
   },
   '2D shader assembly': {

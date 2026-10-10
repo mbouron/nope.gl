@@ -34,6 +34,8 @@
 #define IMAGE_ATLAS_MAX_HEIGHT 4096
 /* Transparent texels around each image: the levels up to 1/8 keep them apart */
 #define IMAGE_ATLAS_PADDING 8
+/* Distance between the layers of an image: a multiple of 8 texels, for the same filtering up to 1/8 */
+#define IMAGE_ATLAS_LAYER_ALIGN 8
 
 void ngli_image_atlas_init(struct image_atlas *s, struct ngl_ctx *ctx)
 {
@@ -45,7 +47,7 @@ void ngli_image_atlas_clear(struct image_atlas *s)
 {
     if (s->pixels)
         memset(s->pixels, 0, (size_t)IMAGE_ATLAS_WIDTH * s->height * 4);
-    s->x = s->y = s->row_height = 0;
+    s->packer = (struct image_atlas_packer){0};
     s->changed = 1;
 }
 
@@ -75,10 +77,20 @@ static int grow(struct image_atlas *s, uint32_t height)
     return resize(s, new_height);
 }
 
-int ngli_image_atlas_add(struct image_atlas *s, const uint8_t *pixels, uint32_t width, uint32_t height,
-                         uint32_t *rect)
+static uint32_t get_layer_stride(uint32_t width)
 {
-    const uint32_t cell_w = width + 2 * IMAGE_ATLAS_PADDING;
+    return NGLI_ALIGN(width + 2 * IMAGE_ATLAS_PADDING, IMAGE_ATLAS_LAYER_ALIGN);
+}
+
+static uint32_t get_cell_width(uint32_t width, uint32_t nb_layers)
+{
+    return (nb_layers - 1) * get_layer_stride(width) + width + 2 * IMAGE_ATLAS_PADDING;
+}
+
+/* Position of the cell of an image, packed in rows */
+static int pack(struct image_atlas_packer *s, uint32_t width, uint32_t height, uint32_t nb_layers, uint32_t *pos)
+{
+    const uint32_t cell_w = get_cell_width(width, nb_layers);
     const uint32_t cell_h = height + 2 * IMAGE_ATLAS_PADDING;
     if (cell_w > IMAGE_ATLAS_WIDTH)
         return NGL_ERROR_LIMIT_EXCEEDED;
@@ -89,32 +101,48 @@ int ngli_image_atlas_add(struct image_atlas *s, const uint8_t *pixels, uint32_t 
     }
     if (s->y + cell_h > IMAGE_ATLAS_MAX_HEIGHT)
         return NGL_ERROR_LIMIT_EXCEEDED;
-    int ret = grow(s, s->y + cell_h);
+    pos[0] = s->x;
+    pos[1] = s->y;
+    s->x += cell_w;
+    s->row_height = NGLI_MAX(s->row_height, cell_h);
+    return 0;
+}
+
+int ngli_image_atlas_add(struct image_atlas *s, const uint8_t *pixels, uint32_t width, uint32_t height,
+                         uint32_t nb_layers, uint32_t *rect)
+{
+    uint32_t pos[2];
+    int ret = pack(&s->packer, width, height, nb_layers, pos);
+    if (ret < 0)
+        return ret;
+    ret = grow(s, s->packer.y + s->packer.row_height);
     if (ret < 0)
         return ret;
 
-    const uint32_t x0 = s->x + IMAGE_ATLAS_PADDING;
-    const uint32_t y0 = s->y + IMAGE_ATLAS_PADDING;
-    for (uint32_t y = 0; y < height; y++)
-        memcpy(s->pixels + ((size_t)(y0 + y) * IMAGE_ATLAS_WIDTH + x0) * 4, pixels + (size_t)y * width * 4,
-               (size_t)width * 4);
+    const uint32_t x0 = pos[0] + IMAGE_ATLAS_PADDING;
+    const uint32_t y0 = pos[1] + IMAGE_ATLAS_PADDING;
+    for (uint32_t i = 0; i < nb_layers; i++) {
+        const uint8_t *layer = pixels + (size_t)i * width * height * 4;
+        const uint32_t x = x0 + i * get_layer_stride(width);
+        for (uint32_t y = 0; y < height; y++)
+            memcpy(s->pixels + ((size_t)(y0 + y) * IMAGE_ATLAS_WIDTH + x) * 4, layer + (size_t)y * width * 4,
+                   (size_t)width * 4);
+    }
     rect[0] = x0;
     rect[1] = y0;
     rect[2] = x0 + width;
     rect[3] = y0 + height;
-    s->x += cell_w;
-    s->row_height = NGLI_MAX(s->row_height, cell_h);
     s->changed = 1;
     return 0;
 }
 
-int ngli_image_atlas_fits(const struct image_atlas *s, uint32_t width, uint32_t height)
+int ngli_image_atlas_fits(const struct image_atlas *s, uint32_t width, uint32_t height, uint32_t nb_layers)
 {
-    const uint32_t cell_w = width + 2 * IMAGE_ATLAS_PADDING;
-    const uint32_t cell_h = height + 2 * IMAGE_ATLAS_PADDING;
-    /* On a new row past the end of the current one, as added */
-    const uint32_t y = s->x + cell_w > IMAGE_ATLAS_WIDTH ? s->y + s->row_height : s->y;
-    return cell_w <= IMAGE_ATLAS_WIDTH && y + cell_h <= s->texture_height;
+    struct image_atlas_packer packer = s->packer;
+    int ret = ngli_image_atlas_packer_add(&packer, width, height, nb_layers);
+    if (ret < 0)
+        return 0;
+    return ngli_image_atlas_packer_get_texture_height(&packer) <= s->texture_height;
 }
 
 int ngli_image_atlas_finalize(struct image_atlas *s)
@@ -122,11 +150,8 @@ int ngli_image_atlas_finalize(struct image_atlas *s)
     if (s->texture && !s->changed)
         return 0;
 
-    /* A transparent texel without image: the texture is always bound */
-    uint32_t height = 1;
-    while (height < s->y + s->row_height)
-        height *= 2;
     /* The pixels follow the texture, shrinking with it */
+    const uint32_t height = ngli_image_atlas_packer_get_texture_height(&s->packer);
     int ret = resize(s, height);
     if (ret < 0)
         return ret;
@@ -168,6 +193,11 @@ void ngli_image_atlas_get_uv(const struct image_atlas *s, const uint32_t *rect, 
     uv[3] = (float)rect[3] / (float)s->texture_height;
 }
 
+float ngli_image_atlas_get_layer_offset(const struct image_atlas *s, const uint32_t *rect)
+{
+    return (float)get_layer_stride(rect[2] - rect[0]) / IMAGE_ATLAS_WIDTH;
+}
+
 struct ngpu_texture *ngli_image_atlas_get_texture(const struct image_atlas *s)
 {
     return s->texture;
@@ -180,22 +210,10 @@ void ngli_image_atlas_reset(struct image_atlas *s)
     memset(s, 0, sizeof(*s));
 }
 
-int ngli_image_atlas_packer_add(struct image_atlas_packer *s, uint32_t width, uint32_t height)
+int ngli_image_atlas_packer_add(struct image_atlas_packer *s, uint32_t width, uint32_t height, uint32_t nb_layers)
 {
-    const uint32_t cell_w = width + 2 * IMAGE_ATLAS_PADDING;
-    const uint32_t cell_h = height + 2 * IMAGE_ATLAS_PADDING;
-    if (cell_w > IMAGE_ATLAS_WIDTH)
-        return NGL_ERROR_LIMIT_EXCEEDED;
-    if (s->x + cell_w > IMAGE_ATLAS_WIDTH) {
-        s->x = 0;
-        s->y += s->row_height;
-        s->row_height = 0;
-    }
-    if (s->y + cell_h > IMAGE_ATLAS_MAX_HEIGHT)
-        return NGL_ERROR_LIMIT_EXCEEDED;
-    s->x += cell_w;
-    s->row_height = NGLI_MAX(s->row_height, cell_h);
-    return 0;
+    uint32_t pos[2];
+    return pack(s, width, height, nb_layers, pos);
 }
 
 uint32_t ngli_image_atlas_packer_get_texture_height(const struct image_atlas_packer *s)

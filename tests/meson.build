@@ -628,6 +628,7 @@ foreach backend : backends
     'animated',
     'transform_clip',
     'emoji',
+    'emoji_colr',
     'effect_targets',
     'effect_timing',
     'effect_line_height',

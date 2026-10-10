@@ -418,6 +418,7 @@ struct glyph_instance {
     float part_offset[4]; /* offset, opacity, factor of the anti-aliasing fringe */
     float part_clip[4];   /* effects clip window: x0, y0, x1, y1 */
     float image_rect[4];  /* color glyph image in the atlas: u0, v0, u1, v1, negative without */
+    float image_layer_offset; /* u distance between the layers of a color glyph of the foreground, 0 without */
 };
 
 #define INSTANCE_ATTRIBUTE(attr_name, attr_type, attr_format, field) { \
@@ -438,6 +439,7 @@ static const struct ngpu_pgcraft_attribute attributes[] = {
     INSTANCE_ATTRIBUTE("ngli_glyph_part_offset",  NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, part_offset),
     INSTANCE_ATTRIBUTE("ngli_glyph_part_clip",    NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, part_clip),
     INSTANCE_ATTRIBUTE("ngli_glyph_image_rect",   NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, image_rect),
+    INSTANCE_ATTRIBUTE("ngli_glyph_image_layer_offset", NGPU_TYPE_F32, NGPU_FORMAT_R32_SFLOAT,      image_layer_offset),
 };
 
 /* The glyph instances, interleaved in a single buffer */
@@ -462,6 +464,7 @@ static const struct ngpu_pgcraft_iovar varyings[] = {
     {.name = "ngli_v_part_clip",    .type = NGPU_TYPE_VEC4},
     {.name = "ngli_v_image_uv",     .type = NGPU_TYPE_VEC2},
     {.name = "ngli_v_image_rect",   .type = NGPU_TYPE_VEC4},
+    {.name = "ngli_v_image_layer_offset", .type = NGPU_TYPE_F32},
 };
 
 static const struct ngpu_pgcraft_texture textures[] = {
@@ -580,12 +583,14 @@ struct atlas_glyph {
     float bounds[4]; /* em, fill and stroke reach */
     int32_t image;  /* a color glyph, in the image atlas */
     uint32_t image_texels[4];
+    uint32_t image_layers;
 };
 
 /* The color image of a glyph, whatever its size and stroke */
 struct color_glyph {
     int32_t image; /* 0 without */
     uint32_t texels[4];
+    uint32_t nb_layers; /* 3 for a glyph painted with the foreground color */
     float bounds[4]; /* em */
     uint64_t layout_id; /* of the last layout drawing it */
 };
@@ -890,12 +895,13 @@ static int get_color_glyph(struct text2d_priv *s, const struct text2d_glyph *gly
         int ret = ngli_text2d_font_get_glyph_bitmap(glyph->font, glyph->id, &bitmap);
         if (ret < 0)
             return ret;
-        struct color_glyph entry = {.image = bitmap.width > 0};
+        struct color_glyph entry = {.image = bitmap.width > 0, .nb_layers = bitmap.nb_layers};
         if (entry.image) {
             memcpy(entry.bounds, bitmap.rect, sizeof(entry.bounds));
             ret = NGL_ERROR_LIMIT_EXCEEDED;
-            if (grow || ngli_image_atlas_fits(&s->images, bitmap.width, bitmap.height))
-                ret = ngli_image_atlas_add(&s->images, bitmap.pixels, bitmap.width, bitmap.height, entry.texels);
+            if (grow || ngli_image_atlas_fits(&s->images, bitmap.width, bitmap.height, bitmap.nb_layers))
+                ret = ngli_image_atlas_add(&s->images, bitmap.pixels, bitmap.width, bitmap.height, bitmap.nb_layers,
+                                           entry.texels);
         }
         ngli_text2d_bitmap_reset(&bitmap);
         if (ret < 0)
@@ -913,7 +919,8 @@ static int get_color_glyph(struct text2d_priv *s, const struct text2d_glyph *gly
     if (entry->image && entry->layout_id != s->layout_id) {
         entry->layout_id = s->layout_id;
         const uint32_t *texels = entry->texels;
-        int ret = ngli_image_atlas_packer_add(&s->layout_images, texels[2] - texels[0], texels[3] - texels[1]);
+        int ret = ngli_image_atlas_packer_add(&s->layout_images, texels[2] - texels[0], texels[3] - texels[1],
+                                              entry->nb_layers);
         if (ret < 0)
             s->layout_images_full = 1;
     }
@@ -936,6 +943,7 @@ static int add_image(struct text2d_priv *s, const struct text2d_glyph *glyph, in
         return ret;
     entry->image = 1;
     memcpy(entry->image_texels, color_glyph->texels, sizeof(entry->image_texels));
+    entry->image_layers = color_glyph->nb_layers;
     memcpy(entry->bounds, color_glyph->bounds, sizeof(entry->bounds));
     return 0;
 }
@@ -1117,6 +1125,8 @@ static int build_instances(struct text2d_priv *s, float stroke_width, const floa
         struct slug_glyph_data data;
         if (entry->image) {
             ngli_image_atlas_get_uv(&s->images, entry->image_texels, instance.image_rect);
+            if (entry->image_layers > 1)
+                instance.image_layer_offset = ngli_image_atlas_get_layer_offset(&s->images, entry->image_texels);
         } else {
             ngli_slug_get_glyph_data(s->slug, entry->fill, &data);
             memcpy(instance.fill_band, data.band_transform, sizeof(instance.fill_band));

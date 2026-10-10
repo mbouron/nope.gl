@@ -33,6 +33,7 @@ _LATIN = (_FONT_DIR / "Quicksand-Medium.ttf").as_posix()
 _ARABIC = (_FONT_DIR / "Cairo-SemiBold.ttf").as_posix()
 _JAPANESE = (_FONT_DIR / "TsukimiRounded-Regular.ttf").as_posix()
 _EMOJI = (_FONT_DIR / "NotoColorEmoji-Subset.ttf").as_posix()
+_EMOJI_COLR = (_FONT_DIR / "NotoColorEmojiCOLRv1-Subset.ttf").as_posix()
 
 _RED = (0.85, 0.2, 0.2, 1.0)
 _BLUE = (0.15, 0.3, 0.85, 1.0)
@@ -228,6 +229,13 @@ def _emoji_canvas(cfg: ngl.SceneCfg, emoji: str):
 def text2d_emoji(cfg: ngl.SceneCfg):
     """Color emoji of a bitmap font (CBDT)"""
     return _emoji_canvas(cfg, _EMOJI)
+
+
+@test_render(tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_emoji_colr(cfg: ngl.SceneCfg):
+    """Color emoji of a font of layers (COLRv1)"""
+    return _emoji_canvas(cfg, _EMOJI_COLR)
 
 
 def _anim_f(*keyframes):

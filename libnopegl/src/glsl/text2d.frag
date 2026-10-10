@@ -48,12 +48,25 @@ ngli_coverage_info ngli_coverage()
     return ngli_coverage_info(ngli_fill_visible != 0 ? fill : 0.0, stroke, alpha);
 }
 
-/* Color glyphs keep their colors: the fill paint does not apply to them */
+/*
+ * Color glyphs keep their colors: the fill paint does not apply to them, but
+ * as their foreground color, from their layers painted with a transparent, an
+ * opaque black and an opaque white foreground
+ */
 vec4 ngli_image()
 {
     if (ngli_v_image_rect.x < 0.0)
         return vec4(0.0);
     /* The fringe of the quad past the image is transparent */
     vec2 inside = step(ngli_v_image_rect.xy, ngli_v_image_uv) * step(ngli_v_image_uv, ngli_v_image_rect.zw);
-    return texture(image_tex, ngli_v_image_uv) * inside.x * inside.y;
+    vec4 color = texture(image_tex, ngli_v_image_uv);
+    if (ngli_v_image_layer_offset > 0.0) {
+        vec2 offset = vec2(ngli_v_image_layer_offset, 0.0);
+        vec4 black = texture(image_tex, ngli_v_image_uv + offset);
+        vec4 white = texture(image_tex, ngli_v_image_uv + 2.0 * offset);
+        /* The foreground per channel: the weights of the white layer, of the black one, the rest */
+        vec4 foreground = ngli_premultiplied_fill();
+        color = color * (1.0 - foreground.a) + black * (foreground.a - foreground) + white * foreground;
+    }
+    return color * inside.x * inside.y;
 }

@@ -36,7 +36,7 @@ static int nb_failures;
 
 #define NEAR(a, b) (fabsf((a) - (b)) < 1e-3f)
 
-static struct text2d_font latin, arabic, japanese, emoji;
+static struct text2d_font latin, arabic, japanese, emoji, emoji_colr;
 
 static struct text2d_layout_params params_for(const char *text, const struct text2d_font *const *fonts, size_t nb_fonts)
 {
@@ -276,6 +276,22 @@ static void test_emoji(void)
     CHECK(ngli_text2d_font_get_glyph_bitmap(&latin, get_glyph(&latin, 'a'), &bitmap) == 0);
     CHECK(!bitmap.width);
 
+    /* A color font of layers (COLRv1): its glyphs painted at 128 pixels per em, the image extents placed in em */
+    CHECK(emoji_colr.color && emoji_colr.paint && !emoji_colr.bitmap_ppem);
+    CHECK(ngli_text2d_font_get_glyph_bitmap(&emoji_colr, get_glyph(&emoji_colr, 0x1F600), &bitmap) == 0);
+    CHECK(bitmap.width == 140 && bitmap.height == 136);
+    CHECK(NEAR(bitmap.rect[0], 8.f / 128.f) && NEAR(bitmap.rect[1], -112.f / 128.f));
+    CHECK(NEAR(bitmap.rect[2], 148.f / 128.f) && NEAR(bitmap.rect[3], 24.f / 128.f));
+    /* From the top down: the forehead above the mouth */
+    if (bitmap.pixels) {
+        const uint8_t *forehead = bitmap.pixels + ((size_t)(bitmap.height * 3 / 10) * bitmap.width + bitmap.width / 2) * 4;
+        const uint8_t *mouth = bitmap.pixels + ((size_t)(bitmap.height * 7 / 10) * bitmap.width + bitmap.width / 2) * 4;
+        CHECK(forehead[0] > 200 && forehead[3] == 255 && mouth[0] < 128 && mouth[3] == 255);
+    }
+    ngli_text2d_bitmap_reset(&bitmap);
+    CHECK(ngli_text2d_font_get_glyph_bitmap(&emoji_colr, get_glyph(&emoji_colr, ' '), &bitmap) == 0);
+    CHECK(!bitmap.width && !bitmap.pixels);
+
     /*
      * The emojis take the color font, the text around them, the white space
      * and the digits after them included, the text font
@@ -333,14 +349,15 @@ static void test_spans(void)
 
 int main(int ac, char **av)
 {
-    if (ac != 5) {
-        fprintf(stderr, "usage: %s <latin font> <arabic font> <japanese font> <emoji font>\n", av[0]);
+    if (ac != 6) {
+        fprintf(stderr, "usage: %s <latin font> <arabic font> <japanese font> <emoji font> <emoji colr font>\n", av[0]);
         return 1;
     }
     if (ngli_text2d_font_init(&latin, av[1], 0) < 0 ||
         ngli_text2d_font_init(&arabic, av[2], 0) < 0 ||
         ngli_text2d_font_init(&japanese, av[3], 0) < 0 ||
-        ngli_text2d_font_init(&emoji, av[4], 0) < 0)
+        ngli_text2d_font_init(&emoji, av[4], 0) < 0 ||
+        ngli_text2d_font_init(&emoji_colr, av[5], 0) < 0)
         return 1;
 
     /* The capital letters stand between the baseline and the ascender */
@@ -356,10 +373,8 @@ int main(int ac, char **av)
     ngli_text2d_font_reset(&latin);
     ngli_text2d_font_reset(&arabic);
     ngli_text2d_font_reset(&japanese);
-    if (ngli_text2d_font_init(&latin, av[1], 0) < 0 ||
-        ngli_text2d_font_init(&arabic, av[2], 0) < 0 ||
-        ngli_text2d_font_init(&japanese, av[3], 0) < 0 ||
-        ngli_text2d_font_init(&emoji, av[4], 0) < 0)
+    ngli_text2d_font_reset(&emoji);
+    ngli_text2d_font_reset(&emoji_colr);
     if (nb_failures)
         fprintf(stderr, "%d failure(s)\n", nb_failures);
     return nb_failures != 0;
