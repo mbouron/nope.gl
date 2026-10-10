@@ -606,6 +606,74 @@
         "desc": "fractions of the length of each contour"
       }
     ],
+    "text2d_halign": [
+      {
+        "name": "start",
+        "desc": "left in left-to-right paragraphs, right otherwise"
+      },
+      {
+        "name": "end",
+        "desc": "right in left-to-right paragraphs, left otherwise"
+      },
+      {
+        "name": "left",
+        "desc": "left"
+      },
+      {
+        "name": "center",
+        "desc": "center"
+      },
+      {
+        "name": "right",
+        "desc": "right"
+      },
+      {
+        "name": "justify",
+        "desc": "both sides, the last line of the paragraphs at the start"
+      }
+    ],
+    "text2d_valign": [
+      {
+        "name": "top",
+        "desc": "top"
+      },
+      {
+        "name": "center",
+        "desc": "center"
+      },
+      {
+        "name": "bottom",
+        "desc": "bottom"
+      }
+    ],
+    "text2d_wrap": [
+      {
+        "name": "none",
+        "desc": "lines only end at line breaks"
+      },
+      {
+        "name": "word",
+        "desc": "between words, words wider than the box overflow"
+      },
+      {
+        "name": "anywhere",
+        "desc": "between words, and between letters for the words wider than the box"
+      }
+    ],
+    "text2d_direction": [
+      {
+        "name": "auto",
+        "desc": "from the first letter with a direction in each paragraph"
+      },
+      {
+        "name": "ltr",
+        "desc": "left to right"
+      },
+      {
+        "name": "rtl",
+        "desc": "right to left"
+      }
+    ],
     "effect2d_bounds": [
       {
         "name": "children",
@@ -1833,7 +1901,7 @@
         {
           "name": "children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "Text2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes to draw"
         },
@@ -3648,7 +3716,7 @@
         {
           "name": "children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "Text2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes to draw"
         },
@@ -3743,13 +3811,198 @@
         }
       ]
     },
+    "Text2D": {
+      "file": "src/node_text2d.c",
+      "params": [
+        {
+          "name": "text",
+          "type": "str",
+          "default": "",
+          "flags": ["live", "nonull"],
+          "desc": "UTF-8 text"
+        },
+        {
+          "name": "font_faces",
+          "type": "node_list",
+          "node_types": ["FontFace"],
+          "flags": [],
+          "desc": "fonts, in fallback order for the characters the first ones miss"
+        },
+        {
+          "name": "font_size",
+          "type": "f32",
+          "default": 48.000000,
+          "flags": ["live", "node"],
+          "desc": "em size in pixels"
+        },
+        {
+          "name": "box",
+          "type": "vec4",
+          "default": [0.000000,0.000000,0.000000,0.000000],
+          "flags": ["live", "node"],
+          "desc": "layout box (x, y, width, height): the lines wrap at its width and align in its height; a width of 0 disables the wrapping, a height of 0 aligns to the top"
+        },
+        {
+          "name": "halign",
+          "type": "select",
+          "default": "start",
+          "choices": "text2d_halign",
+          "flags": ["live"],
+          "desc": "horizontal alignment of the lines in the box"
+        },
+        {
+          "name": "valign",
+          "type": "select",
+          "default": "top",
+          "choices": "text2d_valign",
+          "flags": ["live"],
+          "desc": "vertical alignment of the lines in the box"
+        },
+        {
+          "name": "wrap",
+          "type": "select",
+          "default": "word",
+          "choices": "text2d_wrap",
+          "flags": ["live"],
+          "desc": "where the lines wrap in the box width"
+        },
+        {
+          "name": "direction",
+          "type": "select",
+          "default": "auto",
+          "choices": "text2d_direction",
+          "flags": ["live"],
+          "desc": "base direction of the paragraphs"
+        },
+        {
+          "name": "line_height",
+          "type": "f32",
+          "default": 1.000000,
+          "flags": ["live", "node"],
+          "desc": "factor of the height of the lines, the ascent and descent of their fonts: the extra height goes below each line but the last, as on Android"
+        },
+        {
+          "name": "letter_spacing",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "pixels added to each letter, half before and half after it, as on Android"
+        },
+        {
+          "name": "word_spacing",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "pixels added to each space between words"
+        },
+        {
+          "name": "max_lines",
+          "type": "i32",
+          "default": 0,
+          "flags": ["live"],
+          "desc": "maximum number of lines, 0 for no limit"
+        },
+        {
+          "name": "ellipsis",
+          "type": "bool",
+          "default": 0,
+          "flags": ["live"],
+          "desc": "whether text cut by max_lines ends with an ellipsis"
+        },
+        {
+          "name": "fill",
+          "type": "node",
+          "node_types": ["ColorPaint", "TexturePaint", "GradientPaint", "Gradient4Paint", "LinearGradientPaint", "RadialGradientPaint", "SweepGradientPaint", "NoisePaint", "CustomPaint"],
+          "flags": [],
+          "desc": "paint filling the letters"
+        },
+        {
+          "name": "stroke",
+          "type": "node",
+          "node_types": ["Stroke2D"],
+          "flags": [],
+          "desc": "stroke of the letters outlines, drawn over the fill"
+        },
+        {
+          "name": "paint_rect",
+          "type": "vec4",
+          "default": [0.000000,0.000000,0.000000,0.000000],
+          "flags": ["live", "node"],
+          "desc": "rectangle (x, y, width, height) the paints are mapped onto; the box, or the lines bounds without box, when width or height is 0"
+        },
+        {
+          "name": "translate",
+          "type": "vec2",
+          "default": [0.000000,0.000000],
+          "flags": ["live", "node"],
+          "desc": "translation in pixels"
+        },
+        {
+          "name": "rotation",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "rotation angle in degrees"
+        },
+        {
+          "name": "scale",
+          "type": "vec2",
+          "default": [1.000000,1.000000],
+          "flags": ["live", "node"],
+          "desc": "scale factors"
+        },
+        {
+          "name": "anchor",
+          "type": "vec2",
+          "default": ["nan","nan"],
+          "flags": ["live", "node"],
+          "desc": "anchor/pivot point in pixels (default: center of the bounds)"
+        },
+        {
+          "name": "opacity",
+          "type": "f32",
+          "default": 1.000000,
+          "flags": ["live", "node"],
+          "desc": "opacity of the text (0 for fully transparent, 1 for fully opaque)"
+        },
+        {
+          "name": "visible",
+          "type": "bool",
+          "default": 1,
+          "flags": ["live"],
+          "desc": "whether the text is visible"
+        },
+        {
+          "name": "blend_mode",
+          "type": "select",
+          "default": "src_over",
+          "choices": "blend_mode",
+          "flags": [],
+          "desc": "define how this node is composited with the current framebuffer"
+        },
+        {
+          "name": "clip_rect",
+          "type": "vec4",
+          "default": [0.000000,0.000000,0.000000,0.000000],
+          "flags": ["live", "node"],
+          "desc": "clipping rectangle (x, y, width, height) in pixel coordinates (follows the node's transform); when width or height is 0 clipping is disabled. The clip edge is anti-aliased"
+        },
+        {
+          "name": "clip_corner_radius",
+          "type": "vec2",
+          "default": [0.000000,0.000000],
+          "flags": ["live", "node"],
+          "desc": "corner radii (x, y) of clip_rect in pixels, for rounded clipping; (0, 0) gives sharp corners. Each radius is clamped to half the corresponding clip_rect side"
+        }
+      ]
+    },
     "Clip2D": {
       "file": "src/node_group2d.c",
       "params": [
         {
           "name": "children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "Text2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes to draw"
         },
@@ -3817,7 +4070,7 @@
         {
           "name": "children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "Text2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes to render offscreen"
         },
@@ -3922,7 +4175,7 @@
         {
           "name": "children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "Text2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes to render as one isolated layer"
         },
@@ -3984,7 +4237,7 @@
         {
           "name": "children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "Text2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes to render before applying the mask"
         },
@@ -4013,7 +4266,7 @@
         {
           "name": "mask_children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "Text2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes drawn as the mask when `mask` is unset: they are rendered in the same local space and at the same resolution as the children, so a mask shape lines up with the content it masks; they do not extend the bounds"
         },
@@ -4785,7 +5038,7 @@
         {
           "name": "children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "Text2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes to draw"
         },
@@ -5191,7 +5444,7 @@
         {
           "name": "children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "Text2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes to render offscreen"
         },
@@ -6348,7 +6601,7 @@
         {
           "name": "child",
           "type": "node",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "Text2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["nonull"],
           "desc": "time filtered scene"
         },
@@ -7964,7 +8217,7 @@
         {
           "name": "branches",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "Text2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": [],
           "desc": "a set of branches to pick from"
         },
@@ -8027,7 +8280,7 @@
         {
           "name": "child",
           "type": "node",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "Text2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["nonull"],
           "desc": "scene to be rendered or not"
         },

@@ -618,6 +618,16 @@ foreach backend : backends
     'morph',
   ]
 
+  tests_text2d = [
+    'fill_stroke',
+    'layout',
+    'scripts',
+    'spacing',
+    'paints',
+    'animated',
+    'transform_clip',
+  ]
+
   tests_drawrect2d = [
     'animated_trs',
     'animated_content',
@@ -740,6 +750,7 @@ foreach backend : backends
     'scope':         {'tests': tests_scope},
     'shape':         {'tests': tests_shape},
     'text':          {'tests': tests_text},
+    'text2d':        {'tests': tests_text2d},
     'texteffect':    {'tests': tests_texteffect},
     'texture':       {'tests': tests_texture},
     'transform':     {'tests': tests_transform},

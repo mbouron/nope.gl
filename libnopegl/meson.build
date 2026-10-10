@@ -231,6 +231,7 @@ lib_src = files(
   'src/node_streamed.c',
   'src/node_streamedbuffer.c',
   'src/node_text.c',
+  'src/node_text2d.c',
   'src/node_texteffect.c',
   'src/node_texture.c',
   'src/node_textureview.c',
@@ -631,6 +632,8 @@ shaders = {
   'text_chars.frag': 'text_chars_frag.h',
   'text_chars.vert': 'text_chars_vert.h',
   'text_slug.frag': 'text_slug_frag.h',
+  'text2d.frag': 'text2d_frag.h',
+  'text2d.vert': 'text2d_vert.h',
   'text_slug.vert': 'text_slug_vert.h',
 }
 glsl2c = find_program('scripts/glsl2c.py')

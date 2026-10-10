@@ -117,6 +117,7 @@
     action(NGL_NODE_DASHPATH2D,             ngli_dashpath2d_class)              \
     action(NGL_NODE_PATHFOLLOW2D,           ngli_pathfollow2d_class)            \
     action(NGL_NODE_PATHMORPH2D,            ngli_pathmorph2d_class)             \
+    action(NGL_NODE_TEXT2D,                 ngli_text2d_class)                  \
     action(NGL_NODE_CLIP2D,                 ngli_clip2d_class)                  \
     action(NGL_NODE_EFFECT2D,               ngli_effect2d_class)                \
     action(NGL_NODE_LAYER2D,                ngli_layer2d_class)                 \

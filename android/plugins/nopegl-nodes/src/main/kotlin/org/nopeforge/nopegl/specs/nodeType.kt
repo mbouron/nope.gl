@@ -107,6 +107,7 @@ fun nodeType(name: String): NGLNodeType? {
         "PolystarPath2D" -> NGLNodeType.POLYSTARPATH2D
         "RectPath2D" -> NGLNodeType.RECTPATH2D
         "TrimPath2D" -> NGLNodeType.TRIMPATH2D
+        "Text2D" -> NGLNodeType.TEXT2D
         "Effect2D" -> NGLNodeType.EFFECT2D
         "Effect2DShader" -> NGLNodeType.EFFECT2DSHADER
         "FilterAlpha" -> NGLNodeType.FILTERALPHA

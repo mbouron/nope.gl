@@ -1,0 +1,1010 @@
+/*
+ * Copyright 2026 Matthieu Bouron <matthieu.bouron@gmail.com>
+ *
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+#include <float.h>
+#include <math.h>
+#include <stddef.h>
+#include <string.h>
+
+#include "blend_mode.h"
+#include "internal.h"
+#include "log.h"
+#include "node2d.h"
+#include "node_paint.h"
+#include "node_stroke2d.h"
+#include "node_text.h"
+#include "node_uniform.h"
+
+#if HAVE_TEXT_LIBRARIES
+#include "aabb.h"
+#include "draw2d.h"
+#include "math_utils.h"
+#include "path2d.h"
+#include "path2d_stroke.h"
+#include "resource.h"
+#include "slug.h"
+#include "text2d_font.h"
+#include "text2d_layout.h"
+#include "libnopeutil/hmap.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/string.h"
+#include "libnopeutil/utils.h"
+
+/* GLSL shaders as strings */
+#include "text2d_frag.h"
+#include "text2d_vert.h"
+#endif
+
+/* Maximum distance between cubics and their quadratic approximations, in em */
+#define CURVE_TOLERANCE 1e-4f
+
+static const struct param_choices halign_choices = {
+    .name = "text2d_halign",
+    .consts = {
+        {"start",   NGLI_TEXT2D_ALIGN_START,   .desc = NGLI_DOCSTRING("left in left-to-right paragraphs, right otherwise")},
+        {"end",     NGLI_TEXT2D_ALIGN_END,     .desc = NGLI_DOCSTRING("right in left-to-right paragraphs, left otherwise")},
+        {"left",    NGLI_TEXT2D_ALIGN_LEFT,    .desc = NGLI_DOCSTRING("left")},
+        {"center",  NGLI_TEXT2D_ALIGN_CENTER,  .desc = NGLI_DOCSTRING("center")},
+        {"right",   NGLI_TEXT2D_ALIGN_RIGHT,   .desc = NGLI_DOCSTRING("right")},
+        {"justify", NGLI_TEXT2D_ALIGN_JUSTIFY, .desc = NGLI_DOCSTRING("both sides, the last line of the paragraphs at the start")},
+        {NULL},
+    },
+};
+
+static const struct param_choices valign_choices = {
+    .name = "text2d_valign",
+    .consts = {
+        {"top",    NGLI_TEXT2D_VALIGN_TOP,    .desc = NGLI_DOCSTRING("top")},
+        {"center", NGLI_TEXT2D_VALIGN_CENTER, .desc = NGLI_DOCSTRING("center")},
+        {"bottom", NGLI_TEXT2D_VALIGN_BOTTOM, .desc = NGLI_DOCSTRING("bottom")},
+        {NULL},
+    },
+};
+
+static const struct param_choices wrap_choices = {
+    .name = "text2d_wrap",
+    .consts = {
+        {"none",     NGLI_TEXT2D_WRAP_NONE,     .desc = NGLI_DOCSTRING("lines only end at line breaks")},
+        {"word",     NGLI_TEXT2D_WRAP_WORD,     .desc = NGLI_DOCSTRING("between words, words wider than the box overflow")},
+        {"anywhere", NGLI_TEXT2D_WRAP_ANYWHERE, .desc = NGLI_DOCSTRING("between words, and between letters for the words wider than the box")},
+        {NULL},
+    },
+};
+
+static const struct param_choices direction_choices = {
+    .name = "text2d_direction",
+    .consts = {
+        {"auto", NGLI_TEXT2D_DIRECTION_AUTO, .desc = NGLI_DOCSTRING("from the first letter with a direction in each paragraph")},
+        {"ltr",  NGLI_TEXT2D_DIRECTION_LTR,  .desc = NGLI_DOCSTRING("left to right")},
+        {"rtl",  NGLI_TEXT2D_DIRECTION_RTL,  .desc = NGLI_DOCSTRING("right to left")},
+        {NULL},
+    },
+};
+
+struct text2d_opts {
+    char *text;
+    struct ngli_node_darray font_faces;
+    struct ngl_node *font_size_node;
+    float font_size;
+    struct ngl_node *box_node;
+    float box[4];
+    int32_t halign;
+    int32_t valign;
+    int32_t wrap;
+    int32_t direction;
+    struct ngl_node *line_height_node;
+    float line_height;
+    struct ngl_node *letter_spacing_node;
+    float letter_spacing;
+    struct ngl_node *word_spacing_node;
+    float word_spacing;
+    int32_t max_lines;
+    int32_t ellipsis;
+    struct ngl_node *fill_node;
+    struct ngl_node *stroke_node;
+    struct ngl_node *paint_rect_node;
+    float paint_rect[4];
+    struct ngli_node2d_opts node2d;
+    struct ngl_node *clip_rect_node;
+    float clip_rect[4];
+    struct ngl_node *clip_corner_radius_node;
+    float clip_corner_radius[2];
+};
+
+#define OFFSET(x) offsetof(struct text2d_opts, x)
+static const struct node_param text2d_params[] = {
+    {
+        .key       = "text",
+        .type      = NGLI_PARAM_TYPE_STR,
+        .offset    = OFFSET(text),
+        .def_value = {.str = ""},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_NON_NULL,
+        .desc      = NGLI_DOCSTRING("UTF-8 text"),
+    },
+    {
+        .key        = "font_faces",
+        .type       = NGLI_PARAM_TYPE_NODELIST,
+        .offset     = OFFSET(font_faces),
+        .node_types = (const uint32_t[]){NGL_NODE_FONTFACE, NGLI_NODE_NONE},
+        .desc       = NGLI_DOCSTRING("fonts, in fallback order for the characters the first ones miss"),
+    },
+    {
+        .key       = "font_size",
+        .type      = NGLI_PARAM_TYPE_F32,
+        .offset    = OFFSET(font_size_node),
+        .def_value = {.f32 = 48.f},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc      = NGLI_DOCSTRING("em size in pixels"),
+    },
+    {
+        .key    = "box",
+        .type   = NGLI_PARAM_TYPE_VEC4,
+        .offset = OFFSET(box_node),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc   = NGLI_DOCSTRING("layout box (x, y, width, height): the lines wrap at its width and align in "
+                                 "its height; a width of 0 disables the wrapping, a height of 0 aligns to the top"),
+    },
+    {
+        .key       = "halign",
+        .type      = NGLI_PARAM_TYPE_SELECT,
+        .offset    = OFFSET(halign),
+        .def_value = {.i32 = NGLI_TEXT2D_ALIGN_START},
+        .choices   = &halign_choices,
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("horizontal alignment of the lines in the box"),
+    },
+    {
+        .key       = "valign",
+        .type      = NGLI_PARAM_TYPE_SELECT,
+        .offset    = OFFSET(valign),
+        .def_value = {.i32 = NGLI_TEXT2D_VALIGN_TOP},
+        .choices   = &valign_choices,
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("vertical alignment of the lines in the box"),
+    },
+    {
+        .key       = "wrap",
+        .type      = NGLI_PARAM_TYPE_SELECT,
+        .offset    = OFFSET(wrap),
+        .def_value = {.i32 = NGLI_TEXT2D_WRAP_WORD},
+        .choices   = &wrap_choices,
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("where the lines wrap in the box width"),
+    },
+    {
+        .key       = "direction",
+        .type      = NGLI_PARAM_TYPE_SELECT,
+        .offset    = OFFSET(direction),
+        .def_value = {.i32 = NGLI_TEXT2D_DIRECTION_AUTO},
+        .choices   = &direction_choices,
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("base direction of the paragraphs"),
+    },
+    {
+        .key       = "line_height",
+        .type      = NGLI_PARAM_TYPE_F32,
+        .offset    = OFFSET(line_height_node),
+        .def_value = {.f32 = 1.f},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc      = NGLI_DOCSTRING("factor of the height of the lines, the ascent and descent of their fonts: "
+                                     "the extra height goes below each line but the last, as on Android"),
+    },
+    {
+        .key    = "letter_spacing",
+        .type   = NGLI_PARAM_TYPE_F32,
+        .offset = OFFSET(letter_spacing_node),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc   = NGLI_DOCSTRING("pixels added to each letter, half before and half after it, as on Android"),
+    },
+    {
+        .key    = "word_spacing",
+        .type   = NGLI_PARAM_TYPE_F32,
+        .offset = OFFSET(word_spacing_node),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc   = NGLI_DOCSTRING("pixels added to each space between words"),
+    },
+    {
+        .key    = "max_lines",
+        .type   = NGLI_PARAM_TYPE_I32,
+        .offset = OFFSET(max_lines),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc   = NGLI_DOCSTRING("maximum number of lines, 0 for no limit"),
+    },
+    {
+        .key    = "ellipsis",
+        .type   = NGLI_PARAM_TYPE_BOOL,
+        .offset = OFFSET(ellipsis),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc   = NGLI_DOCSTRING("whether text cut by max_lines ends with an ellipsis"),
+    },
+    {
+        .key        = "fill",
+        .type       = NGLI_PARAM_TYPE_NODE,
+        .offset     = OFFSET(fill_node),
+        .node_types = ngli_paint_node_types,
+        .desc       = NGLI_DOCSTRING("paint filling the letters"),
+    },
+    {
+        .key        = "stroke",
+        .type       = NGLI_PARAM_TYPE_NODE,
+        .offset     = OFFSET(stroke_node),
+        .node_types = (const uint32_t[]){NGL_NODE_STROKE2D, NGLI_NODE_NONE},
+        .desc       = NGLI_DOCSTRING("stroke of the letters outlines, drawn over the fill"),
+    },
+    {
+        .key    = "paint_rect",
+        .type   = NGLI_PARAM_TYPE_VEC4,
+        .offset = OFFSET(paint_rect_node),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc   = NGLI_DOCSTRING("rectangle (x, y, width, height) the paints are mapped onto; the box, or the "
+                                 "lines bounds without box, when width or height is 0"),
+    },
+    {
+        .key    = "translate",
+        .type   = NGLI_PARAM_TYPE_VEC2,
+        .offset = OFFSET(node2d.translate_node),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc   = NGLI_DOCSTRING("translation in pixels"),
+    },
+    {
+        .key    = "rotation",
+        .type   = NGLI_PARAM_TYPE_F32,
+        .offset = OFFSET(node2d.rotation_node),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc   = NGLI_DOCSTRING("rotation angle in degrees"),
+    },
+    {
+        .key       = "scale",
+        .type      = NGLI_PARAM_TYPE_VEC2,
+        .offset    = OFFSET(node2d.scale_node),
+        .def_value = {.vec={1.f, 1.f}},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc      = NGLI_DOCSTRING("scale factors"),
+    },
+    {
+        .key       = "anchor",
+        .type      = NGLI_PARAM_TYPE_VEC2,
+        .offset    = OFFSET(node2d.anchor_node),
+        .def_value = {.vec={NAN, NAN}},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc      = NGLI_DOCSTRING("anchor/pivot point in pixels (default: center of the bounds)"),
+    },
+    {
+        .key       = "opacity",
+        .type      = NGLI_PARAM_TYPE_F32,
+        .offset    = OFFSET(node2d.opacity_node),
+        .def_value = {.f32 = 1.f},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc      = NGLI_DOCSTRING("opacity of the text (0 for fully transparent, 1 for fully opaque)"),
+    },
+    {
+        .key       = "visible",
+        .type      = NGLI_PARAM_TYPE_BOOL,
+        .offset    = OFFSET(node2d.visible),
+        .def_value = {.i32=1},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("whether the text is visible"),
+    },
+    {
+        .key       = "blend_mode",
+        .type      = NGLI_PARAM_TYPE_SELECT,
+        .offset    = OFFSET(node2d.blend_mode),
+        .def_value = {.i32 = NGLI_BLEND_MODE_SRC_OVER},
+        .choices   = &ngli_blend_mode_choices,
+        .desc      = NGLI_DOCSTRING("define how this node is composited with the current framebuffer"),
+    },
+    {
+        .key    = "clip_rect",
+        .type   = NGLI_PARAM_TYPE_VEC4,
+        .offset = OFFSET(clip_rect_node),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc   = NGLI_DOCSTRING("clipping rectangle (x, y, width, height) in pixel coordinates "
+                                 "(follows the node's transform); when width or height is 0 "
+                                 "clipping is disabled. The clip edge is anti-aliased"),
+    },
+    {
+        .key    = "clip_corner_radius",
+        .type   = NGLI_PARAM_TYPE_VEC2,
+        .offset = OFFSET(clip_corner_radius_node),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc   = NGLI_DOCSTRING("corner radii (x, y) of clip_rect in pixels, for rounded clipping; "
+                                 "(0, 0) gives sharp corners. Each radius is clamped to half the "
+                                 "corresponding clip_rect side"),
+    },
+    {NULL},
+};
+#undef OFFSET
+
+#if HAVE_TEXT_LIBRARIES
+
+#define VERTEX_USAGE_FLAGS (NGPU_BUFFER_USAGE_TRANSFER_DST_BIT | NGPU_BUFFER_USAGE_VERTEX_BUFFER_BIT | \
+                            NGPU_BUFFER_USAGE_DYNAMIC_BIT)
+
+/* One quad per visible glyph */
+struct glyph_instance {
+    float rect[4];        /* glyph quad in em: x0, y0, x1, y1 */
+    float origin[4];      /* x, y, em size in pixels, stroke half width in em */
+    float fill_band[4];   /* slug glyph data */
+    float stroke_band[4];
+    int32_t fill_glyph[4];
+    int32_t stroke_glyph[4];
+};
+
+#define INSTANCE_ATTRIBUTE(attr_name, attr_type, attr_format, field) { \
+    .name   = attr_name,                                               \
+    .type   = attr_type,                                               \
+    .format = attr_format,                                             \
+    .offset = offsetof(struct glyph_instance, field),                  \
+}
+
+static const struct ngpu_pgcraft_attribute attributes[] = {
+    INSTANCE_ATTRIBUTE("ngli_glyph_rect",         NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, rect),
+    INSTANCE_ATTRIBUTE("ngli_glyph_origin",       NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, origin),
+    INSTANCE_ATTRIBUTE("ngli_glyph_fill_band",    NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, fill_band),
+    INSTANCE_ATTRIBUTE("ngli_glyph_stroke_band",  NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, stroke_band),
+    INSTANCE_ATTRIBUTE("ngli_glyph_fill_glyph",   NGPU_TYPE_IVEC4, NGPU_FORMAT_R32G32B32A32_SINT,   fill_glyph),
+    INSTANCE_ATTRIBUTE("ngli_glyph_stroke_glyph", NGPU_TYPE_IVEC4, NGPU_FORMAT_R32G32B32A32_SINT,   stroke_glyph),
+};
+
+/* The glyph instances, interleaved in a single buffer */
+static const struct ngpu_pgcraft_vertex_buffer_layout vertex_buffer_layouts[] = {
+    {
+        .attributes    = attributes,
+        .nb_attributes = NGLI_ARRAY_SIZE(attributes),
+        .stride        = sizeof(struct glyph_instance),
+        .rate          = 1,
+    },
+};
+
+static const struct ngpu_pgcraft_iovar varyings[] = {
+    {.name = "ngli_v_em",           .type = NGPU_TYPE_VEC2},
+    {.name = "ngli_v_hw",           .type = NGPU_TYPE_F32},
+    {.name = "ngli_v_fill_band",    .type = NGPU_TYPE_VEC4},
+    {.name = "ngli_v_stroke_band",  .type = NGPU_TYPE_VEC4},
+    {.name = "ngli_v_fill_glyph",   .type = NGPU_TYPE_IVEC4},
+    {.name = "ngli_v_stroke_glyph", .type = NGPU_TYPE_IVEC4},
+};
+
+static const struct ngpu_pgcraft_texture textures[] = {
+    {
+        .name        = "curve_tex",
+        .type        = NGPU_PGCRAFT_TEXTURE_TYPE_2D,
+        .stage       = NGPU_PROGRAM_STAGE_FRAG,
+        .precision   = NGPU_PRECISION_HIGH,
+        .no_metadata = true,
+    },
+    {
+        .name        = "band_tex",
+        .type        = NGPU_PGCRAFT_TEXTURE_TYPE_2D,
+        .stage       = NGPU_PROGRAM_STAGE_FRAG,
+        .precision   = NGPU_PRECISION_HIGH,
+        .no_metadata = true,
+    },
+};
+
+struct text2d_vert_data {
+    float margin; /* local units per pixel: the anti-aliasing fringe */
+    float _pad[3];
+};
+
+struct text2d_frag_data {
+    int32_t fill_visible;
+    int32_t has_stroke;
+    int32_t stroke_alignment;
+    int32_t _pad;
+};
+
+static const struct ngpu_block_field vert_fields[] = {
+    {.name = "ngli_margin", .type = NGPU_TYPE_F32},
+};
+
+static const struct ngpu_block_field frag_fields[] = {
+    {.name = "ngli_fill_visible",     .type = NGPU_TYPE_I32},
+    {.name = "ngli_has_stroke",       .type = NGPU_TYPE_I32},
+    {.name = "ngli_stroke_alignment", .type = NGPU_TYPE_I32},
+};
+
+/* What the layout is built from, compared at each update */
+struct layout_key {
+    float font_size;
+    float box[4];
+    float line_height;
+    float letter_spacing;
+    float word_spacing;
+    int32_t halign;
+    int32_t valign;
+    int32_t wrap;
+    int32_t direction;
+    int32_t max_lines;
+    int32_t ellipsis;
+};
+
+/* A glyph of the atlas: its fill and stroke in the slug data */
+struct atlas_glyph {
+    int32_t fill;   /* slug glyph index, -1 without outline */
+    int32_t stroke; /* -1 without stroke */
+    float bounds[4]; /* em, fill and stroke reach */
+};
+
+NGLI_DECLARE_DARRAY_WITH_NAME(atlas_glyph_darray, struct atlas_glyph);
+NGLI_DECLARE_DARRAY_WITH_NAME(u32_darray, uint32_t);
+NGLI_DECLARE_DARRAY_WITH_NAME(glyph_instance_darray, struct glyph_instance);
+NGLI_DECLARE_DARRAY_WITH_NAME(font_darray, const struct text2d_font *);
+
+struct text2d_priv {
+    struct ngli_node2d_info node2d_info;
+    struct font_darray fonts;
+    const struct stroke2d_info *stroke;
+
+    char *text;
+    struct layout_key key;
+    float stroke_width;
+    int built;
+    struct text2d_layout layout;
+    float bounds[4]; /* glyph quads, without margin */
+
+    struct slug *slug;
+    struct texture_resource *curve_texture;
+    struct texture_resource *band_texture;
+    struct hmap *glyph_index; /* glyph key -> index + 1 in atlas_glyphs */
+    struct atlas_glyph_darray atlas_glyphs;
+    struct u32_darray glyph_entries; /* atlas_glyphs index of each layout glyph */
+    struct path2d path;
+    struct path2d_quad_darray quads;
+    struct path2d_stroke_element_darray stroke_elements;
+
+    struct glyph_instance_darray instances;
+    struct buffer_resource *instance_buffer;
+    size_t instance_capacity;
+    int instances_changed;
+
+    struct draw2d draw;
+};
+
+static float get_f32(const struct ngl_node *node, const float *value)
+{
+    return *(const float *)ngli_node_get_data_ptr(node, value);
+}
+
+static int text2d_init(struct ngl_node *node)
+{
+    struct ngl_ctx *ctx = node->ctx;
+    struct text2d_priv *s = node->priv_data;
+    const struct text2d_opts *o = node->opts;
+
+    ngli_draw2d_init(&s->draw);
+    ngli_text2d_layout_init(&s->layout);
+    ngli_path2d_init(&s->path);
+
+    if (!o->font_faces.count) {
+        LOG(ERROR, "Text2D requires at least one font face");
+        return NGL_ERROR_INVALID_ARG;
+    }
+    for (size_t i = 0; i < o->font_faces.count; i++) {
+        const struct text2d_font *font = ngli_fontface_get_font(o->font_faces.data[i]);
+        if (ngli_darray_try_push(&s->fonts, font) < 0)
+            return NGL_ERROR_MEMORY;
+    }
+    s->stroke = o->stroke_node ? ngli_stroke2d_get_info(o->stroke_node) : NULL;
+
+    s->slug = ngli_slug_create(ctx);
+    s->curve_texture = ngli_texture_resource_create();
+    s->band_texture = ngli_texture_resource_create();
+    s->instance_buffer = ngli_buffer_resource_create();
+    s->glyph_index = ngli_hmap_try_create(NGLI_HMAP_TYPE_U64);
+    if (!s->slug || !s->curve_texture || !s->band_texture || !s->instance_buffer || !s->glyph_index)
+        return NGL_ERROR_MEMORY;
+    int ret = ngli_slug_init(s->slug);
+    if (ret < 0)
+        return ret;
+
+    const struct draw2d_params params = {
+        .label                    = "nopegl/text2d",
+        .topology                 = NGPU_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
+        .vert_base                = text2d_vert,
+        .frag_base                = text2d_frag,
+        .vert_fields              = vert_fields,
+        .nb_vert_fields           = NGLI_ARRAY_SIZE(vert_fields),
+        .vert_data_size           = sizeof(struct text2d_vert_data),
+        .frag_fields              = frag_fields,
+        .nb_frag_fields           = NGLI_ARRAY_SIZE(frag_fields),
+        .frag_data_size           = sizeof(struct text2d_frag_data),
+        .textures                 = textures,
+        .nb_textures              = NGLI_ARRAY_SIZE(textures),
+        .varyings                 = varyings,
+        .nb_varyings              = NGLI_ARRAY_SIZE(varyings),
+        .vertex_buffer_layouts    = vertex_buffer_layouts,
+        .nb_vertex_buffer_layouts = NGLI_ARRAY_SIZE(vertex_buffer_layouts),
+    };
+    return ngli_draw2d_craft(&s->draw, node, o->fill_node, o->stroke_node, &params);
+}
+
+static int text2d_prepare(struct ngl_node *node, const struct ngpu_rendertarget_layout *layout)
+{
+    struct text2d_priv *s = node->priv_data;
+    const struct text2d_opts *o = node->opts;
+
+    int ret = ngli_draw2d_prepare(&s->draw, layout, o->node2d.blend_mode);
+    if (ret < 0)
+        return ret;
+    if ((ret = ngli_draw2d_set_texture_resource(&s->draw, "curve_tex", s->curve_texture)) < 0 ||
+        (ret = ngli_draw2d_set_texture_resource(&s->draw, "band_tex", s->band_texture)) < 0)
+        return ret;
+    return ngli_draw2d_set_vertex_resource(&s->draw, attributes[0].name, s->instance_buffer);
+}
+
+/* Stroke width in pixels, doubled for the inside and outside alignments which keep half of it */
+static float get_stroke_width(const struct stroke2d_info *stroke)
+{
+    if (!stroke)
+        return 0.f;
+    const float width = ngli_stroke2d_get_width(stroke);
+    return stroke->alignment == NGLI_STROKE2D_ALIGNMENT_CENTER ? width : 2.f * width;
+}
+
+static uint64_t glyph_key(uint32_t font_index, uint32_t glyph, uint32_t size_index)
+{
+    return (uint64_t)font_index << 56 | (uint64_t)size_index << 32 | glyph;
+}
+
+static uint32_t get_font_index(const struct text2d_priv *s, const struct text2d_font *font)
+{
+    for (size_t i = 0; i < s->fonts.count; i++)
+        if (s->fonts.data[i] == font)
+            return (uint32_t)i;
+    ngli_assert(0);
+    return 0;
+}
+
+/*
+ * Glyphs of the layout in the slug data: the fill in em, and the stroke whose
+ * half width in em depends on the size, one per size.
+ */
+static int build_atlas(struct text2d_priv *s, float stroke_width)
+{
+    const struct text2d_layout *layout = &s->layout;
+    int ret;
+
+    ngli_slug_clear(s->slug);
+    ngli_darray_clear(&s->atlas_glyphs);
+    ngli_darray_clear(&s->glyph_entries);
+    ngli_hmap_freep(&s->glyph_index);
+    s->glyph_index = ngli_hmap_try_create(NGLI_HMAP_TYPE_U64);
+    if (!s->glyph_index)
+        return NGL_ERROR_MEMORY;
+
+    /* Distinct sizes, for the stroke half width in em */
+    float sizes[256];
+    size_t nb_sizes = 0;
+
+    for (size_t i = 0; i < layout->glyphs.count; i++) {
+        const struct text2d_glyph *glyph = &layout->glyphs.data[i];
+        size_t size_index = 0;
+        if (stroke_width > 0.f) {
+            while (size_index < nb_sizes && sizes[size_index] != glyph->size)
+                size_index++;
+            if (size_index == nb_sizes) {
+                if (nb_sizes == NGLI_ARRAY_SIZE(sizes)) {
+                    LOG(ERROR, "too many distinct font sizes in a Text2D");
+                    return NGL_ERROR_LIMIT_EXCEEDED;
+                }
+                sizes[nb_sizes++] = glyph->size;
+            }
+        }
+        const uint64_t key = glyph_key(get_font_index(s, glyph->font), glyph->id, (uint32_t)size_index);
+        const uintptr_t index = (uintptr_t)ngli_hmap_get_u64(s->glyph_index, key);
+        if (index) {
+            if (ngli_darray_try_push(&s->glyph_entries, (uint32_t)(index - 1)) < 0)
+                return NGL_ERROR_MEMORY;
+            continue;
+        }
+
+        struct atlas_glyph entry = {.fill = -1, .stroke = -1};
+        ngli_path2d_clear(&s->path);
+        if ((ret = ngli_text2d_font_get_glyph_path(glyph->font, glyph->id, &s->path)) < 0)
+            return ret;
+        if (ngli_path2d_get_bounds(&s->path, entry.bounds)) {
+            ngli_darray_clear(&s->quads);
+            if ((ret = ngli_path2d_get_fill_quads(&s->path, CURVE_TOLERANCE, &s->quads)) < 0)
+                return ret;
+            if (s->quads.count && (entry.fill = ngli_slug_add_curves(s->slug, s->quads.data, s->quads.count)) < 0)
+                return entry.fill;
+            if (stroke_width > 0.f) {
+                const struct stroke2d_info *stroke = s->stroke;
+                const struct path2d_stroke_params params = {
+                    .width       = stroke_width / glyph->size,
+                    .cap         = stroke->cap,
+                    .join        = stroke->join,
+                    .miter_limit = ngli_stroke2d_get_miter_limit(stroke),
+                };
+                ngli_darray_clear(&s->stroke_elements);
+                if ((ret = ngli_path2d_stroke(&s->path, &params, CURVE_TOLERANCE, &s->stroke_elements)) < 0)
+                    return ret;
+                if (s->stroke_elements.count) {
+                    entry.stroke = ngli_slug_add_stroke(s->slug, s->stroke_elements.data, s->stroke_elements.count,
+                                                        params.width / 2.f);
+                    if (entry.stroke < 0)
+                        return entry.stroke;
+                }
+            }
+        }
+        if (ngli_darray_try_push(&s->atlas_glyphs, entry) < 0 ||
+            ngli_darray_try_push(&s->glyph_entries, (uint32_t)(s->atlas_glyphs.count - 1)) < 0)
+            return NGL_ERROR_MEMORY;
+        ret = ngli_hmap_try_set_u64(s->glyph_index, key, (void *)(uintptr_t)s->atlas_glyphs.count);
+        if (ret < 0)
+            return ret;
+    }
+
+    if (!ngli_slug_get_glyph_count(s->slug))
+        return 0;
+    if ((ret = ngli_slug_finalize(s->slug)) < 0)
+        return ret;
+    ngli_texture_resource_set(s->curve_texture, ngli_slug_get_curve_texture(s->slug));
+    ngli_texture_resource_set(s->band_texture, ngli_slug_get_band_texture(s->slug));
+
+    /* Bounds of the strokes, known after the finalization */
+    for (size_t i = 0; i < s->atlas_glyphs.count; i++) {
+        struct atlas_glyph *entry = &s->atlas_glyphs.data[i];
+        if (entry->stroke < 0)
+            continue;
+        struct slug_glyph_data data;
+        ngli_slug_get_glyph_data(s->slug, entry->stroke, &data);
+        entry->bounds[0] = NGLI_MIN(entry->bounds[0], data.em_bounds[0]);
+        entry->bounds[1] = NGLI_MIN(entry->bounds[1], data.em_bounds[1]);
+        entry->bounds[2] = NGLI_MAX(entry->bounds[2], data.em_bounds[2]);
+        entry->bounds[3] = NGLI_MAX(entry->bounds[3], data.em_bounds[3]);
+    }
+    return 0;
+}
+
+static int build_instances(struct text2d_priv *s, float stroke_width, const float *box)
+{
+    const struct text2d_layout *layout = &s->layout;
+    ngli_darray_clear(&s->instances);
+    s->bounds[0] = s->bounds[1] = FLT_MAX;
+    s->bounds[2] = s->bounds[3] = -FLT_MAX;
+
+    for (size_t i = 0; i < layout->glyphs.count; i++) {
+        const struct text2d_glyph *glyph = &layout->glyphs.data[i];
+        const struct atlas_glyph *entry = &s->atlas_glyphs.data[s->glyph_entries.data[i]];
+        if (entry->fill < 0)
+            continue;
+
+        struct glyph_instance instance = {
+            .rect         = {entry->bounds[0], entry->bounds[1], entry->bounds[2], entry->bounds[3]},
+            .origin       = {box[0] + glyph->x + glyph->dx, box[1] + glyph->y, glyph->size, stroke_width / glyph->size / 2.f},
+            .stroke_glyph = {0, 0, -1, -1}, /* no stroke */
+        };
+        struct slug_glyph_data data;
+        ngli_slug_get_glyph_data(s->slug, entry->fill, &data);
+        memcpy(instance.fill_band, data.band_transform, sizeof(instance.fill_band));
+        memcpy(instance.fill_glyph, data.glyph_loc, sizeof(data.glyph_loc));
+        memcpy(instance.fill_glyph + 2, data.band_max, sizeof(data.band_max));
+        if (entry->stroke >= 0) {
+            ngli_slug_get_glyph_data(s->slug, entry->stroke, &data);
+            memcpy(instance.stroke_band, data.band_transform, sizeof(instance.stroke_band));
+            memcpy(instance.stroke_glyph, data.glyph_loc, sizeof(data.glyph_loc));
+            memcpy(instance.stroke_glyph + 2, data.band_max, sizeof(data.band_max));
+        }
+        if (ngli_darray_try_push(&s->instances, instance) < 0)
+            return NGL_ERROR_MEMORY;
+
+        const float *o = instance.origin;
+        s->bounds[0] = NGLI_MIN(s->bounds[0], o[0] + instance.rect[0] * o[2]);
+        s->bounds[1] = NGLI_MIN(s->bounds[1], o[1] + instance.rect[1] * o[2]);
+        s->bounds[2] = NGLI_MAX(s->bounds[2], o[0] + instance.rect[2] * o[2]);
+        s->bounds[3] = NGLI_MAX(s->bounds[3], o[1] + instance.rect[3] * o[2]);
+    }
+    if (!s->instances.count)
+        memset(s->bounds, 0, sizeof(s->bounds));
+    s->instances_changed = 1;
+    return 0;
+}
+
+static int text2d_update(struct ngl_node *node, double t)
+{
+    struct text2d_priv *s = node->priv_data;
+    const struct text2d_opts *o = node->opts;
+
+    int ret = ngli_node_update_children(node, t);
+    if (ret < 0)
+        return ret;
+
+    struct layout_key key = {
+        .font_size      = get_f32(o->font_size_node, &o->font_size),
+        .line_height    = get_f32(o->line_height_node, &o->line_height),
+        .letter_spacing = get_f32(o->letter_spacing_node, &o->letter_spacing),
+        .word_spacing   = get_f32(o->word_spacing_node, &o->word_spacing),
+        .halign         = o->halign,
+        .valign         = o->valign,
+        .wrap           = o->wrap,
+        .direction      = o->direction,
+        .max_lines      = NGLI_MAX(o->max_lines, 0),
+        .ellipsis       = o->ellipsis,
+    };
+    memcpy(key.box, ngli_node_get_data_ptr(o->box_node, o->box), sizeof(key.box));
+    const float stroke_width = get_stroke_width(s->stroke);
+
+    const int relayout = !s->built || memcmp(&key, &s->key, sizeof(key)) || strcmp(s->text, o->text);
+    if (relayout) {
+        char *text = ngli_strdup(o->text);
+        if (!text)
+            return NGL_ERROR_MEMORY;
+        ngli_freep(&s->text);
+        s->text = text;
+        s->key = key;
+
+        const struct text2d_layout_params params = {
+            .text  = s->text,
+            .style = {
+                .fonts          = s->fonts.data,
+                .nb_fonts       = s->fonts.count,
+                .size           = NGLI_MAX(key.font_size, 0.f),
+                .letter_spacing = key.letter_spacing,
+                .word_spacing   = key.word_spacing,
+            },
+            .box_width   = NGLI_MAX(key.box[2], 0.f),
+            .box_height  = NGLI_MAX(key.box[3], 0.f),
+            .align       = key.halign,
+            .valign      = key.valign,
+            .direction   = key.direction,
+            .wrap        = key.wrap,
+            .line_height = key.line_height,
+            .max_lines   = (size_t)key.max_lines,
+            .ellipsis    = key.ellipsis,
+        };
+        if ((ret = ngli_text2d_layout_build(&s->layout, &params)) < 0)
+            return ret;
+    }
+    if (relayout || stroke_width != s->stroke_width) {
+        s->stroke_width = stroke_width;
+        if ((ret = build_atlas(s, stroke_width)) < 0 ||
+            (ret = build_instances(s, stroke_width, key.box)) < 0)
+            return ret;
+        s->built = 1;
+    }
+
+    const float half_w = (s->bounds[2] - s->bounds[0]) / 2.f;
+    const float half_h = (s->bounds[3] - s->bounds[1]) / 2.f;
+    s->node2d_info.aabb = (struct aabb) {
+        .center = {s->bounds[0] + half_w, s->bounds[1] + half_h, 0.f, 1.f},
+        .extent = {half_w, half_h},
+    };
+    return 0;
+}
+
+/* Local units per framebuffer pixel, along the direction the transform shrinks the most */
+static float get_units_per_pixel(const struct ngl_ctx *ctx, const struct ngli_mat4 *modelview)
+{
+    const float *p = ctx->projection_2d_matrix.m;
+    const float *m = modelview->m;
+    const float sx = (float)ctx->viewport.width * .5f;
+    const float sy = (float)ctx->viewport.height * .5f;
+    const float j00 = sx * (p[0] * m[0] + p[4] * m[1]);
+    const float j10 = sy * (p[1] * m[0] + p[5] * m[1]);
+    const float j01 = sx * (p[0] * m[4] + p[4] * m[5]);
+    const float j11 = sy * (p[1] * m[4] + p[5] * m[5]);
+    const float sum = j00 * j00 + j10 * j10 + j01 * j01 + j11 * j11;
+    const float det = j00 * j11 - j01 * j10;
+    const float disc = sqrtf(NGLI_MAX(sum * sum - 4.f * det * det, 0.f));
+    const float sigma_min = sqrtf(NGLI_MAX((sum - disc) * .5f, 0.f));
+    return sigma_min > 0.f ? 1.f / sigma_min : 0.f;
+}
+
+static void compute_modelview(struct ngl_node *node, struct ngli_mat4 *modelview)
+{
+    struct ngli_mat4 trs_matrix;
+    ngli_node2d_compute_trs(node, trs_matrix.m);
+    ngli_mat4_mul(modelview->m, node->ctx->transform_2d_matrix.m, trs_matrix.m);
+}
+
+static void text2d_pre_draw(struct ngl_node *node)
+{
+    struct text2d_priv *s = node->priv_data;
+    const struct text2d_opts *o = node->opts;
+    struct ngli_node2d_info *node2d_info = &s->node2d_info;
+
+    if (!o->node2d.visible || !s->instances.count) {
+        node2d_info->screen_aabb = NGLI_AABB_EMPTY;
+        return;
+    }
+
+    ngli_node_pre_draw_children(node);
+
+    struct ngli_mat4 modelview;
+    compute_modelview(node, &modelview);
+    node2d_info->transform_matrix = modelview;
+
+    const float margin = get_units_per_pixel(node->ctx, &modelview);
+    const float *b = s->bounds;
+    const struct aabb aabb = {
+        .center = {(b[0] + b[2]) / 2.f, (b[1] + b[3]) / 2.f, 0.f, 1.f},
+        .extent = {(b[2] - b[0]) / 2.f + margin, (b[3] - b[1]) / 2.f + margin},
+    };
+    node2d_info->screen_aabb = ngli_aabb_apply_transform(&aabb, modelview.m);
+}
+
+static int upload_instances(struct ngl_node *node)
+{
+    struct text2d_priv *s = node->priv_data;
+    struct ngpu_ctx *gpu_ctx = node->ctx->gpu_ctx;
+    const size_t size = s->instances.count * sizeof(*s->instances.data);
+
+    if (s->instances.count > s->instance_capacity) {
+        struct ngpu_buffer *buffer = ngpu_buffer_create(gpu_ctx);
+        if (!buffer)
+            return NGL_ERROR_MEMORY;
+        int ret = ngpu_buffer_init(buffer, size, VERTEX_USAGE_FLAGS);
+        if (ret < 0) {
+            ngpu_buffer_freep(&buffer);
+            return ret;
+        }
+        ngli_buffer_resource_set(s->instance_buffer, buffer);
+        ngpu_buffer_freep(&buffer);
+        s->instance_capacity = s->instances.count;
+    }
+    s->instances_changed = 0;
+    return ngpu_buffer_upload(ngli_buffer_resource_get(s->instance_buffer), s->instances.data, 0, size);
+}
+
+static void text2d_draw(struct ngl_node *node)
+{
+    struct ngl_ctx *ctx = node->ctx;
+    struct text2d_priv *s = node->priv_data;
+    const struct text2d_opts *o = node->opts;
+
+    if (!o->node2d.visible || !s->instances.count)
+        return;
+
+    ngli_node_draw_children(node);
+
+    int ret = s->instances_changed ? upload_instances(node) : 0;
+    if (ret < 0) {
+        LOG(ERROR, "could not upload the glyphs of %s (%d)", node->label, ret);
+        return;
+    }
+
+    struct ngli_mat4 modelview;
+    compute_modelview(node, &modelview);
+    const float margin = get_units_per_pixel(ctx, &modelview);
+    if (!(margin > 0.f))
+        return;
+
+    const struct stroke2d_info *stroke = s->stroke;
+    const struct text2d_vert_data vert_data = {.margin = margin};
+    const struct text2d_frag_data frag_data = {
+        .fill_visible     = o->fill_node != NULL,
+        .has_stroke       = s->stroke_width > 0.f,
+        .stroke_alignment = stroke ? stroke->alignment : NGLI_STROKE2D_ALIGNMENT_CENTER,
+    };
+
+    /* Paints map onto paint_rect, the box, or the glyphs bounds */
+    const float *paint_rect = ngli_node_get_data_ptr(o->paint_rect_node, o->paint_rect);
+    const float *box = s->key.box;
+    float rect[4];
+    if (paint_rect[2] != 0.f && paint_rect[3] != 0.f)
+        memcpy(rect, paint_rect, sizeof(rect));
+    else if (box[2] > 0.f && box[3] > 0.f)
+        memcpy(rect, box, sizeof(rect));
+    else
+        memcpy(rect, (const float[]){s->bounds[0], s->bounds[1], s->bounds[2] - s->bounds[0],
+                                     s->bounds[3] - s->bounds[1]}, sizeof(rect));
+    if (rect[2] == 0.f)
+        rect[2] = 1.f;
+    if (rect[3] == 0.f)
+        rect[3] = 1.f;
+
+    const float *scale = ngli_node_get_data_ptr(o->node2d.scale_node, o->node2d.scale);
+    const struct draw2d_state state = {
+        .modelview_matrix   = &modelview,
+        .paint_rect         = {rect[0], rect[1], rect[2], rect[3]},
+        .node_scale         = {scale[0], scale[1]},
+        .content            = {.zoom = 1.f},
+        .opacity            = get_f32(o->node2d.opacity_node, &o->node2d.opacity),
+        .clip_rect          = ngli_node_get_data_ptr(o->clip_rect_node, o->clip_rect),
+        .clip_corner_radius = ngli_node_get_data_ptr(o->clip_corner_radius_node, o->clip_corner_radius),
+    };
+    ret = ngli_draw2d_draw(&s->draw, &state, &vert_data, &frag_data, 4, (uint32_t)s->instances.count);
+    if (ret < 0)
+        LOG(ERROR, "could not draw %s (%d)", node->label, ret);
+}
+
+/* The GPU resources go away: the atlas and instances are rebuilt on the next update */
+static void text2d_release(struct ngl_node *node)
+{
+    struct text2d_priv *s = node->priv_data;
+    ngli_draw2d_release(&s->draw);
+    ngli_texture_resource_set(s->curve_texture, NULL);
+    ngli_texture_resource_set(s->band_texture, NULL);
+    ngli_buffer_resource_set(s->instance_buffer, NULL);
+    s->instance_capacity = 0;
+    ngli_slug_release(s->slug);
+    s->built = 0;
+}
+
+static void text2d_unprepare(struct ngl_node *node)
+{
+    struct text2d_priv *s = node->priv_data;
+    ngli_draw2d_unprepare(&s->draw);
+}
+
+static void text2d_uninit(struct ngl_node *node)
+{
+    struct text2d_priv *s = node->priv_data;
+    ngli_draw2d_reset(&s->draw);
+    ngli_texture_resource_releasep(&s->curve_texture);
+    ngli_texture_resource_releasep(&s->band_texture);
+    ngli_buffer_resource_releasep(&s->instance_buffer);
+    ngli_slug_freep(&s->slug);
+    ngli_hmap_freep(&s->glyph_index);
+    ngli_darray_reset(&s->atlas_glyphs);
+    ngli_darray_reset(&s->glyph_entries);
+    ngli_darray_reset(&s->instances);
+    ngli_darray_reset(&s->fonts);
+    ngli_darray_reset(&s->quads);
+    ngli_darray_reset(&s->stroke_elements);
+    ngli_path2d_reset(&s->path);
+    ngli_text2d_layout_reset(&s->layout);
+    ngli_freep(&s->text);
+}
+
+const struct node_class ngli_text2d_class = {
+    .id            = NGL_NODE_TEXT2D,
+    .category      = NGLI_NODE_CATEGORY_DRAW,
+    .name          = "Text2D",
+    .init          = text2d_init,
+    .prepare       = text2d_prepare,
+    .unprepare     = text2d_unprepare,
+    .update        = text2d_update,
+    .pre_draw      = text2d_pre_draw,
+    .draw          = text2d_draw,
+    .release       = text2d_release,
+    .uninit        = text2d_uninit,
+    .opts_size     = sizeof(struct text2d_opts),
+    .priv_size     = sizeof(struct text2d_priv),
+    .params        = text2d_params,
+    .node2d_offset = offsetof(struct text2d_opts, node2d),
+    .flags         = NGLI_NODE_FLAG_2D,
+    .file          = __FILE__,
+};
+
+#else
+
+static int text2d_init(struct ngl_node *node)
+{
+    LOG(ERROR, "nope.gl is not compiled with text libraries support");
+    return NGL_ERROR_UNSUPPORTED;
+}
+
+const struct node_class ngli_text2d_class = {
+    .id            = NGL_NODE_TEXT2D,
+    .category      = NGLI_NODE_CATEGORY_DRAW,
+    .name          = "Text2D",
+    .init          = text2d_init,
+    .opts_size     = sizeof(struct text2d_opts),
+    .params        = text2d_params,
+    .node2d_offset = offsetof(struct text2d_opts, node2d),
+    .flags         = NGLI_NODE_FLAG_2D,
+    .file          = __FILE__,
+};
+
+#endif
