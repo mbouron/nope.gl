@@ -26,6 +26,7 @@
 #include "nopegl/nopegl.h"
 #include "path2d.h"
 #include "path2d_stroke.h"
+#include "path2d_measure.h"
 #include "path2d_trim.h"
 #include "libnopeutil/utils.h"
 

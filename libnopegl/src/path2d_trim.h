@@ -29,9 +29,6 @@ enum path2d_trim_mode {
     NGLI_PATH2D_TRIM_MODE_CONTOUR, /* fractions of the length of each contour */
 };
 
-/* Length of a path: of its contours, the closing lines included */
-double ngli_path2d_get_length(const struct path2d *s);
-
 /*
  * Keep the part of src from start to end, fractions of its length clamped to
  * [0, 1] and moved by offset: the part wraps around the end of the length.
