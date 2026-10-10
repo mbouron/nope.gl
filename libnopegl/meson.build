@@ -249,6 +249,7 @@ lib_src = files(
   'src/params.c',
   'src/pass.c',
   'src/path.c',
+  'src/path2d.c',
   'src/pipeline.c',
   'src/precision.c',
   'src/renderpass.c',
@@ -791,6 +792,10 @@ test_progs = {
   'Noise': {
     'exe': 'test_noise',
     'src': files('src/test_noise.c', 'src/noise.c', 'src/log.c') + utils_src,
+  },
+  'Path 2D': {
+    'exe': 'test_path2d',
+    'src': files('src/test_path2d.c', 'src/path2d.c', 'src/log.c', 'src/utils/cubic_to_quad.c') + utils_src,
   },
   'Path': {
     'exe': 'test_path',

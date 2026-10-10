@@ -1,0 +1,495 @@
+/*
+ * Copyright 2026 Matthieu Bouron <matthieu.bouron@gmail.com>
+ *
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "nopegl/nopegl.h"
+#include "path2d.h"
+#include "libnopeutil/utils.h"
+
+#define PI 3.14159265358979323846
+
+static int nb_failures;
+
+#define CHECK(cond) do {                                                        \
+    if (!(cond)) {                                                              \
+        fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__, #cond); \
+        nb_failures++;                                                          \
+    }                                                                           \
+} while (0)
+
+#define CHECK_NEAR(a, b, eps) do {                                              \
+    const double a_ = (a), b_ = (b);                                            \
+    if (!(fabs(a_ - b_) <= (eps))) {                                            \
+        fprintf(stderr, "%s:%d: %s = %.9g, expected %.9g (eps %g)\n",           \
+                __FILE__, __LINE__, #a, a_, b_, (double)(eps));                 \
+        nb_failures++;                                                          \
+    }                                                                           \
+} while (0)
+
+/* Verbs as a string: M L Q C Z */
+static void get_verbs(const struct path2d *p, char *dst, size_t size)
+{
+    static const char names[] = "MLQCZ";
+    size_t i;
+    for (i = 0; i < p->verbs.count && i < size - 1; i++)
+        dst[i] = names[p->verbs.data[i]];
+    dst[i] = 0;
+}
+
+#define CHECK_VERBS(p, expected) do {                                           \
+    char verbs_[256];                                                           \
+    get_verbs((p), verbs_, sizeof(verbs_));                                     \
+    if (strcmp(verbs_, (expected))) {                                           \
+        fprintf(stderr, "%s:%d: verbs \"%s\", expected \"%s\"\n",               \
+                __FILE__, __LINE__, verbs_, (expected));                        \
+        nb_failures++;                                                          \
+    }                                                                           \
+} while (0)
+
+static void check_points(const struct path2d *p, const float *expected, size_t count, int line)
+{
+    if (p->points.count != count) {
+        fprintf(stderr, "%s:%d: %zu points, expected %zu\n", __FILE__, line, p->points.count, count);
+        nb_failures++;
+        return;
+    }
+    for (size_t i = 0; i < count; i++) {
+        const struct point *pt = &p->points.data[i];
+        if (fabsf(pt->x - expected[2 * i]) > 1e-5f || fabsf(pt->y - expected[2 * i + 1]) > 1e-5f) {
+            fprintf(stderr, "%s:%d: point %zu is (%g, %g), expected (%g, %g)\n", __FILE__, line, i,
+                    pt->x, pt->y, expected[2 * i], expected[2 * i + 1]);
+            nb_failures++;
+        }
+    }
+}
+
+#define CHECK_POINTS(p, ...) do {                                               \
+    const float expected_[] = {__VA_ARGS__};                                    \
+    check_points((p), expected_, NGLI_ARRAY_SIZE(expected_) / 2, __LINE__);       \
+} while (0)
+
+/* Signed area enclosed by closed quadratic curves (Green's theorem) */
+static double quads_area(const struct path2d_quad_darray *quads)
+{
+    double area = 0.0;
+    for (size_t i = 0; i < quads->count; i++) {
+        const struct path2d_quad *q = &quads->data[i];
+        const double c01 = (double)q->p0.x * q->p1.y - (double)q->p1.x * q->p0.y;
+        const double c12 = (double)q->p1.x * q->p2.y - (double)q->p2.x * q->p1.y;
+        const double c02 = (double)q->p0.x * q->p2.y - (double)q->p2.x * q->p0.y;
+        area += (2.0 * c01 + 2.0 * c12 + c02) / 6.0;
+    }
+    return area;
+}
+
+static double fill_area(const struct path2d *p, float tolerance)
+{
+    struct path2d_quad_darray quads = {0};
+    CHECK(ngli_path2d_get_fill_quads(p, tolerance, &quads) == 0);
+    const double area = quads_area(&quads);
+    ngli_darray_reset(&quads);
+    return area;
+}
+
+/* Every curve starts where the previous one ends, and contours close */
+static int is_watertight(const struct path2d_quad_darray *quads)
+{
+    struct point start = {0};
+    for (size_t i = 0; i < quads->count; i++) {
+        const struct path2d_quad *q = &quads->data[i];
+        if (i == 0)
+            start = q->p0;
+        else if (q->p0.x != quads->data[i - 1].p2.x || q->p0.y != quads->data[i - 1].p2.y)
+            start = q->p0; /* new contour: the previous one must be closed */
+        if (i + 1 == quads->count ||
+            quads->data[i + 1].p0.x != q->p2.x || quads->data[i + 1].p0.y != q->p2.y) {
+            if (q->p2.x != start.x || q->p2.y != start.y)
+                return 0;
+        }
+    }
+    return 1;
+}
+
+static void test_builder(void)
+{
+    struct path2d p;
+    ngli_path2d_init(&p);
+
+    /* A line on an empty path starts at the origin */
+    CHECK(ngli_path2d_line_to(&p, 10.f, 0.f) == 0);
+    CHECK_VERBS(&p, "ML");
+    CHECK_POINTS(&p, 0.f, 0.f, 10.f, 0.f);
+
+    /* A move after a move replaces it */
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_move_to(&p, 1.f, 1.f) == 0);
+    CHECK(ngli_path2d_move_to(&p, 2.f, 2.f) == 0);
+    CHECK(ngli_path2d_line_to(&p, 3.f, 2.f) == 0);
+    CHECK_VERBS(&p, "ML");
+    CHECK_POINTS(&p, 2.f, 2.f, 3.f, 2.f);
+
+    /* Drawing after a close starts at the closed contour start */
+    CHECK(ngli_path2d_close(&p) == 0);
+    CHECK(ngli_path2d_close(&p) == 0); /* no-op */
+    struct point last;
+    CHECK(ngli_path2d_get_last_point(&p, &last));
+    CHECK(last.x == 2.f && last.y == 2.f);
+    CHECK(ngli_path2d_line_to(&p, 2.f, 5.f) == 0);
+    CHECK_VERBS(&p, "MLZML");
+    CHECK_POINTS(&p, 2.f, 2.f, 3.f, 2.f, 2.f, 2.f, 2.f, 5.f);
+
+    /* Copy and append */
+    struct path2d q;
+    ngli_path2d_init(&q);
+    CHECK(ngli_path2d_copy(&q, &p) == 0);
+    CHECK(ngli_path2d_append(&q, &p) == 0);
+    CHECK_VERBS(&q, "MLZMLMLZML");
+    CHECK(ngli_path2d_line_to(&q, 0.f, 0.f) == 0);
+    CHECK_VERBS(&q, "MLZMLMLZMLL");
+
+    /* Transform */
+    const float m[] = {2.f, 0.f, 0.f, 3.f, 1.f, -1.f};
+    ngli_path2d_transform(&p, m);
+    CHECK_POINTS(&p, 5.f, 5.f, 7.f, 5.f, 5.f, 5.f, 5.f, 14.f);
+
+    ngli_path2d_reset(&q);
+    ngli_path2d_reset(&p);
+    CHECK(ngli_path2d_is_empty(&p));
+}
+
+static int parse(struct path2d *p, const char *svg)
+{
+    ngli_path2d_clear(p);
+    return ngli_path2d_add_svg(p, svg);
+}
+
+static void test_svg(void)
+{
+    struct path2d p;
+    ngli_path2d_init(&p);
+
+    CHECK(parse(&p, "") == 0);
+    CHECK(ngli_path2d_is_empty(&p));
+    CHECK(parse(&p, "  \t\n") == 0);
+    CHECK(ngli_path2d_is_empty(&p));
+
+    /* Implicit linetos after a moveto, absolute and relative */
+    CHECK(parse(&p, "M10 20 30 40") == 0);
+    CHECK_VERBS(&p, "ML");
+    CHECK_POINTS(&p, 10.f, 20.f, 30.f, 40.f);
+    CHECK(parse(&p, "m10 20 5 5 l1 1") == 0);
+    CHECK_POINTS(&p, 10.f, 20.f, 15.f, 25.f, 16.f, 26.f);
+
+    /* Compact numbers: signs and dots separate numbers */
+    CHECK(parse(&p, "M.5.5L-1-1h1.5e1v-2E-1") == 0);
+    CHECK_POINTS(&p, .5f, .5f, -1.f, -1.f, 14.f, -1.f, 14.f, -1.2f);
+    CHECK(parse(&p, "M 1,2 , 3 4") == 0);
+    CHECK_POINTS(&p, 1.f, 2.f, 3.f, 4.f);
+
+    /* Relative coordinates after a close start at the contour start */
+    CHECK(parse(&p, "M10 10 l10 0 z l0 10") == 0);
+    CHECK_VERBS(&p, "MLZML");
+    CHECK_POINTS(&p, 10.f, 10.f, 20.f, 10.f, 10.f, 10.f, 10.f, 20.f);
+    CHECK(parse(&p, "M0 0 L1 0 Z M5 5 Z") == 0);
+    CHECK_VERBS(&p, "MLZMZ");
+
+    /* Smooth curves reflect the previous control point */
+    CHECK(parse(&p, "M0 0 C0 10 10 10 10 0 S20 -10 20 0") == 0);
+    CHECK_VERBS(&p, "MCC");
+    CHECK_POINTS(&p, 0.f, 0.f, 0.f, 10.f, 10.f, 10.f, 10.f, 0.f, 10.f, -10.f, 20.f, -10.f, 20.f, 0.f);
+    CHECK(parse(&p, "M0 0 S10 10 20 0") == 0); /* no previous cubic */
+    CHECK_POINTS(&p, 0.f, 0.f, 0.f, 0.f, 10.f, 10.f, 20.f, 0.f);
+    CHECK(parse(&p, "M0 0 Q5 10 10 0 T20 0 t10 0") == 0);
+    CHECK_VERBS(&p, "MQQQ");
+    CHECK_POINTS(&p, 0.f, 0.f, 5.f, 10.f, 10.f, 0.f, 15.f, -10.f, 20.f, 0.f, 25.f, 10.f, 30.f, 0.f);
+    CHECK(parse(&p, "M0 0 L10 0 T20 0") == 0); /* no previous quad */
+    CHECK_POINTS(&p, 0.f, 0.f, 10.f, 0.f, 10.f, 0.f, 20.f, 0.f);
+
+    /* Arcs: compact flags, zero radius, same endpoints */
+    CHECK(parse(&p, "M0 0a10 10 0 0120 0") == 0);
+    float b[4];
+    CHECK(ngli_path2d_get_bounds(&p, b));
+    CHECK_NEAR(b[0], 0.0, 1e-4);
+    CHECK_NEAR(b[1], -10.0, 1e-4);
+    CHECK_NEAR(b[2], 20.0, 1e-4);
+    CHECK_NEAR(b[3], 0.0, 1e-4);
+    CHECK(p.points.data[p.points.count - 1].x == 20.f && p.points.data[p.points.count - 1].y == 0.f);
+    CHECK(parse(&p, "M0 0 A0 10 0 0 1 20 0") == 0);
+    CHECK_VERBS(&p, "ML");
+    CHECK(parse(&p, "M5 5 A10 10 0 0 1 5 5") == 0);
+    CHECK_VERBS(&p, "M");
+
+    /* Invalid data */
+    const char *invalid[] = {
+        "L10 10", "M10", "M10 10 L", "M10 10,", "M10 10 L10 10, Z", "M10 10 X 5",
+        "M1e 2", "M1 2 A1 1 0 2 0 5 5", "M- 1", "M1 2 Z 3 4", "M0x10 0", "Mnan 0",
+        "M1e100 0", ",M1 1", "M 1 1 L 2,,3",
+    };
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(invalid); i++) {
+        const int ret = parse(&p, invalid[i]);
+        if (ret != NGL_ERROR_INVALID_DATA) {
+            fprintf(stderr, "\"%s\" was accepted\n", invalid[i]);
+            nb_failures++;
+        }
+    }
+
+    /* The contours before an error are kept */
+    CHECK(parse(&p, "M0 0 L1 1 L") == NGL_ERROR_INVALID_DATA);
+    CHECK_VERBS(&p, "ML");
+
+    ngli_path2d_reset(&p);
+}
+
+static void test_arc(void)
+{
+    struct path2d p;
+    ngli_path2d_init(&p);
+
+    /* Radii too small to reach the endpoint are scaled up: half circle */
+    CHECK(ngli_path2d_move_to(&p, 0.f, 0.f) == 0);
+    CHECK(ngli_path2d_arc_to(&p, 1.f, 1.f, 0.f, 0, 0, 20.f, 0.f) == 0);
+    CHECK(ngli_path2d_close(&p) == 0);
+    /* sweep 0: counter-clockwise on screen, through (10, 10) */
+    float b[4];
+    CHECK(ngli_path2d_get_bounds(&p, b));
+    CHECK_NEAR(b[3], 10.0, 1e-4);
+    CHECK_NEAR(fill_area(&p, 1e-3f), -PI * 100.0 / 2.0, 1e-2);
+
+    /* Large arc of a rotated ellipse: 3/4 of it plus the chord */
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_move_to(&p, 10.f, 0.f) == 0);
+    CHECK(ngli_path2d_arc_to(&p, 10.f, 5.f, 90.f, 1, 1, 0.f, -10.f) == 0);
+    struct point last;
+    CHECK(ngli_path2d_get_last_point(&p, &last));
+    CHECK(last.x == 0.f && last.y == -10.f);
+
+    /* Non-finite parameters: no arc, the contour goes straight to the end */
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_move_to(&p, 0.f, 0.f) == 0);
+    CHECK(ngli_path2d_arc_to(&p, NAN, 5.f, 0.f, 0, 1, 10.f, 0.f) == 0);
+    CHECK_VERBS(&p, "ML");
+    CHECK_POINTS(&p, 0.f, 0.f, 10.f, 0.f);
+
+    ngli_path2d_reset(&p);
+}
+
+static void test_rect(void)
+{
+    struct path2d p;
+    ngli_path2d_init(&p);
+
+    const float rect[] = {10.f, 20.f, 100.f, 50.f};
+    CHECK(ngli_path2d_add_rect(&p, rect, NULL, NGLI_PATH2D_DIRECTION_CW) == 0);
+    CHECK_VERBS(&p, "MLLLZ");
+    CHECK_POINTS(&p, 10.f, 20.f, 110.f, 20.f, 110.f, 70.f, 10.f, 70.f);
+    CHECK_NEAR(fill_area(&p, 1e-3f), 5000.0, 1e-3);
+
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_add_rect(&p, rect, NULL, NGLI_PATH2D_DIRECTION_CCW) == 0);
+    CHECK_VERBS(&p, "MLLLZ");
+    CHECK_POINTS(&p, 10.f, 20.f, 10.f, 70.f, 110.f, 70.f, 110.f, 20.f);
+    CHECK_NEAR(fill_area(&p, 1e-3f), -5000.0, 1e-3);
+
+    /* Rounded corners */
+    const float radii[] = {10.f, 10.f, 10.f, 10.f, 10.f, 10.f, 10.f, 10.f};
+    const double rounded_area = 5000.0 - (4.0 - PI) * 100.0;
+    const enum path2d_direction dirs[] = {NGLI_PATH2D_DIRECTION_CW, NGLI_PATH2D_DIRECTION_CCW};
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(dirs); i++) {
+        const enum path2d_direction dir = dirs[i];
+        ngli_path2d_clear(&p);
+        CHECK(ngli_path2d_add_rect(&p, rect, radii, dir) == 0);
+        CHECK_VERBS(&p, dir == NGLI_PATH2D_DIRECTION_CW ? "MLCCLCCLCCLCCZ" : "MCCLCCLCCLCCZ");
+        CHECK_NEAR(fill_area(&p, 1e-4f), dir == NGLI_PATH2D_DIRECTION_CW ? rounded_area : -rounded_area, 1e-2);
+        float b[4];
+        CHECK(ngli_path2d_get_bounds(&p, b));
+        CHECK_NEAR(b[0], 10.0, 1e-4);
+        CHECK_NEAR(b[1], 20.0, 1e-4);
+        CHECK_NEAR(b[2], 110.0, 1e-4);
+        CHECK_NEAR(b[3], 70.0, 1e-4);
+    }
+
+    /* Radii larger than the sides are scaled down together: a pill */
+    const float big[] = {40.f, 40.f, 40.f, 40.f, 40.f, 40.f, 40.f, 40.f};
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_add_rect(&p, rect, big, NGLI_PATH2D_DIRECTION_CW) == 0);
+    CHECK_VERBS(&p, "MLCCCCLCCCCZ");
+    CHECK_NEAR(fill_area(&p, 1e-4f), 50.0 * 50.0 + PI * 25.0 * 25.0, 1e-2);
+
+    /* Mixed sharp and rounded corners, elliptical radii */
+    const float mixed[] = {0.f, 0.f, 20.f, 10.f, 0.f, 5.f, 10.f, 10.f};
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_add_rect(&p, rect, mixed, NGLI_PATH2D_DIRECTION_CW) == 0);
+    CHECK_VERBS(&p, "MLCCLLCCZ");
+    CHECK_NEAR(fill_area(&p, 1e-4f), 5000.0 - (1.0 - PI / 4.0) * (200.0 + 100.0), 1e-2);
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_add_rect(&p, rect, mixed, NGLI_PATH2D_DIRECTION_CCW) == 0);
+    CHECK_VERBS(&p, "MLCCLLCCZ");
+    CHECK_NEAR(fill_area(&p, 1e-4f), -(5000.0 - (1.0 - PI / 4.0) * (200.0 + 100.0)), 1e-2);
+
+    /* Empty rects add nothing */
+    const float empty[] = {0.f, 0.f, 0.f, 10.f};
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_add_rect(&p, empty, NULL, NGLI_PATH2D_DIRECTION_CW) == 0);
+    CHECK(ngli_path2d_is_empty(&p));
+
+    ngli_path2d_reset(&p);
+}
+
+static void test_ellipse(void)
+{
+    struct path2d p;
+    ngli_path2d_init(&p);
+
+    const float c[] = {50.f, 40.f};
+    const float r[] = {30.f, 20.f};
+    CHECK(ngli_path2d_add_ellipse(&p, c, r, 0.f, 360.f, NGLI_PATH2D_ARC_MODE_OPEN) == 0);
+    CHECK_VERBS(&p, "MCCCCCCCCZ");
+    CHECK_NEAR(fill_area(&p, 1e-4f), PI * 30.0 * 20.0, 1e-2);
+    float b[4];
+    CHECK(ngli_path2d_get_bounds(&p, b));
+    CHECK_NEAR(b[0], 20.0, 1e-4);
+    CHECK_NEAR(b[1], 20.0, 1e-4);
+    CHECK_NEAR(b[2], 80.0, 1e-4);
+    CHECK_NEAR(b[3], 60.0, 1e-4);
+
+    /* Arc radial error below 5e-6 radius */
+    struct path2d_quad_darray quads = {0};
+    const float cr[] = {0.f, 0.f};
+    const float rr[] = {1000.f, 1000.f};
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_add_ellipse(&p, cr, rr, 0.f, -360.f, NGLI_PATH2D_ARC_MODE_PIE) == 0);
+    CHECK(ngli_path2d_get_fill_quads(&p, 1e-4f, &quads) == 0);
+    CHECK(is_watertight(&quads));
+    double max_err = 0.0;
+    for (size_t i = 0; i < quads.count; i++) {
+        const struct path2d_quad *q = &quads.data[i];
+        for (int k = 0; k <= 8; k++) {
+            const double t = k / 8.0, mt = 1.0 - t;
+            const double x = mt * mt * q->p0.x + 2.0 * mt * t * q->p1.x + t * t * q->p2.x;
+            const double y = mt * mt * q->p0.y + 2.0 * mt * t * q->p1.y + t * t * q->p2.y;
+            max_err = NGLI_MAX(max_err, fabs(sqrt(x * x + y * y) - 1000.0));
+        }
+    }
+    CHECK(max_err < 5e-3);
+    CHECK_NEAR(quads_area(&quads) / (-PI * 1e6), 1.0, 1e-5);
+    ngli_darray_reset(&quads);
+
+    /* Open arc and pie slice */
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_add_ellipse(&p, c, r, -90.f, 90.f, NGLI_PATH2D_ARC_MODE_OPEN) == 0);
+    CHECK_VERBS(&p, "MCC");
+    CHECK(p.points.data[0].x == 50.f && p.points.data[0].y == 20.f);
+    CHECK(p.points.data[6].x == 80.f && p.points.data[6].y == 40.f);
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_add_ellipse(&p, c, r, 0.f, 90.f, NGLI_PATH2D_ARC_MODE_PIE) == 0);
+    CHECK_VERBS(&p, "MLCCZ");
+    CHECK_NEAR(fill_area(&p, 1e-4f), PI * 30.0 * 20.0 / 4.0, 1e-2);
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_add_ellipse(&p, c, r, 0.f, 90.f, NGLI_PATH2D_ARC_MODE_CHORD) == 0);
+    CHECK_VERBS(&p, "MCCZ");
+    CHECK_NEAR(fill_area(&p, 1e-4f), PI * 30.0 * 20.0 / 4.0 - 30.0 * 20.0 / 2.0, 1e-2);
+
+    ngli_path2d_reset(&p);
+}
+
+static void test_polystar(void)
+{
+    struct path2d p;
+    ngli_path2d_init(&p);
+
+    /* Square polygon: first point at the top */
+    const struct path2d_polystar square = {
+        .center = {0.f, 0.f}, .nb_points = 4, .outer_radius = 10.f,
+    };
+    CHECK(ngli_path2d_add_polystar(&p, &square) == 0);
+    CHECK_VERBS(&p, "MLLLZ");
+    CHECK_POINTS(&p, 0.f, -10.f, 10.f, 0.f, 0.f, 10.f, -10.f, 0.f);
+    CHECK_NEAR(fill_area(&p, 1e-4f), 200.0, 1e-3);
+
+    /* Star: alternating outer and inner vertices */
+    const struct path2d_polystar star = {
+        .center = {0.f, 0.f}, .star = 1, .nb_points = 5,
+        .outer_radius = 10.f, .inner_radius = 4.f, .direction = NGLI_PATH2D_DIRECTION_CCW,
+    };
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_add_polystar(&p, &star) == 0);
+    CHECK_VERBS(&p, "MLLLLLLLLLZ");
+    const double star_area = 5.0 * 10.0 * 4.0 * sin(PI / 5.0);
+    CHECK_NEAR(fill_area(&p, 1e-4f), -star_area, 1e-3);
+
+    /* Full roundness approximates the circle */
+    const struct path2d_polystar round = {
+        .center = {0.f, 0.f}, .nb_points = 4, .outer_radius = 10.f, .outer_roundness = 1.f,
+    };
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_add_polystar(&p, &round) == 0);
+    CHECK_VERBS(&p, "MCCCCZ");
+    const double area = fill_area(&p, 1e-4f);
+    CHECK(area > 200.0 && area < PI * 100.0);
+
+    ngli_path2d_reset(&p);
+}
+
+static void test_bounds_and_quads(void)
+{
+    struct path2d p;
+    ngli_path2d_init(&p);
+
+    float b[4];
+    CHECK(!ngli_path2d_get_bounds(&p, b));
+
+    /* Tight bounds include the curve extrema, not the control points */
+    CHECK(parse(&p, "M0 0 C0 -10 10 -10 10 0 Q15 10 20 0") == 0);
+    CHECK(ngli_path2d_get_bounds(&p, b));
+    CHECK_NEAR(b[0], 0.0, 1e-5);
+    CHECK_NEAR(b[1], -7.5, 1e-5);
+    CHECK_NEAR(b[2], 20.0, 1e-5);
+    CHECK_NEAR(b[3], 5.0, 1e-5);
+
+    /* Fill quads close every contour and keep curves connected */
+    struct path2d_quad_darray quads = {0};
+    CHECK(parse(&p, "M0 0 L10 0 L10 10 M20 20 C30 0 40 40 50 20 Z M0 0") == 0);
+    CHECK(ngli_path2d_get_fill_quads(&p, 1e-3f, &quads) == 0);
+    CHECK(is_watertight(&quads));
+    CHECK(quads.count > 4);
+    CHECK_NEAR(quads.data[0].p1.x, 5.0, 0.0); /* lines are degree elevated */
+    CHECK_NEAR(quads_area(&quads), 50.0 + 0.0, 1e-3);
+    ngli_darray_reset(&quads);
+
+    ngli_path2d_reset(&p);
+}
+
+int main(void)
+{
+    test_builder();
+    test_svg();
+    test_arc();
+    test_rect();
+    test_ellipse();
+    test_polystar();
+    test_bounds_and_quads();
+    if (nb_failures)
+        fprintf(stderr, "%d failure(s)\n", nb_failures);
+    return nb_failures ? 1 : 0;
+}
