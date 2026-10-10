@@ -26,6 +26,7 @@
 #include "nopegl/nopegl.h"
 #include "path2d.h"
 #include "path2d_stroke.h"
+#include "path2d_trim.h"
 #include "libnopeutil/utils.h"
 
 #define PI 3.14159265358979323846
@@ -658,6 +659,90 @@ static void test_stroke(void)
     ngli_darray_reset(&e);
 }
 
+static size_t count_moves(const struct path2d *p)
+{
+    size_t n = 0;
+    for (size_t i = 0; i < p->verbs.count; i++)
+        n += p->verbs.data[i] == NGLI_PATH2D_VERB_MOVE;
+    return n;
+}
+
+static void test_trim(void)
+{
+    struct path2d p, t, u;
+    ngli_path2d_init(&p);
+    ngli_path2d_init(&t);
+    ngli_path2d_init(&u);
+
+    /* Lengths: the closing line of a contour counts */
+    CHECK(ngli_path2d_add_rect(&p, (const float[]){0.f, 0.f, 100.f, 50.f}, NULL, NGLI_PATH2D_DIRECTION_CW) == 0);
+    CHECK_NEAR(ngli_path2d_get_length(&p), 300.0, 1e-9);
+    ngli_path2d_clear(&t);
+    CHECK(ngli_path2d_add_ellipse(&t, (const float[]){0.f, 0.f}, (const float[]){50.f, 50.f}, 0.f, 360.f,
+                                  NGLI_PATH2D_ARC_MODE_OPEN) == 0);
+    CHECK_NEAR(ngli_path2d_get_length(&t), 2.0 * PI * 50.0, 2.0 * PI * 50.0 * 1e-4);
+
+    /* Half of the rectangle, from the middle of the top side */
+    CHECK(ngli_path2d_trim(&t, &p, 0.25f, 0.75f, 0.f, NGLI_PATH2D_TRIM_MODE_PATH) == 0);
+    CHECK_VERBS(&t, "MLLL");
+    CHECK_POINTS(&t, 75.f, 0.f, 100.f, 0.f, 100.f, 50.f, 25.f, 50.f);
+    CHECK_NEAR(ngli_path2d_get_length(&t), 150.0, 1e-4);
+
+    /* All of it, closed as it was; nothing */
+    CHECK(ngli_path2d_trim(&t, &p, 0.f, 1.f, 0.3f, NGLI_PATH2D_TRIM_MODE_PATH) == 0);
+    CHECK_VERBS(&t, "MLLLZ");
+    CHECK(ngli_path2d_trim(&t, &p, 0.5f, 0.5f, 0.f, NGLI_PATH2D_TRIM_MODE_PATH) == 0);
+    CHECK(ngli_path2d_is_empty(&t));
+
+    /* Across the start of a closed contour: one contour */
+    CHECK(ngli_path2d_trim(&t, &p, 0.f, 0.2f, 0.9f, NGLI_PATH2D_TRIM_MODE_PATH) == 0);
+    CHECK(count_moves(&t) == 1);
+    CHECK_NEAR(ngli_path2d_get_length(&t), 60.0, 1e-4);
+
+    /* Across the end of an open contour: two */
+    ngli_path2d_clear(&u);
+    CHECK(ngli_path2d_move_to(&u, 0.f, 0.f) == 0);
+    CHECK(ngli_path2d_line_to(&u, 100.f, 0.f) == 0);
+    CHECK(ngli_path2d_trim(&t, &u, 0.f, 0.3f, 0.8f, NGLI_PATH2D_TRIM_MODE_PATH) == 0);
+    CHECK_VERBS(&t, "MLML");
+    CHECK_POINTS(&t, 80.f, 0.f, 100.f, 0.f, 0.f, 0.f, 10.f, 0.f);
+
+    /* Each contour, or the contours one after the other */
+    CHECK(ngli_path2d_add_rect(&u, (const float[]){200.f, 0.f, 50.f, 50.f}, NULL, NGLI_PATH2D_DIRECTION_CW) == 0);
+    CHECK(ngli_path2d_trim(&t, &u, 0.f, 0.5f, 0.f, NGLI_PATH2D_TRIM_MODE_CONTOUR) == 0);
+    CHECK(count_moves(&t) == 2);
+    CHECK_NEAR(ngli_path2d_get_length(&t), 50.0 + 100.0, 1e-4);
+    CHECK(ngli_path2d_trim(&t, &u, 0.f, 0.5f, 0.f, NGLI_PATH2D_TRIM_MODE_PATH) == 0);
+    CHECK(count_moves(&t) == 2);
+    CHECK_NEAR(ngli_path2d_get_length(&t), 150.0, 1e-4);
+
+    /* Curves cut exactly: consecutive parts meet, their lengths add up */
+    ngli_path2d_clear(&u);
+    CHECK(ngli_path2d_move_to(&u, 0.f, 0.f) == 0);
+    CHECK(ngli_path2d_cubic_to(&u, 10.f, 80.f, 90.f, -60.f, 100.f, 20.f) == 0);
+    const double length = ngli_path2d_get_length(&u);
+    CHECK(ngli_path2d_trim(&t, &u, 0.f, 0.3f, 0.f, NGLI_PATH2D_TRIM_MODE_PATH) == 0);
+    struct point end_of_first;
+    CHECK(ngli_path2d_get_last_point(&t, &end_of_first));
+    CHECK_NEAR(ngli_path2d_get_length(&t), 0.3 * length, 1e-4);
+    CHECK(ngli_path2d_trim(&t, &u, 0.3f, 0.7f, 0.f, NGLI_PATH2D_TRIM_MODE_PATH) == 0);
+    CHECK_VERBS(&t, "MC");
+    CHECK_NEAR(t.points.data[0].x, end_of_first.x, 1e-3);
+    CHECK_NEAR(t.points.data[0].y, end_of_first.y, 1e-3);
+    CHECK_NEAR(ngli_path2d_get_length(&t), 0.4 * length, 1e-4);
+
+    /* A contour of no length is no part of a trimmed path */
+    ngli_path2d_clear(&u);
+    CHECK(ngli_path2d_add_svg(&u, "M0 0 L10 0 M20 5 Z M30 0 L40 0") == 0);
+    CHECK(ngli_path2d_trim(&t, &u, 0.25f, 0.75f, 0.f, NGLI_PATH2D_TRIM_MODE_PATH) == 0);
+    CHECK_VERBS(&t, "MLML");
+    CHECK_POINTS(&t, 5.f, 0.f, 10.f, 0.f, 30.f, 0.f, 35.f, 0.f);
+
+    ngli_path2d_reset(&p);
+    ngli_path2d_reset(&t);
+    ngli_path2d_reset(&u);
+}
+
 int main(void)
 {
     test_builder();
@@ -668,6 +753,7 @@ int main(void)
     test_polystar();
     test_bounds_and_quads();
     test_stroke();
+    test_trim();
     if (nb_failures)
         fprintf(stderr, "%d failure(s)\n", nb_failures);
     return nb_failures ? 1 : 0;
