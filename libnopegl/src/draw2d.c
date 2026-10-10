@@ -306,10 +306,10 @@ static int is_fill_resource(const struct draw2d *s, const char *name)
     return s->fill_paint && ngli_paint_get_custom_resource(s->fill_paint, name);
 }
 
-static int push_uniform(struct draw2d *s, const char *name, enum ngpu_type type,
+static int push_uniform(struct draw2d *s, const char *name, enum ngpu_type type, size_t count,
                         const uint8_t *data, const struct ngl_node *node)
 {
-    const int field_index = ngpu_block_desc_add_field(&s->user_block_desc, name, type, 0);
+    const int field_index = ngpu_block_desc_add_field(&s->user_block_desc, name, type, count);
     if (field_index < 0)
         return field_index;
     const struct draw2d_uniform uniform = {.field_index = field_index, .data = data, .node = node};
@@ -328,7 +328,7 @@ static int add_paint_uniforms(struct draw2d *s, const struct paint_info *paint, 
         const struct paint_uniform_def *def = &paint->uniforms.data[i];
         char name[NGPU_ID_LEN];
         ngli_paint_get_builtin_resource_name(name, sizeof(name), role, def->name);
-        int ret = push_uniform(s, name, def->type, def->data, NULL);
+        int ret = push_uniform(s, name, def->type, def->count, def->data, NULL);
         if (ret < 0)
             return ret;
     }
@@ -336,7 +336,7 @@ static int add_paint_uniforms(struct draw2d *s, const struct paint_info *paint, 
         const struct paint_custom_uniform_def *def = &paint->custom_uniforms.data[i];
         if (role == PAINT_SHADER_ROLE_STROKE && is_fill_resource(s, def->name))
             continue;
-        int ret = push_uniform(s, def->name, def->type, NULL, def->node);
+        int ret = push_uniform(s, def->name, def->type, 0, NULL, def->node);
         if (ret < 0)
             return ret;
     }

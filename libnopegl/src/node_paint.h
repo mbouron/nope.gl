@@ -49,6 +49,7 @@ struct ngl_node;
 struct paint_uniform_def {
     char name[PAINT_NAME_LEN];
     enum ngpu_type type;
+    size_t count; /* array length, 0 for a single value */
     const uint8_t *data;
 };
 
