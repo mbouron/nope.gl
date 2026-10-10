@@ -132,9 +132,15 @@ struct drawpath2d_opts {
 };
 
 /* What the geometry is built from, compared at each update */
-struct geometry_key {
+/* What the fill curves and the stroke elements are built from: each is rebuilt on its own */
+struct fill_key {
     uint64_t path_version;
-    float stroke_half_width; /* 0 without stroke */
+    int needed;
+};
+
+struct stroke_key {
+    uint64_t path_version;
+    float half_width; /* 0 without stroke */
     enum path2d_cap cap;
     enum path2d_join join;
     float miter_limit;
@@ -146,7 +152,8 @@ struct drawpath2d_priv {
     const struct stroke2d_info *stroke;
     int need_fill_geometry;
 
-    struct geometry_key key;
+    struct fill_key fill_key;
+    struct stroke_key stroke_key;
     int built;
     struct path2d_quad_darray quads;
     struct path2d_stroke_element_darray stroke_elements;
@@ -348,53 +355,54 @@ static float get_stroke_half_width(const struct stroke2d_info *stroke)
     return stroke->alignment == NGLI_STROKE2D_ALIGNMENT_CENTER ? width * .5f : width;
 }
 
-static int build_geometry(struct drawpath2d_priv *s)
+static int build_fill(struct drawpath2d_priv *s)
 {
-    const struct path2d *path = &s->path->path;
-    const struct stroke2d_info *stroke = s->stroke;
-    const float hw = s->key.stroke_half_width;
-    int ret;
-
-    ngli_slug_clear(s->slug);
     ngli_darray_clear(&s->quads);
+    if (!s->fill_key.needed)
+        return 0;
+    return ngli_path2d_get_fill_quads(&s->path->path, CURVE_TOLERANCE, &s->quads);
+}
+
+static int build_stroke(struct drawpath2d_priv *s)
+{
     ngli_darray_clear(&s->stroke_elements);
+    const struct stroke_key *key = &s->stroke_key;
+    if (!(key->half_width > 0.f) || !isfinite(key->half_width))
+        return 0;
+    const struct path2d_stroke_params params = {
+        .width       = 2.f * key->half_width,
+        .cap         = key->cap,
+        .join        = key->join,
+        .miter_limit = key->miter_limit,
+    };
+    return ngli_path2d_stroke(&s->path->path, &params, CURVE_TOLERANCE, &s->stroke_elements);
+}
+
+/* The fill curves and the stroke elements in the slug textures */
+static int build_slug(struct drawpath2d_priv *s)
+{
+    ngli_slug_clear(s->slug);
     s->has_fill_glyph = 0;
     s->has_stroke_glyph = 0;
     /* Non-finite paths are not drawn, as in Skia */
     const float *b = s->path_bounds;
-    s->has_geometry = ngli_path2d_get_bounds(path, s->path_bounds) &&
+    s->has_geometry = ngli_path2d_get_bounds(&s->path->path, s->path_bounds) &&
                       isfinite(b[0]) && isfinite(b[1]) && isfinite(b[2]) && isfinite(b[3]);
     if (!s->has_geometry)
         return 0;
 
     int32_t fill_index = -1, stroke_index = -1;
-    const int need_fill = s->need_fill_geometry ||
-                          (stroke && hw > 0.f && stroke->alignment != NGLI_STROKE2D_ALIGNMENT_CENTER);
-    if (need_fill) {
-        if ((ret = ngli_path2d_get_fill_quads(path, CURVE_TOLERANCE, &s->quads)) < 0)
-            return ret;
-        if (s->quads.count && (fill_index = ngli_slug_add_curves(s->slug, s->quads.data, s->quads.count)) < 0)
-            return fill_index;
-    }
-
-    if (hw > 0.f && isfinite(hw)) {
-        const struct path2d_stroke_params params = {
-            .width       = 2.f * hw,
-            .cap         = s->key.cap,
-            .join        = s->key.join,
-            .miter_limit = s->key.miter_limit,
-        };
-        if ((ret = ngli_path2d_stroke(path, &params, CURVE_TOLERANCE, &s->stroke_elements)) < 0)
-            return ret;
-        if (s->stroke_elements.count &&
-            (stroke_index = ngli_slug_add_stroke(s->slug, s->stroke_elements.data, s->stroke_elements.count, hw)) < 0)
-            return stroke_index;
-    }
-
+    if (s->quads.count && (fill_index = ngli_slug_add_curves(s->slug, s->quads.data, s->quads.count)) < 0)
+        return fill_index;
+    if (s->stroke_elements.count &&
+        (stroke_index = ngli_slug_add_stroke(s->slug, s->stroke_elements.data, s->stroke_elements.count,
+                                             s->stroke_key.half_width)) < 0)
+        return stroke_index;
     if (fill_index < 0 && stroke_index < 0)
         return 0;
 
-    if ((ret = ngli_slug_finalize(s->slug)) < 0)
+    int ret = ngli_slug_finalize(s->slug);
+    if (ret < 0)
         return ret;
     ngli_texture_resource_set(s->curve_texture, ngli_slug_get_curve_texture(s->slug));
     ngli_texture_resource_set(s->band_texture, ngli_slug_get_band_texture(s->slug));
@@ -432,17 +440,33 @@ static int drawpath2d_update(struct ngl_node *node, double t)
         return ret;
 
     const struct stroke2d_info *stroke = s->stroke;
-    const struct geometry_key key = {
-        .path_version      = s->path->version,
-        .stroke_half_width = get_stroke_half_width(stroke),
-        .cap               = stroke ? stroke->cap : NGLI_PATH2D_CAP_BUTT,
-        .join              = stroke ? stroke->join : NGLI_PATH2D_JOIN_MITER,
-        .miter_limit       = stroke ? ngli_stroke2d_get_miter_limit(stroke) : 0.f,
+    const float hw = get_stroke_half_width(stroke);
+    const struct fill_key fill_key = {
+        .path_version = s->path->version,
+        /* The inside and outside strokes keep the half of the stroke within or out of the fill */
+        .needed = s->need_fill_geometry || (hw > 0.f && stroke->alignment != NGLI_STROKE2D_ALIGNMENT_CENTER),
     };
-    if (!s->built || memcmp(&key, &s->key, sizeof(key))) {
-        s->key = key;
-        ret = build_geometry(s);
-        if (ret < 0)
+    const struct stroke_key stroke_key = {
+        .path_version = s->path->version,
+        .half_width   = hw,
+        .cap          = stroke ? stroke->cap : NGLI_PATH2D_CAP_BUTT,
+        .join         = stroke ? stroke->join : NGLI_PATH2D_JOIN_MITER,
+        .miter_limit  = stroke ? ngli_stroke2d_get_miter_limit(stroke) : 0.f,
+    };
+    const int fill_changed = !s->built || memcmp(&fill_key, &s->fill_key, sizeof(fill_key));
+    const int stroke_changed = !s->built || memcmp(&stroke_key, &s->stroke_key, sizeof(stroke_key));
+    if (fill_changed) {
+        s->fill_key = fill_key;
+        if ((ret = build_fill(s)) < 0)
+            return ret;
+    }
+    if (stroke_changed) {
+        s->stroke_key = stroke_key;
+        if ((ret = build_stroke(s)) < 0)
+            return ret;
+    }
+    if (fill_changed || stroke_changed) {
+        if ((ret = build_slug(s)) < 0)
             return ret;
         s->built = 1;
     }
@@ -562,7 +586,7 @@ static void drawpath2d_draw(struct ngl_node *node)
         .has_stroke        = s->has_stroke_glyph,
         .fill_rule         = o->fill_rule,
         .stroke_alignment  = stroke ? stroke->alignment : NGLI_STROKE2D_ALIGNMENT_CENTER,
-        .stroke_half_width = s->key.stroke_half_width,
+        .stroke_half_width = s->stroke_key.half_width,
     };
     if (s->has_fill_glyph) {
         memcpy(frag_data.fill_band_transform, s->fill_glyph.band_transform, sizeof(frag_data.fill_band_transform));

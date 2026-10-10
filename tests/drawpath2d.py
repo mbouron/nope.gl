@@ -160,7 +160,7 @@ def drawpath2d_paints(cfg: ngl.SceneCfg):
 @test_render(keyframes=4)
 @ngl.scene(width=W, height=H)
 def drawpath2d_animated(cfg: ngl.SceneCfg):
-    """Animated geometry and stroke width: rebuilt on change"""
+    """Animated geometry and stroke width: rebuilt on change, the fill kept when only the stroke changes"""
     duration = 4.0
 
     def anim(cls_kf, cls_anim, values):
@@ -185,7 +185,12 @@ def drawpath2d_animated(cfg: ngl.SceneCfg):
             fill=_color(_GREEN),
             translate=_tile(2),
         ),
-        ngl.DrawPath2D(path=ngl.Path2D(svg=_ZIGZAG), stroke=_stroke(width=width, join="round"), translate=_tile(3)),
+        ngl.DrawPath2D(
+            path=ngl.Path2D(svg=_ZIGZAG),
+            fill=_color(_RED),
+            stroke=_stroke(width=width, join="round"),
+            translate=_tile(3),
+        ),
     ]
     return _canvas(cfg, *draws, duration=duration)
 
