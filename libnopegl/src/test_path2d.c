@@ -26,6 +26,7 @@
 #include "nopegl/nopegl.h"
 #include "path2d.h"
 #include "path2d_stroke.h"
+#include "path2d_dash.h"
 #include "path2d_measure.h"
 #include "path2d_trim.h"
 #include "libnopeutil/utils.h"
@@ -807,6 +808,81 @@ static void test_measure(void)
     ngli_path2d_reset(&p);
 }
 
+/* Dash a path: the number of dashes and their total length */
+static void check_dash(const struct path2d *p, const double *intervals, size_t nb_intervals, float offset,
+                       size_t nb_dashes, double length, int line)
+{
+    struct path2d d;
+    ngli_path2d_init(&d);
+    const int ret = ngli_path2d_dash(&d, p, intervals, nb_intervals, offset);
+    const size_t moves = count_moves(&d);
+    const double dashed = ngli_path2d_get_length(&d);
+    if (ret < 0 || moves != nb_dashes || fabs(dashed - length) > 1e-3) {
+        fprintf(stderr, "line %d: %zu dashes of length %g, expected %zu of length %g\n", line, moves, dashed,
+                nb_dashes, length);
+        nb_failures++;
+    }
+    ngli_path2d_reset(&d);
+}
+
+#define CHECK_DASH(p, intervals, offset, nb_dashes, length) \
+    check_dash(p, intervals, NGLI_ARRAY_SIZE(intervals), offset, nb_dashes, length, __LINE__)
+
+static void test_dash(void)
+{
+    struct path2d p, d;
+    ngli_path2d_init(&p);
+    ngli_path2d_init(&d);
+
+    CHECK(parse(&p, "M0,0 L100,0") == 0);
+    static const double dashes[] = {10.0, 5.0};
+    CHECK_DASH(&p, dashes, 0.f, 7, 70.0);
+    /* Moved into the first dash, then before it: a gap first */
+    CHECK_DASH(&p, dashes, 5.f, 7, 65.0);
+    CHECK_DASH(&p, dashes, -5.f, 7, 65.0);
+    CHECK_DASH(&p, dashes, 15.f * 1000.f + 5.f, 7, 65.0);
+    /* An odd count of intervals is repeated */
+    static const double odd[] = {10.0};
+    CHECK_DASH(&p, odd, 0.f, 5, 50.0);
+
+    /* Dashes of no length are dots: contours of no length */
+    static const double dots[] = {0.0, 20.0};
+    CHECK(ngli_path2d_dash(&d, &p, dots, NGLI_ARRAY_SIZE(dots), 0.f) == 0);
+    CHECK_VERBS(&d, "MLMLMLMLML");
+    CHECK_POINTS(&d, 0.f, 0.f, 0.f, 0.f, 20.f, 0.f, 20.f, 0.f, 40.f, 0.f, 40.f, 0.f, 60.f, 0.f, 60.f, 0.f,
+                 80.f, 0.f, 80.f, 0.f);
+
+    /* A closed square of perimeter 400: the dash across its start stays in one piece */
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_add_rect(&p, (const float[]){0.f, 0.f, 100.f, 100.f}, NULL, NGLI_PATH2D_DIRECTION_CW) == 0);
+    static const double square_dashes[] = {30.0, 20.0};
+    CHECK_DASH(&p, square_dashes, 10.f, 8, 240.0);
+    CHECK(ngli_path2d_dash(&d, &p, square_dashes, NGLI_ARRAY_SIZE(square_dashes), 10.f) == 0);
+    struct point last;
+    CHECK(ngli_path2d_get_last_point(&d, &last) && fabsf(last.x - 20.f) < 1e-4f && fabsf(last.y) < 1e-4f);
+    /* Starting on a gap: no joining */
+    CHECK_DASH(&p, square_dashes, 40.f, 8, 240.0);
+
+    /* A dash covering the whole contour keeps it closed, its closing line explicit */
+    static const double long_dash[] = {1000.0, 10.0};
+    CHECK(ngli_path2d_dash(&d, &p, long_dash, NGLI_ARRAY_SIZE(long_dash), 0.f) == 0);
+    CHECK_VERBS(&d, "MLLLLZ");
+
+    /* Negative intervals are invalid, a pattern of no length leaves the path undashed */
+    static const double negative[] = {10.0, -5.0};
+    CHECK(ngli_path2d_dash(&d, &p, negative, NGLI_ARRAY_SIZE(negative), 0.f) == NGL_ERROR_INVALID_ARG);
+    static const double none[] = {0.0, 0.0};
+    CHECK_DASH(&p, none, 0.f, 1, 400.0);
+
+    /* Too many dashes: undashed */
+    CHECK(parse(&p, "M0,0 L10000000,0") == 0);
+    static const double tiny[] = {1.0, 1.0};
+    CHECK_DASH(&p, tiny, 0.f, 1, 1e7);
+
+    ngli_path2d_reset(&d);
+    ngli_path2d_reset(&p);
+}
+
 int main(void)
 {
     test_builder();
@@ -819,6 +895,7 @@ int main(void)
     test_stroke();
     test_trim();
     test_measure();
+    test_dash();
     if (nb_failures)
         fprintf(stderr, "%d failure(s)\n", nb_failures);
     return nb_failures ? 1 : 0;
