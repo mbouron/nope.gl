@@ -614,6 +614,7 @@ foreach backend : backends
     'gradients',
     'trim',
     'dash',
+    'follow',
   ]
 
   tests_drawrect2d = [

@@ -361,3 +361,25 @@ def drawpath2d_dash(cfg: ngl.SceneCfg):
         for i, (path, cap) in enumerate(zip(paths, caps))
     ]
     return _canvas(cfg, *draws)
+
+
+@test_render(keyframes=(0.0, 0.5, 1.0))
+@ngl.scene(width=W, height=H)
+def drawpath2d_follow(cfg: ngl.SceneCfg):
+    """Shapes following paths: oriented along a curve, upright around a circle, along the dashes of a path, and
+    along an arc growing, its length measured again"""
+    progress = ngl.AnimatedFloat([ngl.AnimKeyFrameFloat(0, 0), ngl.AnimKeyFrameFloat(1, 1)])
+    sweep = ngl.AnimatedFloat([ngl.AnimKeyFrameFloat(0, 90), ngl.AnimKeyFrameFloat(1, 300)])
+    arrow = ngl.Path2D(svg="M-10 -8 L12 0 L-10 8 Z")
+    paths = [
+        ngl.Path2D(svg="M12 100 C30 10 60 120 80 50 S110 20 116 80"),
+        ngl.EllipsePath2D(center=(64, 64), radius=(44, 44)),
+        ngl.DashPath2D(path=ngl.Path2D(svg=_ZIGZAG), intervals=(40, 20)),
+        ngl.EllipsePath2D(center=(64, 64), radius=(44, 36), start_angle=-90, sweep_angle=sweep),
+    ]
+    draws = []
+    for i, path in enumerate(paths):
+        draws.append(ngl.DrawPath2D(path=path, stroke=_stroke(width=2), translate=_tile(i)))
+        shape = ngl.DrawPath2D(path=arrow, fill=_color(_RED))
+        draws.append(ngl.PathFollow2D(children=[shape], path=path, position=progress, orient=i != 1, translate=_tile(i)))
+    return _canvas(cfg, *draws)

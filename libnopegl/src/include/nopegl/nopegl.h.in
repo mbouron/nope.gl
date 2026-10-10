@@ -353,6 +353,7 @@ NGL_API void ngl_scene_unrefp(struct ngl_scene **sp);
 #define NGL_NODE_DRAWPATH2D             NGLI_FOURCC('D','P','2','D')
 #define NGL_NODE_ELLIPSEPATH2D          NGLI_FOURCC('E','P','2','D')
 #define NGL_NODE_PATH2D                 NGLI_FOURCC('P','t','2','D')
+#define NGL_NODE_PATHFOLLOW2D           NGLI_FOURCC('P','F','2','D')
 #define NGL_NODE_POLYSTARPATH2D         NGLI_FOURCC('S','P','2','D')
 #define NGL_NODE_RECTPATH2D             NGLI_FOURCC('R','P','2','D')
 #define NGL_NODE_TRIMPATH2D             NGLI_FOURCC('T','P','2','D')

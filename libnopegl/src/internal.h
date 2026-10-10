@@ -326,6 +326,7 @@ enum node_category {
     NGL_NODE_LAYER2D,                              \
     NGL_NODE_MASK2D,                               \
     NGL_NODE_OFFSCREENCANVAS2D,                    \
+    NGL_NODE_PATHFOLLOW2D,                         \
     NGL_NODE_TIMERANGEFILTER2D,                    \
     NGL_NODE_USERSELECT2D,                         \
     NGL_NODE_USERSWITCH2D,                         \

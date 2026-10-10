@@ -1833,7 +1833,7 @@
         {
           "name": "children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes to draw"
         },
@@ -3642,13 +3642,88 @@
         }
       ]
     },
+    "PathFollow2D": {
+      "file": "src/node_group2d.c",
+      "params": [
+        {
+          "name": "children",
+          "type": "node_list",
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "flags": ["live"],
+          "desc": "2D scenes to draw"
+        },
+        {
+          "name": "translate",
+          "type": "vec2",
+          "default": [0.000000,0.000000],
+          "flags": ["live", "node"],
+          "desc": "translation in pixels"
+        },
+        {
+          "name": "rotation",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "rotation angle in degrees"
+        },
+        {
+          "name": "scale",
+          "type": "vec2",
+          "default": [1.000000,1.000000],
+          "flags": ["live", "node"],
+          "desc": "scale factors"
+        },
+        {
+          "name": "anchor",
+          "type": "vec2",
+          "default": [0.000000,0.000000],
+          "flags": ["live", "node"],
+          "desc": "anchor/pivot point in pixels"
+        },
+        {
+          "name": "opacity",
+          "type": "f32",
+          "default": 1.000000,
+          "flags": ["live", "node"],
+          "desc": "opacity applied to all children"
+        },
+        {
+          "name": "visible",
+          "type": "bool",
+          "default": 1,
+          "flags": ["live"],
+          "desc": "whether the group and its children are visible"
+        },
+        {
+          "name": "path",
+          "type": "node",
+          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PolystarPath2D", "RectPath2D", "TrimPath2D"],
+          "flags": ["nonull"],
+          "desc": "path to follow, in the local space of the group"
+        },
+        {
+          "name": "position",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "position of the origin of the children along the path, a fraction of its length within [0, 1]; the contours one after the other"
+        },
+        {
+          "name": "orient",
+          "type": "bool",
+          "default": 0,
+          "flags": ["live"],
+          "desc": "turn the x axis of the children along the direction of the path"
+        }
+      ]
+    },
     "Clip2D": {
       "file": "src/node_group2d.c",
       "params": [
         {
           "name": "children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes to draw"
         },
@@ -3716,7 +3791,7 @@
         {
           "name": "children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes to render offscreen"
         },
@@ -3821,7 +3896,7 @@
         {
           "name": "children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes to render as one isolated layer"
         },
@@ -3883,7 +3958,7 @@
         {
           "name": "children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes to render before applying the mask"
         },
@@ -3912,7 +3987,7 @@
         {
           "name": "mask_children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes drawn as the mask when `mask` is unset: they are rendered in the same local space and at the same resolution as the children, so a mask shape lines up with the content it masks; they do not extend the bounds"
         },
@@ -4684,7 +4759,7 @@
         {
           "name": "children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes to draw"
         },
@@ -5090,7 +5165,7 @@
         {
           "name": "children",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
           "desc": "2D scenes to render offscreen"
         },
@@ -6247,7 +6322,7 @@
         {
           "name": "child",
           "type": "node",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["nonull"],
           "desc": "time filtered scene"
         },
@@ -7863,7 +7938,7 @@
         {
           "name": "branches",
           "type": "node_list",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": [],
           "desc": "a set of branches to pick from"
         },
@@ -7926,7 +8001,7 @@
         {
           "name": "child",
           "type": "node",
-          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
+          "node_types": ["Canvas2D", "Clip2D", "DrawPath2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "PathFollow2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["nonull"],
           "desc": "scene to be rendered or not"
         },
