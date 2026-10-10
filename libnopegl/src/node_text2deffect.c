@@ -73,6 +73,16 @@ static const struct param_choices shuffle_choices = {
     },
 };
 
+static const struct param_choices layer_choices = {
+    .name = "text2d_effect_layer",
+    .consts = {
+        {"glyphs",     NGLI_TEXT2D_LAYER_GLYPHS,     .desc = NGLI_DOCSTRING("the letters")},
+        {"background", NGLI_TEXT2D_LAYER_BACKGROUND, .desc = NGLI_DOCSTRING("the background boxes, each one with "
+                                                                          "the part of its first letter")},
+        {NULL},
+    },
+};
+
 static const struct param_choices unit_choices = {
     .name = "text2d_effect_unit",
     .consts = {
@@ -83,6 +93,7 @@ static const struct param_choices unit_choices = {
 };
 
 struct text2deffect_opts {
+    int32_t layer;
     int32_t target;
     double start;
     double end;
@@ -109,6 +120,15 @@ struct text2deffect_opts {
 
 #define OFFSET(x) offsetof(struct text2deffect_opts, x)
 static const struct node_param text2deffect_params[] = {
+    {
+        .key       = "layer",
+        .type      = NGLI_PARAM_TYPE_SELECT,
+        .offset    = OFFSET(layer),
+        .def_value = {.i32 = NGLI_TEXT2D_LAYER_GLYPHS},
+        .choices   = &layer_choices,
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("what the effect animates"),
+    },
     {
         .key       = "target",
         .type      = NGLI_PARAM_TYPE_SELECT,
@@ -295,6 +315,12 @@ void ngli_text2d_part_state_apply(struct text2d_part_state *s, const struct text
     s->clip[3] = NGLI_MIN(s->clip[3], effect->clip[3]);
 }
 
+enum text2d_layer ngli_text2deffect_get_layer(const struct ngl_node *node)
+{
+    const struct text2deffect_opts *o = node->opts;
+    return (enum text2d_layer)o->layer;
+}
+
 int ngli_text2deffect_is_active(const struct ngl_node *node, double t)
 {
     const struct text2deffect_opts *o = node->opts;
@@ -391,6 +417,33 @@ int ngli_text2d_count_parts(const struct text2d_layout *layout, size_t *nb_chars
     ngli_darray_reset(&chars);
     ngli_darray_reset(&words);
     return ret;
+}
+
+void ngli_text2d_parts_set_boxes(struct text2d_parts *s, const struct text2d_box *boxes, size_t nb_boxes)
+{
+    for (size_t i = 0; i < s->parts.count; i++) {
+        float *box = s->parts.data[i].box;
+        box[0] = box[1] = FLT_MAX;
+        box[2] = box[3] = -FLT_MAX;
+    }
+    for (size_t i = 0; i < nb_boxes; i++) {
+        const uint32_t part = s->glyph_parts.data[boxes[i].glyph];
+        if (part == NGLI_TEXT2D_NO_PART)
+            continue;
+        float *box = s->parts.data[part].box;
+        const float *rect = boxes[i].rect;
+        box[0] = NGLI_MIN(box[0], rect[0]);
+        box[1] = NGLI_MIN(box[1], rect[1]);
+        box[2] = NGLI_MAX(box[2], rect[2]);
+        box[3] = NGLI_MAX(box[3], rect[3]);
+    }
+    for (size_t i = 0; i < s->parts.count; i++) {
+        struct text2d_part *part = &s->parts.data[i];
+        if (part->box[0] > part->box[2])
+            memset(part->box, 0, sizeof(part->box));
+        part->origin[0] = (part->box[0] + part->box[2]) / 2.f;
+        part->origin[1] = (part->box[1] + part->box[3]) / 2.f;
+    }
 }
 
 struct part_info {

@@ -634,6 +634,8 @@ shaders = {
   'text_chars.vert': 'text_chars_vert.h',
   'text_slug.frag': 'text_slug_frag.h',
   'text2d.frag': 'text2d_frag.h',
+  'text2d_background.frag': 'text2d_background_frag.h',
+  'text2d_background.vert': 'text2d_background_vert.h',
   'text2d.vert': 'text2d_vert.h',
   'text_slug.vert': 'text_slug_vert.h',
 }

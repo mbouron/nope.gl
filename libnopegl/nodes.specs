@@ -674,6 +674,30 @@
         "desc": "right to left"
       }
     ],
+    "text2d_background_target": [
+      {
+        "name": "line",
+        "desc": "a box for each line"
+      },
+      {
+        "name": "word",
+        "desc": "a box for each word, a word cut by a line wrap having two"
+      },
+      {
+        "name": "text",
+        "desc": "a box around the whole text"
+      }
+    ],
+    "text2d_effect_layer": [
+      {
+        "name": "glyphs",
+        "desc": "the letters"
+      },
+      {
+        "name": "background",
+        "desc": "the background boxes, each one with the part of its first letter"
+      }
+    ],
     "text2d_effect_target": [
       {
         "name": "char",
@@ -3977,6 +4001,35 @@
           "desc": "rectangle (x, y, width, height) the paints are mapped onto; the box, or the lines bounds without box, when width or height is 0"
         },
         {
+          "name": "background",
+          "type": "node",
+          "node_types": ["ColorPaint", "TexturePaint", "GradientPaint", "Gradient4Paint", "LinearGradientPaint", "RadialGradientPaint", "SweepGradientPaint", "NoisePaint", "CustomPaint"],
+          "flags": [],
+          "desc": "paint of boxes under the letters, spanning the ascent and descent of their fonts"
+        },
+        {
+          "name": "background_target",
+          "type": "select",
+          "default": "line",
+          "choices": "text2d_background_target",
+          "flags": ["live"],
+          "desc": "letters each background box covers"
+        },
+        {
+          "name": "background_padding",
+          "type": "vec4",
+          "default": [0.000000,0.000000,0.000000,0.000000],
+          "flags": ["live", "node"],
+          "desc": "space (left, top, right, bottom) in pixels between the letters and the edges of their background box, negative to shrink it"
+        },
+        {
+          "name": "background_corner_radius",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "corner radius of the background boxes in pixels, at most half their smaller side"
+        },
+        {
           "name": "effects",
           "type": "node_list",
           "node_types": ["Text2DEffect"],
@@ -4052,6 +4105,14 @@
     "Text2DEffect": {
       "file": "src/node_text2deffect.c",
       "params": [
+        {
+          "name": "layer",
+          "type": "select",
+          "default": "glyphs",
+          "choices": "text2d_effect_layer",
+          "flags": ["live"],
+          "desc": "what the effect animates"
+        },
         {
           "name": "target",
           "type": "select",

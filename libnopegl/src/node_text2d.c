@@ -50,6 +50,8 @@
 #include "libnopeutil/utils.h"
 
 /* GLSL shaders as strings */
+#include "text2d_background_frag.h"
+#include "text2d_background_vert.h"
 #include "text2d_frag.h"
 #include "text2d_vert.h"
 #endif
@@ -100,6 +102,22 @@ static const struct param_choices direction_choices = {
     },
 };
 
+enum background_target {
+    BACKGROUND_LINE,
+    BACKGROUND_WORD,
+    BACKGROUND_TEXT,
+};
+
+static const struct param_choices background_target_choices = {
+    .name = "text2d_background_target",
+    .consts = {
+        {"line", BACKGROUND_LINE, .desc = NGLI_DOCSTRING("a box for each line")},
+        {"word", BACKGROUND_WORD, .desc = NGLI_DOCSTRING("a box for each word, a word cut by a line wrap having two")},
+        {"text", BACKGROUND_TEXT, .desc = NGLI_DOCSTRING("a box around the whole text")},
+        {NULL},
+    },
+};
+
 struct text2d_opts {
     char *text;
     struct ngli_node_darray font_faces;
@@ -123,6 +141,12 @@ struct text2d_opts {
     struct ngl_node *stroke_node;
     struct ngl_node *paint_rect_node;
     float paint_rect[4];
+    struct ngl_node *background_node;
+    int32_t background_target;
+    struct ngl_node *background_padding_node;
+    float background_padding[4];
+    struct ngl_node *background_corner_radius_node;
+    float background_corner_radius;
     struct ngli_node_darray effects;
     struct ngli_node2d_opts node2d;
     struct ngl_node *clip_rect_node;
@@ -258,6 +282,39 @@ static const struct node_param text2d_params[] = {
         .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
         .desc   = NGLI_DOCSTRING("rectangle (x, y, width, height) the paints are mapped onto; the box, or the "
                                  "lines bounds without box, when width or height is 0"),
+    },
+    {
+        .key        = "background",
+        .type       = NGLI_PARAM_TYPE_NODE,
+        .offset     = OFFSET(background_node),
+        .node_types = ngli_paint_node_types,
+        .desc       = NGLI_DOCSTRING("paint of boxes under the letters, spanning the ascent and descent of their "
+                                     "fonts"),
+    },
+    {
+        .key       = "background_target",
+        .type      = NGLI_PARAM_TYPE_SELECT,
+        .offset    = OFFSET(background_target),
+        .def_value = {.i32 = BACKGROUND_LINE},
+        .choices   = &background_target_choices,
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("letters each background box covers"),
+    },
+    {
+        .key    = "background_padding",
+        .type   = NGLI_PARAM_TYPE_VEC4,
+        .offset = OFFSET(background_padding_node),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc   = NGLI_DOCSTRING("space (left, top, right, bottom) in pixels between the letters and the edges "
+                                 "of their background box, negative to shrink it"),
+    },
+    {
+        .key    = "background_corner_radius",
+        .type   = NGLI_PARAM_TYPE_F32,
+        .offset = OFFSET(background_corner_radius_node),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc   = NGLI_DOCSTRING("corner radius of the background boxes in pixels, at most half their smaller "
+                                 "side"),
     },
     {
         .key        = "effects",
@@ -419,6 +476,55 @@ static const struct ngpu_pgcraft_texture textures[] = {
     },
 };
 
+/* One quad per background box */
+struct background_instance {
+    float rect[4];        /* x0, y0, x1, y1 at rest */
+    float part_matrix[4]; /* effects transform: position = matrix * position at rest + offset */
+    float part_offset[4]; /* offset, opacity, factor of the anti-aliasing fringe */
+    float part_clip[4];   /* effects clip window: x0, y0, x1, y1 */
+};
+
+#define BACKGROUND_ATTRIBUTE(attr_name, field) {                       \
+    .name   = attr_name,                                               \
+    .type   = NGPU_TYPE_VEC4,                                          \
+    .format = NGPU_FORMAT_R32G32B32A32_SFLOAT,                         \
+    .offset = offsetof(struct background_instance, field),             \
+}
+
+static const struct ngpu_pgcraft_attribute background_attributes[] = {
+    BACKGROUND_ATTRIBUTE("ngli_box_rect",        rect),
+    BACKGROUND_ATTRIBUTE("ngli_box_part_matrix", part_matrix),
+    BACKGROUND_ATTRIBUTE("ngli_box_part_offset", part_offset),
+    BACKGROUND_ATTRIBUTE("ngli_box_part_clip",   part_clip),
+};
+
+/* The boxes, interleaved in a single buffer */
+static const struct ngpu_pgcraft_vertex_buffer_layout background_vertex_buffer_layouts[] = {
+    {
+        .attributes    = background_attributes,
+        .nb_attributes = NGLI_ARRAY_SIZE(background_attributes),
+        .stride        = sizeof(struct background_instance),
+        .rate          = 1,
+    },
+};
+
+static const struct ngpu_pgcraft_iovar background_varyings[] = {
+    {.name = "ngli_v_box_pos",      .type = NGPU_TYPE_VEC2},
+    {.name = "ngli_v_box_rect",     .type = NGPU_TYPE_VEC4},
+    {.name = "ngli_v_part_pos",     .type = NGPU_TYPE_VEC2},
+    {.name = "ngli_v_part_opacity", .type = NGPU_TYPE_F32},
+    {.name = "ngli_v_part_clip",    .type = NGPU_TYPE_VEC4},
+};
+
+struct text2d_background_frag_data {
+    float corner_radius;
+    float _pad[3];
+};
+
+static const struct ngpu_block_field background_frag_fields[] = {
+    {.name = "ngli_corner_radius", .type = NGPU_TYPE_F32},
+};
+
 struct text2d_vert_data {
     float margin; /* local units per pixel: the anti-aliasing fringe */
     float _pad[3];
@@ -467,6 +573,9 @@ NGLI_DECLARE_DARRAY_WITH_NAME(atlas_glyph_darray, struct atlas_glyph);
 NGLI_DECLARE_DARRAY_WITH_NAME(u32_darray, uint32_t);
 NGLI_DECLARE_DARRAY_WITH_NAME(glyph_instance_darray, struct glyph_instance);
 NGLI_DECLARE_DARRAY_WITH_NAME(part_state_darray, struct text2d_part_state);
+NGLI_DECLARE_DARRAY_WITH_NAME(box_darray, struct text2d_box);
+NGLI_DECLARE_DARRAY_WITH_NAME(u64_darray, uint64_t);
+NGLI_DECLARE_DARRAY_WITH_NAME(background_instance_darray, struct background_instance);
 NGLI_DECLARE_DARRAY_WITH_NAME(font_darray, const struct text2d_font *);
 
 struct text2d_priv {
@@ -502,7 +611,16 @@ struct text2d_priv {
     size_t instance_capacity;
     int instances_changed;
 
+    struct box_darray boxes;          /* background, at rest */
+    struct u64_darray box_keys;       /* letters each box covers */
+    struct part_state_darray box_states;
+    struct background_instance_darray background_instances; /* drawn */
+    struct buffer_resource *background_buffer;
+    size_t background_capacity;
+    int background_changed;
+
     struct draw2d draw;
+    struct draw2d background_draw;
 };
 
 static float get_f32(const struct ngl_node *node, const float *value)
@@ -517,6 +635,7 @@ static int text2d_init(struct ngl_node *node)
     const struct text2d_opts *o = node->opts;
 
     ngli_draw2d_init(&s->draw);
+    ngli_draw2d_init(&s->background_draw);
     ngli_text2d_layout_init(&s->layout);
     ngli_path2d_init(&s->path);
 
@@ -535,8 +654,10 @@ static int text2d_init(struct ngl_node *node)
     s->curve_texture = ngli_texture_resource_create();
     s->band_texture = ngli_texture_resource_create();
     s->instance_buffer = ngli_buffer_resource_create();
+    s->background_buffer = ngli_buffer_resource_create();
     s->glyph_index = ngli_hmap_try_create(NGLI_HMAP_TYPE_U64);
-    if (!s->slug || !s->curve_texture || !s->band_texture || !s->instance_buffer || !s->glyph_index)
+    if (!s->slug || !s->curve_texture || !s->band_texture || !s->instance_buffer || !s->background_buffer ||
+        !s->glyph_index)
         return NGL_ERROR_MEMORY;
     int ret = ngli_slug_init(s->slug);
     if (ret < 0)
@@ -560,7 +681,28 @@ static int text2d_init(struct ngl_node *node)
         .vertex_buffer_layouts    = vertex_buffer_layouts,
         .nb_vertex_buffer_layouts = NGLI_ARRAY_SIZE(vertex_buffer_layouts),
     };
-    return ngli_draw2d_craft(&s->draw, node, o->fill_node, o->stroke_node, &params);
+    if ((ret = ngli_draw2d_craft(&s->draw, node, o->fill_node, o->stroke_node, &params)) < 0)
+        return ret;
+
+    if (!o->background_node)
+        return 0;
+    const struct draw2d_params background_params = {
+        .label                    = "nopegl/text2d-background",
+        .topology                 = NGPU_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
+        .vert_base                = text2d_background_vert,
+        .frag_base                = text2d_background_frag,
+        .vert_fields              = vert_fields,
+        .nb_vert_fields           = NGLI_ARRAY_SIZE(vert_fields),
+        .vert_data_size           = sizeof(struct text2d_vert_data),
+        .frag_fields              = background_frag_fields,
+        .nb_frag_fields           = NGLI_ARRAY_SIZE(background_frag_fields),
+        .frag_data_size           = sizeof(struct text2d_background_frag_data),
+        .varyings                 = background_varyings,
+        .nb_varyings              = NGLI_ARRAY_SIZE(background_varyings),
+        .vertex_buffer_layouts    = background_vertex_buffer_layouts,
+        .nb_vertex_buffer_layouts = NGLI_ARRAY_SIZE(background_vertex_buffer_layouts),
+    };
+    return ngli_draw2d_craft(&s->background_draw, node, o->background_node, NULL, &background_params);
 }
 
 static int text2d_prepare(struct ngl_node *node, const struct ngpu_rendertarget_layout *layout)
@@ -574,7 +716,15 @@ static int text2d_prepare(struct ngl_node *node, const struct ngpu_rendertarget_
     if ((ret = ngli_draw2d_set_texture_resource(&s->draw, "curve_tex", s->curve_texture)) < 0 ||
         (ret = ngli_draw2d_set_texture_resource(&s->draw, "band_tex", s->band_texture)) < 0)
         return ret;
-    return ngli_draw2d_set_vertex_resource(&s->draw, attributes[0].name, s->instance_buffer);
+    ret = ngli_draw2d_set_vertex_resource(&s->draw, attributes[0].name, s->instance_buffer);
+    if (ret < 0)
+        return ret;
+
+    if (!o->background_node)
+        return 0;
+    if ((ret = ngli_draw2d_prepare(&s->background_draw, layout, o->node2d.blend_mode)) < 0)
+        return ret;
+    return ngli_draw2d_set_vertex_resource(&s->background_draw, background_attributes[0].name, s->background_buffer);
 }
 
 /* Stroke width in pixels, doubled for the inside and outside alignments which keep half of it */
@@ -713,21 +863,24 @@ static float get_min_scale(const float *m)
     return sigma_max > 0.f ? fabsf(det) / sigma_max : 0.f;
 }
 
-/* Effects state of a glyph instance, false when it hides the glyph */
-static int set_part_state(struct glyph_instance *instance, const struct text2d_part_state *state)
+/* Effects state of an instance, false when it hides the instance */
+static int set_part_state(float *matrix, float *offset, float *clip, const struct text2d_part_state *state)
 {
     const float min_scale = get_min_scale(state->matrix);
-    const float *clip = state->clip;
-    if (state->opacity <= 0.f || min_scale < 1e-6f || clip[0] >= clip[2] || clip[1] >= clip[3])
+    const float *c = state->clip;
+    if (state->opacity <= 0.f || min_scale < 1e-6f || c[0] >= c[2] || c[1] >= c[3])
         return 0;
-    memcpy(instance->part_matrix, state->matrix, sizeof(instance->part_matrix));
-    instance->part_offset[0] = state->offset[0];
-    instance->part_offset[1] = state->offset[1];
-    instance->part_offset[2] = state->opacity;
-    instance->part_offset[3] = 1.f / min_scale; /* the fringe stays a pixel wide on the shrunk glyphs */
-    memcpy(instance->part_clip, state->clip, sizeof(instance->part_clip));
+    memcpy(matrix, state->matrix, 4 * sizeof(*matrix));
+    offset[0] = state->offset[0];
+    offset[1] = state->offset[1];
+    offset[2] = state->opacity;
+    offset[3] = 1.f / min_scale; /* the fringe stays a pixel wide on the shrunk instances */
+    memcpy(clip, state->clip, 4 * sizeof(*clip));
     return 1;
 }
+
+#define SET_PART_STATE(instance, state) \
+    set_part_state((instance)->part_matrix, (instance)->part_offset, (instance)->part_clip, (state))
 
 static int build_instances(struct text2d_priv *s, float stroke_width, const float *box)
 {
@@ -761,7 +914,7 @@ static int build_instances(struct text2d_priv *s, float stroke_width, const floa
         }
         struct text2d_part_state state;
         ngli_text2d_part_state_init(&state);
-        set_part_state(&instance, &state);
+        SET_PART_STATE(&instance, &state);
         if (ngli_darray_try_push(&s->glyph_instances, instance) < 0 ||
             ngli_darray_try_push(&s->instance_glyphs, (uint32_t)i) < 0)
             return NGL_ERROR_MEMORY;
@@ -777,62 +930,158 @@ static int build_instances(struct text2d_priv *s, float stroke_width, const floa
     return 0;
 }
 
+/* Key of the letters a background box covers */
+static uint64_t get_box_key(int32_t target, const struct text2d_glyph *glyph)
+{
+    switch (target) {
+    case BACKGROUND_WORD: return (uint64_t)glyph->line << 32 | glyph->word;
+    case BACKGROUND_LINE: return glyph->line;
+    default:              return 0;
+    }
+}
+
 /*
- * Glyphs to draw at time t: the glyphs at rest moved by the effects, without
- * the glyphs they hide.
+ * Background boxes at rest: horizontally the letters of a word, or the line
+ * contents, vertically the ascent and descent of their fonts, padded
+ */
+static int build_boxes(struct text2d_priv *s, const struct text2d_opts *o, const float *box)
+{
+    const struct text2d_layout *layout = &s->layout;
+    ngli_darray_clear(&s->boxes);
+    ngli_darray_clear(&s->box_keys);
+    for (size_t i = 0; i < layout->glyphs.count; i++) {
+        const struct text2d_glyph *glyph = &layout->glyphs.data[i];
+        if (glyph->space)
+            continue;
+        const struct text2d_line *line = &layout->lines.data[glyph->line];
+        const int words = o->background_target == BACKGROUND_WORD;
+        const float rect[4] = {
+            box[0] + (words ? glyph->x : line->left),
+            box[1] + line->baseline - glyph->font->ascender * glyph->size,
+            box[0] + (words ? glyph->x + glyph->advance : line->right),
+            box[1] + line->baseline + glyph->font->descender * glyph->size,
+        };
+
+        /* The glyphs of a box mostly follow each other: it is searched from the last one */
+        const uint64_t key = get_box_key(o->background_target, glyph);
+        size_t index = s->boxes.count;
+        while (index > 0 && s->box_keys.data[index - 1] != key)
+            index--;
+        if (!index) {
+            const struct text2d_box new_box = {.rect = {rect[0], rect[1], rect[2], rect[3]}, .glyph = (uint32_t)i};
+            if (ngli_darray_try_push(&s->boxes, new_box) < 0 || ngli_darray_try_push(&s->box_keys, key) < 0)
+                return NGL_ERROR_MEMORY;
+            continue;
+        }
+        struct text2d_box *b = &s->boxes.data[index - 1];
+        b->rect[0] = NGLI_MIN(b->rect[0], rect[0]);
+        b->rect[1] = NGLI_MIN(b->rect[1], rect[1]);
+        b->rect[2] = NGLI_MAX(b->rect[2], rect[2]);
+        b->rect[3] = NGLI_MAX(b->rect[3], rect[3]);
+        if (glyph->grapheme < layout->glyphs.data[b->glyph].grapheme)
+            b->glyph = (uint32_t)i;
+    }
+
+    const float *padding = ngli_node_get_data_ptr(o->background_padding_node, o->background_padding);
+    for (size_t i = 0; i < s->boxes.count; i++) {
+        float *rect = s->boxes.data[i].rect;
+        rect[0] -= padding[0];
+        rect[1] -= padding[1];
+        rect[2] += padding[2];
+        rect[3] += padding[3];
+    }
+    return 0;
+}
+
+static int init_states(struct part_state_darray *states, size_t count)
+{
+    ngli_darray_clear(states);
+    if (ngli_darray_try_reserve(states, count) < 0)
+        return NGL_ERROR_MEMORY;
+    for (size_t i = 0; i < count; i++)
+        ngli_text2d_part_state_init(&states->data[i]);
+    states->count = count;
+    return 0;
+}
+
+/* Apply an effect at time t to the states of the glyphs or of the background boxes */
+static int apply_effect(struct text2d_priv *s, struct ngl_node *effect, double t)
+{
+    const enum text2d_layer layer = ngli_text2deffect_get_layer(effect);
+    if (layer == NGLI_TEXT2D_LAYER_BACKGROUND && !s->boxes.count)
+        return 0;
+
+    int ret = ngli_text2deffect_get_parts(effect, &s->layout, s->key.box, &s->parts);
+    if (ret < 0)
+        return ret;
+    if (layer == NGLI_TEXT2D_LAYER_BACKGROUND)
+        ngli_text2d_parts_set_boxes(&s->parts, s->boxes.data, s->boxes.count);
+
+    const size_t nb_parts = s->parts.parts.count;
+    ngli_darray_clear(&s->part_states);
+    if (ngli_darray_try_reserve(&s->part_states, nb_parts) < 0)
+        return NGL_ERROR_MEMORY;
+    for (size_t i = 0; i < nb_parts; i++) {
+        ret = ngli_text2deffect_get_state(effect, &s->parts.parts.data[i], t, &s->part_states.data[i]);
+        if (ret < 0)
+            return ret;
+    }
+    s->part_states.count = nb_parts;
+
+    const uint32_t *glyph_parts = s->parts.glyph_parts.data;
+    if (layer == NGLI_TEXT2D_LAYER_GLYPHS) {
+        for (size_t i = 0; i < s->layout.glyphs.count; i++)
+            if (glyph_parts[i] != NGLI_TEXT2D_NO_PART)
+                ngli_text2d_part_state_apply(&s->glyph_states.data[i], &s->part_states.data[glyph_parts[i]]);
+    } else {
+        for (size_t i = 0; i < s->boxes.count; i++) {
+            const uint32_t part = glyph_parts[s->boxes.data[i].glyph];
+            if (part != NGLI_TEXT2D_NO_PART)
+                ngli_text2d_part_state_apply(&s->box_states.data[i], &s->part_states.data[part]);
+        }
+    }
+    return 0;
+}
+
+/*
+ * Glyphs and background boxes to draw at time t: at rest moved by the
+ * effects, without the ones they hide
  */
 static int build_drawn_instances(struct ngl_node *node, double t)
 {
     struct text2d_priv *s = node->priv_data;
     const struct text2d_opts *o = node->opts;
-    const struct text2d_layout *layout = &s->layout;
+    int ret;
 
-    ngli_darray_clear(&s->instances);
-    s->instances_changed = 1;
-    if (!o->effects.count) {
-        if (ngli_darray_try_reserve(&s->instances, s->glyph_instances.count) < 0)
-            return NGL_ERROR_MEMORY;
-        memcpy(s->instances.data, s->glyph_instances.data, s->glyph_instances.count * sizeof(*s->instances.data));
-        s->instances.count = s->glyph_instances.count;
-        return 0;
-    }
-
-    ngli_darray_clear(&s->glyph_states);
-    if (ngli_darray_try_reserve(&s->glyph_states, layout->glyphs.count) < 0)
-        return NGL_ERROR_MEMORY;
-    for (size_t i = 0; i < layout->glyphs.count; i++)
-        ngli_text2d_part_state_init(&s->glyph_states.data[i]);
-    s->glyph_states.count = layout->glyphs.count;
-
+    if (o->background_node && (ret = build_boxes(s, o, s->key.box)) < 0)
+        return ret;
+    if ((ret = init_states(&s->glyph_states, s->layout.glyphs.count)) < 0 ||
+        (ret = init_states(&s->box_states, s->boxes.count)) < 0)
+        return ret;
     for (size_t i = 0; i < o->effects.count; i++) {
         struct ngl_node *effect = o->effects.data[i];
-        if (!ngli_text2deffect_is_active(effect, t))
-            continue;
-        int ret = ngli_text2deffect_get_parts(effect, layout, s->key.box, &s->parts);
-        if (ret < 0)
+        if (ngli_text2deffect_is_active(effect, t) && (ret = apply_effect(s, effect, t)) < 0)
             return ret;
-        ngli_darray_clear(&s->part_states);
-        if (ngli_darray_try_reserve(&s->part_states, s->parts.parts.count) < 0)
-            return NGL_ERROR_MEMORY;
-        for (size_t j = 0; j < s->parts.parts.count; j++) {
-            ret = ngli_text2deffect_get_state(effect, &s->parts.parts.data[j], t, &s->part_states.data[j]);
-            if (ret < 0)
-                return ret;
-        }
-        s->part_states.count = s->parts.parts.count;
-        for (size_t j = 0; j < layout->glyphs.count; j++) {
-            const uint32_t part = s->parts.glyph_parts.data[j];
-            if (part != NGLI_TEXT2D_NO_PART)
-                ngli_text2d_part_state_apply(&s->glyph_states.data[j], &s->part_states.data[part]);
-        }
     }
 
+    ngli_darray_clear(&s->instances);
     for (size_t i = 0; i < s->glyph_instances.count; i++) {
         struct glyph_instance instance = s->glyph_instances.data[i];
         const struct text2d_part_state *state = &s->glyph_states.data[s->instance_glyphs.data[i]];
-        if (set_part_state(&instance, state) && ngli_darray_try_push(&s->instances, instance) < 0)
+        if (SET_PART_STATE(&instance, state) && ngli_darray_try_push(&s->instances, instance) < 0)
             return NGL_ERROR_MEMORY;
     }
+    s->instances_changed = 1;
+
+    ngli_darray_clear(&s->background_instances);
+    for (size_t i = 0; i < s->boxes.count; i++) {
+        struct background_instance instance = {0};
+        memcpy(instance.rect, s->boxes.data[i].rect, sizeof(instance.rect));
+        if (SET_PART_STATE(&instance, &s->box_states.data[i]) &&
+            ngli_darray_try_push(&s->background_instances, instance) < 0)
+            return NGL_ERROR_MEMORY;
+    }
+    s->background_changed = 1;
     return 0;
 }
 
@@ -911,7 +1160,8 @@ static int text2d_update(struct ngl_node *node, double t)
             return ret;
         s->built = 1;
     }
-    if ((rebuild || o->effects.count) && (ret = build_drawn_instances(node, t)) < 0)
+    /* The effects and the background padding animate */
+    if ((rebuild || o->effects.count || o->background_node) && (ret = build_drawn_instances(node, t)) < 0)
         return ret;
 
     const float half_w = (s->bounds[2] - s->bounds[0]) / 2.f;
@@ -954,7 +1204,7 @@ static void text2d_pre_draw(struct ngl_node *node)
     const struct text2d_opts *o = node->opts;
     struct ngli_node2d_info *node2d_info = &s->node2d_info;
 
-    if (!o->node2d.visible || !s->instances.count) {
+    if (!o->node2d.visible || (!s->instances.count && !s->background_instances.count)) {
         node2d_info->screen_aabb = NGLI_AABB_EMPTY;
         return;
     }
@@ -987,6 +1237,22 @@ static void text2d_pre_draw(struct ngl_node *node)
             b[3] = NGLI_MAX(b[3], py);
         }
     }
+    for (size_t i = 0; i < s->background_instances.count; i++) {
+        const struct background_instance *instance = &s->background_instances.data[i];
+        const float *m = instance->part_matrix;
+        const float *offset = instance->part_offset;
+        const float box_margin = margin * offset[3];
+        for (int j = 0; j < 4; j++) {
+            const float x = j & 1 ? instance->rect[2] + box_margin : instance->rect[0] - box_margin;
+            const float y = j & 2 ? instance->rect[3] + box_margin : instance->rect[1] - box_margin;
+            const float px = m[0] * x + m[2] * y + offset[0];
+            const float py = m[1] * x + m[3] * y + offset[1];
+            b[0] = NGLI_MIN(b[0], px);
+            b[1] = NGLI_MIN(b[1], py);
+            b[2] = NGLI_MAX(b[2], px);
+            b[3] = NGLI_MAX(b[3], py);
+        }
+    }
     const struct aabb aabb = {
         .center = {(b[0] + b[2]) / 2.f, (b[1] + b[3]) / 2.f, 0.f, 1.f},
         .extent = {(b[2] - b[0]) / 2.f, (b[3] - b[1]) / 2.f},
@@ -994,13 +1260,13 @@ static void text2d_pre_draw(struct ngl_node *node)
     node2d_info->screen_aabb = ngli_aabb_apply_transform(&aabb, modelview.m);
 }
 
-static int upload_instances(struct ngl_node *node)
+/* Upload instances, growing their buffer as needed */
+static int upload_instances(struct ngl_node *node, struct buffer_resource *resource, size_t *capacity,
+                            const void *data, size_t count, size_t instance_size)
 {
-    struct text2d_priv *s = node->priv_data;
     struct ngpu_ctx *gpu_ctx = node->ctx->gpu_ctx;
-    const size_t size = s->instances.count * sizeof(*s->instances.data);
-
-    if (s->instances.count > s->instance_capacity) {
+    const size_t size = count * instance_size;
+    if (count > *capacity) {
         struct ngpu_buffer *buffer = ngpu_buffer_create(gpu_ctx);
         if (!buffer)
             return NGL_ERROR_MEMORY;
@@ -1009,12 +1275,11 @@ static int upload_instances(struct ngl_node *node)
             ngpu_buffer_freep(&buffer);
             return ret;
         }
-        ngli_buffer_resource_set(s->instance_buffer, buffer);
+        ngli_buffer_resource_set(resource, buffer);
         ngpu_buffer_freep(&buffer);
-        s->instance_capacity = s->instances.count;
+        *capacity = count;
     }
-    s->instances_changed = 0;
-    return ngpu_buffer_upload(ngli_buffer_resource_get(s->instance_buffer), s->instances.data, 0, size);
+    return ngpu_buffer_upload(ngli_buffer_resource_get(resource), data, 0, size);
 }
 
 static void text2d_draw(struct ngl_node *node)
@@ -1023,12 +1288,22 @@ static void text2d_draw(struct ngl_node *node)
     struct text2d_priv *s = node->priv_data;
     const struct text2d_opts *o = node->opts;
 
-    if (!o->node2d.visible || !s->instances.count)
+    if (!o->node2d.visible || (!s->instances.count && !s->background_instances.count))
         return;
 
     ngli_node_draw_children(node);
 
-    int ret = s->instances_changed ? upload_instances(node) : 0;
+    int ret = 0;
+    if (s->instances_changed && s->instances.count) {
+        ret = upload_instances(node, s->instance_buffer, &s->instance_capacity, s->instances.data,
+                               s->instances.count, sizeof(*s->instances.data));
+        s->instances_changed = 0;
+    }
+    if (ret >= 0 && s->background_changed && s->background_instances.count) {
+        ret = upload_instances(node, s->background_buffer, &s->background_capacity, s->background_instances.data,
+                               s->background_instances.count, sizeof(*s->background_instances.data));
+        s->background_changed = 0;
+    }
     if (ret < 0) {
         LOG(ERROR, "could not upload the glyphs of %s (%d)", node->label, ret);
         return;
@@ -1074,7 +1349,15 @@ static void text2d_draw(struct ngl_node *node)
         .clip_rect          = ngli_node_get_data_ptr(o->clip_rect_node, o->clip_rect),
         .clip_corner_radius = ngli_node_get_data_ptr(o->clip_corner_radius_node, o->clip_corner_radius),
     };
-    ret = ngli_draw2d_draw(&s->draw, &state, &vert_data, &frag_data, 4, (uint32_t)s->instances.count);
+    if (s->background_instances.count) {
+        const struct text2d_background_frag_data background_data = {
+            .corner_radius = get_f32(o->background_corner_radius_node, &o->background_corner_radius),
+        };
+        ret = ngli_draw2d_draw(&s->background_draw, &state, &vert_data, &background_data, 4,
+                               (uint32_t)s->background_instances.count);
+    }
+    if (ret >= 0 && s->instances.count)
+        ret = ngli_draw2d_draw(&s->draw, &state, &vert_data, &frag_data, 4, (uint32_t)s->instances.count);
     if (ret < 0)
         LOG(ERROR, "could not draw %s (%d)", node->label, ret);
 }
@@ -1084,10 +1367,13 @@ static void text2d_release(struct ngl_node *node)
 {
     struct text2d_priv *s = node->priv_data;
     ngli_draw2d_release(&s->draw);
+    ngli_draw2d_release(&s->background_draw);
     ngli_texture_resource_set(s->curve_texture, NULL);
     ngli_texture_resource_set(s->band_texture, NULL);
     ngli_buffer_resource_set(s->instance_buffer, NULL);
+    ngli_buffer_resource_set(s->background_buffer, NULL);
     s->instance_capacity = 0;
+    s->background_capacity = 0;
     ngli_slug_release(s->slug);
     s->built = 0;
 }
@@ -1096,15 +1382,22 @@ static void text2d_unprepare(struct ngl_node *node)
 {
     struct text2d_priv *s = node->priv_data;
     ngli_draw2d_unprepare(&s->draw);
+    ngli_draw2d_unprepare(&s->background_draw);
 }
 
 static void text2d_uninit(struct ngl_node *node)
 {
     struct text2d_priv *s = node->priv_data;
     ngli_draw2d_reset(&s->draw);
+    ngli_draw2d_reset(&s->background_draw);
     ngli_texture_resource_releasep(&s->curve_texture);
     ngli_texture_resource_releasep(&s->band_texture);
     ngli_buffer_resource_releasep(&s->instance_buffer);
+    ngli_buffer_resource_releasep(&s->background_buffer);
+    ngli_darray_reset(&s->boxes);
+    ngli_darray_reset(&s->box_keys);
+    ngli_darray_reset(&s->box_states);
+    ngli_darray_reset(&s->background_instances);
     ngli_slug_freep(&s->slug);
     ngli_hmap_freep(&s->glyph_index);
     ngli_darray_reset(&s->atlas_glyphs);

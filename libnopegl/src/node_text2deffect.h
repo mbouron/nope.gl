@@ -57,15 +57,34 @@ struct text2d_parts {
     struct text2d_glyph_part_darray glyph_parts; /* part of each layout glyph, NGLI_TEXT2D_NO_PART for none */
 };
 
+/* What an effect animates */
+enum text2d_layer {
+    NGLI_TEXT2D_LAYER_GLYPHS,
+    NGLI_TEXT2D_LAYER_BACKGROUND,
+};
+
+/* A background box of a text, with the layout glyph it starts at */
+struct text2d_box {
+    float rect[4]; /* x0, y0, x1, y1 */
+    uint32_t glyph;
+};
+
 void ngli_text2d_parts_reset(struct text2d_parts *s);
 
 /* Characters, white space excluded, and words of a layout, as the effects count them */
 int ngli_text2d_count_parts(const struct text2d_layout *layout, size_t *nb_chars, size_t *nb_words);
 
+/*
+ * The parts as boxes: each part box becomes the extent of the boxes starting
+ * at its glyphs, its origin their center
+ */
+void ngli_text2d_parts_set_boxes(struct text2d_parts *s, const struct text2d_box *boxes, size_t nb_boxes);
+
 void ngli_text2d_part_state_init(struct text2d_part_state *s);
 void ngli_text2d_part_state_apply(struct text2d_part_state *s, const struct text2d_part_state *effect);
 
 int ngli_text2deffect_is_active(const struct ngl_node *node, double t);
+enum text2d_layer ngli_text2deffect_get_layer(const struct ngl_node *node);
 int ngli_text2deffect_get_parts(const struct ngl_node *node, const struct text2d_layout *layout,
                                 const float *box, struct text2d_parts *dst);
 int ngli_text2deffect_get_state(struct ngl_node *node, const struct text2d_part *part, double t,

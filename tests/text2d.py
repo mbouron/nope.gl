@@ -350,3 +350,34 @@ def text2d_effect_shuffle(cfg: ngl.SceneCfg):
                    box=(8, 136, 240, 112), halign="center", valign="center", fill=_color(_WHITE), effects=[words]),
     ]
     return _canvas(cfg, *draws, duration=1.0)
+
+
+@test_render(keyframes=(0.1, 0.4, 0.9), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_backgrounds(cfg: ngl.SceneCfg):
+    """Background boxes of the lines, of the words and of the whole text, and line boxes revealed one after
+    the other under their fading letters"""
+    reveal = ngl.Text2DEffect(
+        layer="background",
+        target="line",
+        line_delay=0.25,
+        clip=True,
+        clip_rect=_anim_v4((0, (0, 0, 0, 1), "linear"), (0.3, (0, 0, 1, 1), "linear")),
+    )
+    fade = ngl.Text2DEffect(target="line", line_delay=0.25, opacity=_anim_f((0.1, 0, "linear"), (0.4, 1, "linear")))
+    texts = [
+        dict(text="Lines on\ntheir own\nboxes", background_target="line", background_padding=(4, 0, 4, 0),
+             background_corner_radius=4),
+        dict(text="word pills here", background_target="word", background_padding=(3, 1, 3, 1),
+             background_corner_radius=8),
+        dict(text="One box\nfor all", background_target="text", background_padding=(6, 4, 6, 4),
+             background_corner_radius=12),
+        dict(text="Revealed\nlabels", background_target="line", background_padding=(4, 0, 4, 0),
+             effects=[reveal, fade]),
+    ]
+    draws = [
+        ngl.Text2D(font_faces=_fonts(_LATIN), font_size=18, box=_tile_box(i), halign="center", valign="center",
+                   fill=_color(_WHITE), background=_color(_BLUE), **kwargs)
+        for i, kwargs in enumerate(texts)
+    ]
+    return _canvas(cfg, *draws, duration=1.0)
