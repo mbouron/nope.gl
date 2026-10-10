@@ -103,6 +103,7 @@ fun nodeType(name: String): NGLNodeType? {
         "DashPath2D" -> NGLNodeType.DASHPATH2D
         "Path2D" -> NGLNodeType.PATH2D
         "PathFollow2D" -> NGLNodeType.PATHFOLLOW2D
+        "PathMorph2D" -> NGLNodeType.PATHMORPH2D
         "PolystarPath2D" -> NGLNodeType.POLYSTARPATH2D
         "RectPath2D" -> NGLNodeType.RECTPATH2D
         "TrimPath2D" -> NGLNodeType.TRIMPATH2D

@@ -36,6 +36,7 @@ const uint32_t ngli_path2d_node_types[] = {
     NGL_NODE_DASHPATH2D,
     NGL_NODE_ELLIPSEPATH2D,
     NGL_NODE_PATH2D,
+    NGL_NODE_PATHMORPH2D,
     NGL_NODE_POLYSTARPATH2D,
     NGL_NODE_RECTPATH2D,
     NGL_NODE_TRIMPATH2D,
@@ -904,6 +905,124 @@ const struct node_class ngli_dashpath2d_class = {
 };
 
 /*
+ * PathMorph2D: the interpolation of two paths
+ */
+
+struct pathmorph2d_opts {
+    struct ngl_node *path0;
+    struct ngl_node *path1;
+    struct ngl_node *ratio_node;
+    float ratio;
+};
+
+struct morph_values {
+    uint64_t path0_version;
+    uint64_t path1_version;
+    double ratio; /* not a float: no padding */
+};
+
+struct pathmorph2d_priv {
+    struct path2d_info info;
+    struct morph_values values;
+    int mismatch_logged;
+};
+
+/*
+ * Paths of different structures do not interpolate: the first one shows until
+ * the middle, the second one after
+ */
+static int build_morph(const struct path2d *path0, const struct path2d *path1, float ratio, struct path2d *dst,
+                       int *mismatch_logged)
+{
+    int ret = ngli_path2d_interpolate(dst, path0, path1, ratio);
+    if (ret != NGL_ERROR_INVALID_DATA)
+        return ret;
+    if (!*mismatch_logged) {
+        LOG(WARNING, "PathMorph2D paths of different structures: the first one shows, then the second one");
+        *mismatch_logged = 1;
+    }
+    return ngli_path2d_copy(dst, ratio < .5f ? path0 : path1);
+}
+
+static int pathmorph2d_init(struct ngl_node *node)
+{
+    struct pathmorph2d_priv *s = node->priv_data;
+    ngli_path2d_init(&s->info.path);
+    return 0;
+}
+
+static int pathmorph2d_update(struct ngl_node *node, double t)
+{
+    struct pathmorph2d_priv *s = node->priv_data;
+    const struct pathmorph2d_opts *o = node->opts;
+
+    int ret = ngli_node_update_children(node, t);
+    if (ret < 0)
+        return ret;
+
+    const struct path2d_info *path0 = o->path0->priv_data;
+    const struct path2d_info *path1 = o->path1->priv_data;
+    float ratio;
+    if ((ret = get_value(&updated_values, o->ratio_node, &o->ratio, sizeof(float), &ratio)) < 0)
+        return ret;
+    const struct morph_values values = {.path0_version = path0->version, .path1_version = path1->version, .ratio = ratio};
+    if (!shape_needs_build(&s->info, &s->values, &values, sizeof(values)))
+        return 0;
+    return shape_built(&s->info, build_morph(&path0->path, &path1->path, ratio, &s->info.path, &s->mismatch_logged));
+}
+
+static void pathmorph2d_uninit(struct ngl_node *node)
+{
+    struct pathmorph2d_priv *s = node->priv_data;
+    path2d_info_reset(&s->info);
+}
+
+#define OFFSET(x) offsetof(struct pathmorph2d_opts, x)
+static const struct node_param pathmorph2d_params[] = {
+    {
+        .key        = "path0",
+        .type       = NGLI_PARAM_TYPE_NODE,
+        .offset     = OFFSET(path0),
+        .node_types = ngli_path2d_node_types,
+        .flags      = NGLI_PARAM_FLAG_NON_NULL,
+        .desc       = NGLI_DOCSTRING("path at the ratio 0"),
+    },
+    {
+        .key        = "path1",
+        .type       = NGLI_PARAM_TYPE_NODE,
+        .offset     = OFFSET(path1),
+        .node_types = ngli_path2d_node_types,
+        .flags      = NGLI_PARAM_FLAG_NON_NULL,
+        .desc       = NGLI_DOCSTRING("path at the ratio 1, of the same structure: the same contours, of the same "
+                                     "numbers of segments, closed alike; segments of different kinds interpolate "
+                                     "as cubics. Paths of different structures do not interpolate: the first one "
+                                     "shows until the ratio 0.5, the second one after"),
+    },
+    {
+        .key    = "ratio",
+        .type   = NGLI_PARAM_TYPE_F32,
+        .offset = OFFSET(ratio_node),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc   = NGLI_DOCSTRING("interpolation ratio, extrapolating beyond [0, 1]"),
+    },
+    {NULL},
+};
+#undef OFFSET
+
+const struct node_class ngli_pathmorph2d_class = {
+    .id        = NGL_NODE_PATHMORPH2D,
+    .name      = "PathMorph2D",
+    .init      = pathmorph2d_init,
+    .update    = pathmorph2d_update,
+    .uninit    = pathmorph2d_uninit,
+    .opts_size = sizeof(struct pathmorph2d_opts),
+    .priv_size = sizeof(struct pathmorph2d_priv),
+    .params    = pathmorph2d_params,
+    .flags     = NGLI_NODE_FLAG_SHAREABLE,
+    .file      = __FILE__,
+};
+
+/*
  * The path of a path node at a time, without context: its parameters, and
  * the ones of the paths it modifies, evaluated at that time
  */
@@ -954,6 +1073,20 @@ static int build_at(struct ngl_node *node, double t, struct path2d *dst)
             (ret = build_at(o->path, t, &source)) >= 0)
             ret = ngli_path2d_dash(dst, &source, o->intervals.data, o->intervals.count, offset);
         ngli_path2d_reset(&source);
+        return ret;
+    }
+    case NGL_NODE_PATHMORPH2D: {
+        const struct pathmorph2d_opts *o = node->opts;
+        float ratio;
+        struct path2d path0, path1;
+        ngli_path2d_init(&path0);
+        ngli_path2d_init(&path1);
+        int mismatch_logged = 0;
+        if ((ret = get_value(&src, o->ratio_node, &o->ratio, sizeof(float), &ratio)) >= 0 &&
+            (ret = build_at(o->path0, t, &path0)) >= 0 && (ret = build_at(o->path1, t, &path1)) >= 0)
+            ret = build_morph(&path0, &path1, ratio, dst, &mismatch_logged);
+        ngli_path2d_reset(&path0);
+        ngli_path2d_reset(&path1);
         return ret;
     }
     default:

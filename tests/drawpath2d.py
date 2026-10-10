@@ -383,3 +383,31 @@ def drawpath2d_follow(cfg: ngl.SceneCfg):
         shape = ngl.DrawPath2D(path=arrow, fill=_color(_RED))
         draws.append(ngl.PathFollow2D(children=[shape], path=path, position=progress, orient=i != 1, translate=_tile(i)))
     return _canvas(cfg, *draws)
+
+
+@test_render(keyframes=(0.0, 0.5, 1.0))
+@ngl.scene(width=W, height=H)
+def drawpath2d_morph(cfg: ngl.SceneCfg):
+    """Morphed paths: a square into a circle (lines into cubics), a star into a decagon, extrapolated past the
+    second path, and paths of different structures shown one after the other"""
+    ratio = ngl.AnimatedFloat([ngl.AnimKeyFrameFloat(0, 0), ngl.AnimKeyFrameFloat(1, 1)])
+    overshoot = ngl.AnimatedFloat([ngl.AnimKeyFrameFloat(0, 0), ngl.AnimKeyFrameFloat(1, 1.5)])
+    square = ngl.Path2D(svg="M64 20 L108 64 L64 108 L20 64 L64 20 Z")
+    circle = ngl.Path2D(
+        svg="M64 20 C88 20 108 40 108 64 C108 88 88 108 64 108 C40 108 20 88 20 64 C20 40 40 20 64 20 Z"
+    )
+    star = ngl.PolystarPath2D(center=(64, 64), points=5, outer_radius=50, inner_radius=20)
+    decagon = ngl.PolystarPath2D(type="polygon", center=(64, 64), points=10, outer_radius=40)
+    small = ngl.Path2D(svg="M44 44 L84 44 L84 84 L44 84 L44 44 Z")
+    triangle = ngl.Path2D(svg="M64 24 L104 100 L24 100 Z")
+    paths = [
+        ngl.PathMorph2D(path0=square, path1=circle, ratio=ratio),
+        ngl.PathMorph2D(path0=star, path1=decagon, ratio=ratio),
+        ngl.PathMorph2D(path0=small, path1=square, ratio=overshoot),
+        ngl.PathMorph2D(path0=triangle, path1=small, ratio=ratio),
+    ]
+    draws = [
+        ngl.DrawPath2D(path=path, fill=_color(_RED), stroke=_stroke(width=3), translate=_tile(i))
+        for i, path in enumerate(paths)
+    ]
+    return _canvas(cfg, *draws)
