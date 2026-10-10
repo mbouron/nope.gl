@@ -750,6 +750,42 @@ static uint32_t get_font_index(const struct text2d_priv *s, const struct text2d_
     return 0;
 }
 
+/* The fill and the stroke of the outline of a glyph, in the slug data */
+static int add_outline(struct text2d_priv *s, const struct text2d_glyph *glyph, float stroke_width,
+                       struct atlas_glyph *entry)
+{
+    ngli_path2d_clear(&s->path);
+    int ret = ngli_text2d_font_get_glyph_path(glyph->font, glyph->id, &s->path);
+    if (ret < 0 || !ngli_path2d_get_bounds(&s->path, entry->bounds))
+        return ret;
+
+    ngli_darray_clear(&s->quads);
+    if ((ret = ngli_path2d_get_fill_quads(&s->path, CURVE_TOLERANCE, &s->quads)) < 0)
+        return ret;
+    if (s->quads.count && (entry->fill = ngli_slug_add_curves(s->slug, s->quads.data, s->quads.count)) < 0)
+        return entry->fill;
+    if (stroke_width <= 0.f)
+        return 0;
+
+    const struct stroke2d_info *stroke = s->stroke;
+    const struct path2d_stroke_params params = {
+        .width       = stroke_width / glyph->size,
+        .cap         = stroke->cap,
+        .join        = stroke->join,
+        .miter_limit = ngli_stroke2d_get_miter_limit(stroke),
+    };
+    ngli_darray_clear(&s->stroke_elements);
+    if ((ret = ngli_path2d_stroke(&s->path, &params, CURVE_TOLERANCE, &s->stroke_elements)) < 0)
+        return ret;
+    if (s->stroke_elements.count) {
+        entry->stroke = ngli_slug_add_stroke(s->slug, s->stroke_elements.data, s->stroke_elements.count,
+                                             params.width / 2.f);
+        if (entry->stroke < 0)
+            return entry->stroke;
+    }
+    return 0;
+}
+
 /*
  * Glyphs of the layout in the slug data: the fill in em, and the stroke whose
  * half width in em depends on the size, one per size.
@@ -794,34 +830,8 @@ static int build_atlas(struct text2d_priv *s, float stroke_width)
         }
 
         struct atlas_glyph entry = {.fill = -1, .stroke = -1};
-        ngli_path2d_clear(&s->path);
-        if ((ret = ngli_text2d_font_get_glyph_path(glyph->font, glyph->id, &s->path)) < 0)
+        if ((ret = add_outline(s, glyph, stroke_width, &entry)) < 0)
             return ret;
-        if (ngli_path2d_get_bounds(&s->path, entry.bounds)) {
-            ngli_darray_clear(&s->quads);
-            if ((ret = ngli_path2d_get_fill_quads(&s->path, CURVE_TOLERANCE, &s->quads)) < 0)
-                return ret;
-            if (s->quads.count && (entry.fill = ngli_slug_add_curves(s->slug, s->quads.data, s->quads.count)) < 0)
-                return entry.fill;
-            if (stroke_width > 0.f) {
-                const struct stroke2d_info *stroke = s->stroke;
-                const struct path2d_stroke_params params = {
-                    .width       = stroke_width / glyph->size,
-                    .cap         = stroke->cap,
-                    .join        = stroke->join,
-                    .miter_limit = ngli_stroke2d_get_miter_limit(stroke),
-                };
-                ngli_darray_clear(&s->stroke_elements);
-                if ((ret = ngli_path2d_stroke(&s->path, &params, CURVE_TOLERANCE, &s->stroke_elements)) < 0)
-                    return ret;
-                if (s->stroke_elements.count) {
-                    entry.stroke = ngli_slug_add_stroke(s->slug, s->stroke_elements.data, s->stroke_elements.count,
-                                                        params.width / 2.f);
-                    if (entry.stroke < 0)
-                        return entry.stroke;
-                }
-            }
-        }
         if (ngli_darray_try_push(&s->atlas_glyphs, entry) < 0 ||
             ngli_darray_try_push(&s->glyph_entries, (uint32_t)(s->atlas_glyphs.count - 1)) < 0)
             return NGL_ERROR_MEMORY;
