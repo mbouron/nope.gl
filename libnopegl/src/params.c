@@ -668,7 +668,8 @@ int ngli_params_set_node(uint8_t *dstp, const struct node_param *par, struct ngl
         const uint32_t *node_types = param_type_to_nodes[par->type];
         ngli_assert(node_types);
 
-        if (!allowed_node(node, node_types)) {
+        /* The parameter can narrow the nodes accepted for its type */
+        if (!allowed_node(node, node_types) || !allowed_node(node, par->node_types)) {
             LOG(ERROR, "node of type %s is not allowed for parameter %s (type %s)",
                 node->cls->name, par->key, ngli_params_specs[par->type].name);
             return NGL_ERROR_INVALID_ARG;
