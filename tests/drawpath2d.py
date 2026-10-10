@@ -1,0 +1,239 @@
+#
+# Copyright 2026 Matthieu Bouron <matthieu.bouron@gmail.com>
+#
+# Licensed to the Apache Software Foundation (ASF) under one
+# or more contributor license agreements.  See the NOTICE file
+# distributed with this work for additional information
+# regarding copyright ownership.  The ASF licenses this file
+# to you under the Apache License, Version 2.0 (the
+# "License"); you may not use this file except in compliance
+# with the License.  You may obtain a copy of the License at
+#
+#   http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing,
+# software distributed under the License is distributed on an
+# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+# KIND, either express or implied.  See the License for the
+# specific language governing permissions and limitations
+# under the License.
+#
+
+import math
+
+import pynopegl as ngl
+from pynopegl_utils.misc import load_media
+from pynopegl_utils.tests.cmp_render import test_render
+
+W, H = 256, 256
+TILE = 128
+
+_RED = (0.85, 0.2, 0.2, 1.0)
+_BLUE = (0.15, 0.3, 0.85, 1.0)
+_GREEN = (0.2, 0.7, 0.3, 1.0)
+_WHITE = (1.0, 1.0, 1.0, 1.0)
+
+_PENTAGRAM = "M64 8 L101 116 L8 48 L120 48 L27 116 Z"
+_CONCENTRIC = "M64 12 A52 52 0 1 1 63.99 12 Z M64 36 A28 28 0 1 1 63.99 36 Z"
+_HEART = "M64 116 C16 80 6 46 34 30 C50 21 60 30 64 42 C68 30 78 21 94 30 C122 46 112 80 64 116 Z"
+_ZIGZAG = "M16 104 L40 24 L64 104 L88 24 L112 104"
+
+
+def _color(color):
+    return ngl.ColorPaint(color=color)
+
+
+def _canvas(cfg: ngl.SceneCfg, *children, duration: float = 1.0):
+    cfg.duration = duration
+    bg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=_color((0.1, 0.1, 0.15, 1.0)))
+    return ngl.Canvas2D(width=W, height=H, children=[bg, *children])
+
+
+def _tile(index: int):
+    """Translation of the tile index of a 2x2 grid, in tile-local coordinates"""
+    return ((index % 2) * TILE, (index // 2) * TILE)
+
+
+def _stroke(color=_BLUE, width=8.0, **kwargs):
+    return ngl.Stroke2D(paint=_color(color), width=width, **kwargs)
+
+
+@test_render()
+@ngl.scene(width=W, height=H)
+def drawpath2d_shapes(cfg: ngl.SceneCfg):
+    """Parametric shapes and SVG path data, every command"""
+    paths = [
+        ngl.RectPath2D(rect=(12, 20, 104, 88), corner_radius=(0, 12, 32, 120)),
+        ngl.EllipsePath2D(center=(64, 64), radius=(52, 40), start_angle=-30, sweep_angle=240, arc_mode="pie"),
+        ngl.PolystarPath2D(
+            center=(64, 64), points=6, outer_radius=56, inner_radius=28, outer_roundness=0.4, inner_roundness=0.8
+        ),
+        ngl.Path2D(svg="M10 64 Q30 4 64 30 T118 30 L118 70 C100 120 70 70 50 110 S20 90 10 100 A20 30 15 0 1 10 64 Z"),
+    ]
+    draws = [ngl.DrawPath2D(path=path, fill=_color(_RED), translate=_tile(i)) for i, path in enumerate(paths)]
+    return _canvas(cfg, *draws)
+
+
+@test_render()
+@ngl.scene(width=W, height=H)
+def drawpath2d_fill_rules(cfg: ngl.SceneCfg):
+    """Nonzero and even-odd fill rules on self-intersecting and nested contours"""
+    draws = []
+    for i, (svg, rule) in enumerate(
+        [(_PENTAGRAM, "nonzero"), (_PENTAGRAM, "evenodd"), (_CONCENTRIC, "nonzero"), (_CONCENTRIC, "evenodd")]
+    ):
+        draws.append(ngl.DrawPath2D(path=ngl.Path2D(svg=svg), fill=_color(_GREEN), fill_rule=rule, translate=_tile(i)))
+    return _canvas(cfg, *draws)
+
+
+@test_render()
+@ngl.scene(width=W, height=H)
+def drawpath2d_stroke_caps_joins(cfg: ngl.SceneCfg):
+    """Caps and joins of open contours, miter limit, zero-length contours"""
+    draws = [
+        ngl.DrawPath2D(path=ngl.Path2D(svg=_ZIGZAG), stroke=_stroke(width=10, cap="butt", join="miter"), translate=_tile(0)),
+        ngl.DrawPath2D(path=ngl.Path2D(svg=_ZIGZAG), stroke=_stroke(width=10, cap="round", join="round"), translate=_tile(1)),
+        ngl.DrawPath2D(path=ngl.Path2D(svg=_ZIGZAG), stroke=_stroke(width=10, cap="square", join="bevel"), translate=_tile(2)),
+        ngl.DrawPath2D(
+            path=ngl.Path2D(svg="M8 20 L120 32 L8 44 M8 70 L100 82 L8 94"),
+            stroke=_stroke(width=8, join="miter", miter_limit=12),
+            translate=_tile(3),
+        ),
+        ngl.DrawPath2D(
+            path=ngl.Path2D(svg="M24 112 Z M64 112 L64 112 M104 112 Z"),
+            stroke=_stroke(_WHITE, width=12, cap="round"),
+            translate=_tile(3),
+        ),
+    ]
+    return _canvas(cfg, *draws)
+
+
+@test_render()
+@ngl.scene(width=W, height=H)
+def drawpath2d_stroke_alignment(cfg: ngl.SceneCfg):
+    """Inside, centered and outside strokes over the fill, and a stroke wider than the curvature"""
+    star = dict(center=(64, 64), points=5, outer_radius=48, inner_radius=20)
+    draws = [
+        ngl.DrawPath2D(
+            path=ngl.PolystarPath2D(**star), fill=_color(_RED), stroke=_stroke(alignment=alignment), translate=_tile(i)
+        )
+        for i, alignment in enumerate(("inside", "center", "outside"))
+    ]
+    draws.append(
+        ngl.DrawPath2D(
+            path=ngl.EllipsePath2D(center=(64, 64), radius=(8, 8)),
+            stroke=_stroke(width=80),
+            translate=_tile(3),
+        )
+    )
+    return _canvas(cfg, *draws)
+
+
+@test_render(tolerance=2)
+@ngl.scene(width=W, height=H)
+def drawpath2d_paints(cfg: ngl.SceneCfg):
+    """Paints mapped onto the path bounds or a fixed paint_rect, on fills and strokes"""
+    gradient = dict(color0=(0.9, 0.8, 0.1), color1=(0.1, 0.3, 0.9), pos0=(0, 0), pos1=(1, 1))
+    texture = ngl.Texture2D(data_src=ngl.Media(filename=load_media("city").filename))
+    draws = [
+        ngl.DrawPath2D(path=ngl.Path2D(svg=_HEART), fill=ngl.GradientPaint(**gradient), translate=_tile(0)),
+        ngl.DrawPath2D(
+            path=ngl.Path2D(svg=_HEART),
+            fill=ngl.GradientPaint(**gradient),
+            paint_rect=(0, 0, 256, 128),
+            translate=_tile(1),
+        ),
+        ngl.DrawPath2D(
+            path=ngl.PolystarPath2D(center=(64, 64), points=7, outer_radius=58, inner_radius=36),
+            fill=ngl.TexturePaint(texture=texture, scaling="fill"),
+            translate=_tile(2),
+        ),
+        ngl.DrawPath2D(
+            path=ngl.Path2D(svg=_ZIGZAG),
+            stroke=ngl.Stroke2D(paint=ngl.GradientPaint(**gradient), width=14, join="round", cap="round"),
+            translate=_tile(3),
+        ),
+    ]
+    return _canvas(cfg, *draws)
+
+
+@test_render(keyframes=4)
+@ngl.scene(width=W, height=H)
+def drawpath2d_animated(cfg: ngl.SceneCfg):
+    """Animated geometry and stroke width: rebuilt on change"""
+    duration = 4.0
+
+    def anim(cls_kf, cls_anim, values):
+        times = [i * duration / (len(values) - 1) for i in range(len(values))]
+        return cls_anim([cls_kf(t, v) for t, v in zip(times, values)])
+
+    rect = anim(ngl.AnimKeyFrameVec4, ngl.AnimatedVec4, [(40, 40, 48, 48), (12, 24, 104, 80), (24, 12, 80, 104)])
+    radius = anim(ngl.AnimKeyFrameVec4, ngl.AnimatedVec4, [(0, 0, 0, 0), (40, 0, 40, 0), (8, 30, 8, 30)])
+    sweep = anim(ngl.AnimKeyFrameFloat, ngl.AnimatedFloat, [10.0, 359.0])
+    points = anim(ngl.AnimKeyFrameFloat, ngl.AnimatedFloat, [3.0, 9.9])
+    rotation = anim(ngl.AnimKeyFrameFloat, ngl.AnimatedFloat, [0.0, 90.0])
+    width = anim(ngl.AnimKeyFrameFloat, ngl.AnimatedFloat, [2.0, 24.0])
+    draws = [
+        ngl.DrawPath2D(path=ngl.RectPath2D(rect=rect, corner_radius=radius), fill=_color(_RED), translate=_tile(0)),
+        ngl.DrawPath2D(
+            path=ngl.EllipsePath2D(center=(64, 64), radius=(52, 44), start_angle=-90, sweep_angle=sweep),
+            stroke=_stroke(width=12, cap="round"),
+            translate=_tile(1),
+        ),
+        ngl.DrawPath2D(
+            path=ngl.PolystarPath2D(center=(64, 64), points=points, outer_radius=54, inner_radius=26, rotation=rotation),
+            fill=_color(_GREEN),
+            translate=_tile(2),
+        ),
+        ngl.DrawPath2D(path=ngl.Path2D(svg=_ZIGZAG), stroke=_stroke(width=width, join="round"), translate=_tile(3)),
+    ]
+    return _canvas(cfg, *draws, duration=duration)
+
+
+@test_render()
+@ngl.scene(width=W, height=H)
+def drawpath2d_transform_clip(cfg: ngl.SceneCfg):
+    """Node transform around the anchor, rounded clip and opacity"""
+    heart = ngl.Path2D(svg=_HEART)
+    draws = [
+        ngl.DrawPath2D(
+            path=heart,
+            fill=_color(_RED),
+            stroke=_stroke(width=6, join="round"),
+            translate=(70, 60),
+            rotation=25,
+            scale=(1.2, 0.9),
+            anchor=(64, 64),
+        ),
+        ngl.DrawPath2D(
+            path=heart,
+            fill=_color(_GREEN),
+            translate=(0, 128),
+            clip_rect=(16, 16, 96, 80),
+            clip_corner_radius=(24, 24),
+            opacity=0.6,
+        ),
+    ]
+    return _canvas(cfg, *draws)
+
+
+def _spiral(nb_points: int, cx: float, cy: float, turns: float, r0: float, r1: float) -> str:
+    data = []
+    for i in range(nb_points):
+        t = i / (nb_points - 1)
+        angle = t * math.tau * turns
+        r = r0 + (r1 - r0) * t
+        data.append(f"{'M' if i == 0 else 'L'}{cx + r * math.cos(angle):.3f} {cy + r * math.sin(angle):.3f}")
+    return " ".join(data)
+
+
+@test_render()
+@ngl.scene(width=W, height=H)
+def drawpath2d_dense(cfg: ngl.SceneCfg):
+    """Thousands of curves: fill and stroke data spanning several texture rows"""
+    spiral = _spiral(3000, 128, 128, 10, 8, 120)
+    return _canvas(
+        cfg,
+        ngl.DrawPath2D(path=ngl.Path2D(svg=spiral + " Z"), fill=_color(_RED), fill_rule="evenodd"),
+        ngl.DrawPath2D(path=ngl.Path2D(svg=spiral), stroke=_stroke(_WHITE, width=1.5)),
+    )

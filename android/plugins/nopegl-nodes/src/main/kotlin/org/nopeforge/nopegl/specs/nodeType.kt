@@ -98,6 +98,7 @@ fun nodeType(name: String): NGLNodeType? {
         "DrawTexture" -> NGLNodeType.DRAWTEXTURE
         "DrawWaveform" -> NGLNodeType.DRAWWAVEFORM
         "DrawRect2D" -> NGLNodeType.DRAWRECT2D
+        "DrawPath2D" -> NGLNodeType.DRAWPATH2D
         "EllipsePath2D" -> NGLNodeType.ELLIPSEPATH2D
         "Path2D" -> NGLNodeType.PATH2D
         "PolystarPath2D" -> NGLNodeType.POLYSTARPATH2D

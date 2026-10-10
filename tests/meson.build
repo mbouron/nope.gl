@@ -601,6 +601,17 @@ foreach backend : backends
     'layer_clip',
   ]
 
+  tests_drawpath2d = [
+    'shapes',
+    'fill_rules',
+    'stroke_caps_joins',
+    'stroke_alignment',
+    'paints',
+    'animated',
+    'transform_clip',
+    'dense',
+  ]
+
   tests_drawrect2d = [
     'animated_trs',
     'animated_content',
@@ -707,6 +718,7 @@ foreach backend : backends
     'coords2d':      {'tests': tests_coords2d},
     'data':          {'tests': tests_data},
     'depth_stencil': {'tests': tests_depth_stencil},
+    'drawpath2d':    {'tests': tests_drawpath2d},
     'drawrect2d':    {'tests': tests_drawrect2d},
     'effect2d':      {'tests': tests_effect2d},
     'filter':        {'tests': tests_filter},

@@ -108,6 +108,7 @@
     action(NGL_NODE_COLORPAINT,             ngli_colorpaint_class)              \
     action(NGL_NODE_CUSTOMPAINT,            ngli_custompaint_class)             \
     action(NGL_NODE_DRAWRECT2D,             ngli_drawrect2d_class)              \
+    action(NGL_NODE_DRAWPATH2D,             ngli_drawpath2d_class)              \
     action(NGL_NODE_ELLIPSEPATH2D,          ngli_ellipsepath2d_class)           \
     action(NGL_NODE_PATH2D,                 ngli_path2d_class)                  \
     action(NGL_NODE_POLYSTARPATH2D,         ngli_polystarpath2d_class)          \
