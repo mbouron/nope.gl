@@ -744,6 +744,69 @@ static void test_trim(void)
     ngli_path2d_reset(&u);
 }
 
+/* Point and tangent at a distance, checked against the expected ones */
+static void check_point(const struct path2d *p, double distance, double x, double y, double tx, double ty, int line)
+{
+    struct path2d_measure measure;
+    double point[2], tangent[2];
+    if (ngli_path2d_measure_init(&measure, p) < 0 || !ngli_path2d_measure_get_point(&measure, distance, point, tangent)) {
+        fprintf(stderr, "line %d: no point at %g\n", line, distance);
+        nb_failures++;
+    } else if (fabs(point[0] - x) > 1e-4 || fabs(point[1] - y) > 1e-4 ||
+               fabs(tangent[0] - tx) > 1e-4 || fabs(tangent[1] - ty) > 1e-4) {
+        fprintf(stderr, "line %d: at %g: (%g %g) tangent (%g %g), expected (%g %g) tangent (%g %g)\n", line,
+                distance, point[0], point[1], tangent[0], tangent[1], x, y, tx, ty);
+        nb_failures++;
+    }
+    ngli_path2d_measure_reset(&measure);
+}
+
+#define CHECK_POINT(p, distance, x, y, tx, ty) check_point(p, distance, x, y, tx, ty, __LINE__)
+
+static void test_measure(void)
+{
+    struct path2d p;
+    ngli_path2d_init(&p);
+
+    CHECK(parse(&p, "M0,0 L100,0") == 0);
+    CHECK_POINT(&p, 30.0, 30.0, 0.0, 1.0, 0.0);
+    /* Clamped to the length */
+    CHECK_POINT(&p, -10.0, 0.0, 0.0, 1.0, 0.0);
+    CHECK_POINT(&p, 1e9, 100.0, 0.0, 1.0, 0.0);
+
+    /* A quarter of a circle from its rightmost point, clockwise on screen: of its
+       measured length, which its cubics make slightly differ from 2 pi r */
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_add_ellipse(&p, (const float[]){0.f, 0.f}, (const float[]){50.f, 50.f}, 0.f, 360.f,
+                                  NGLI_PATH2D_ARC_MODE_OPEN) == 0);
+    CHECK_POINT(&p, ngli_path2d_get_length(&p) / 4.0, 0.0, 50.0, -1.0, 0.0);
+
+    /* No derivative at the ends: the direction to the next distinct control point */
+    CHECK(parse(&p, "M0,0 C0,0 100,0 100,0") == 0);
+    CHECK_POINT(&p, 0.0, 0.0, 0.0, 1.0, 0.0);
+    CHECK_POINT(&p, 100.0, 100.0, 0.0, 1.0, 0.0);
+
+    /* The contours one after the other: 10 into the second one */
+    CHECK(parse(&p, "M0,0 L0,100 M200,0 L200,-50") == 0);
+    CHECK_POINT(&p, 110.0, 200.0, -10.0, 0.0, -1.0);
+
+    struct path2d_measure measure;
+    double point[2], tangent[2];
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_measure_init(&measure, &p) == 0);
+    CHECK(!ngli_path2d_measure_get_point(&measure, 0.0, point, tangent));
+    ngli_path2d_measure_reset(&measure);
+
+    /* A path of a non-finite length has no point */
+    CHECK(ngli_path2d_move_to(&p, 0.f, 0.f) == 0);
+    CHECK(ngli_path2d_line_to(&p, NAN, 0.f) == 0);
+    CHECK(ngli_path2d_measure_init(&measure, &p) == 0);
+    CHECK(!ngli_path2d_measure_get_point(&measure, 1.0, point, tangent));
+    ngli_path2d_measure_reset(&measure);
+
+    ngli_path2d_reset(&p);
+}
+
 int main(void)
 {
     test_builder();
@@ -755,6 +818,7 @@ int main(void)
     test_bounds_and_quads();
     test_stroke();
     test_trim();
+    test_measure();
     if (nb_failures)
         fprintf(stderr, "%d failure(s)\n", nb_failures);
     return nb_failures ? 1 : 0;

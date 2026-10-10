@@ -37,6 +37,7 @@
 struct path2d_segment {
     enum path2d_verb verb; /* LINE, QUAD or CUBIC */
     double p[4][2];
+    double start; /* distance from the start of its contour */
     double length;
 };
 
@@ -70,5 +71,15 @@ int ngli_path2d_measure_append_part(const struct path2d_measure *s, const struct
 
 /* Length of a path: of its contours, the closing lines included */
 double ngli_path2d_get_length(const struct path2d *s);
+
+/*
+ * Point and unit tangent at a distance along the path, its contours one after
+ * the other, clamped to its length. Return 0 if the path has no length.
+ */
+int ngli_path2d_measure_get_point(const struct path2d_measure *s, double distance, double *point, double *tangent);
+
+/* Point and unit tangent at a distance along a contour, clamped to its length */
+int ngli_path2d_measure_get_contour_point(const struct path2d_measure *s, const struct path2d_contour *contour,
+                                          double distance, double *point, double *tangent);
 
 #endif

@@ -187,9 +187,10 @@ static int push_segment(struct path2d_measure *s, enum path2d_verb verb, const s
     segment.length = verb == NGLI_PATH2D_VERB_LINE
                    ? get_norm(segment.p[1][0] - segment.p[0][0], segment.p[1][1] - segment.p[0][1])
                    : get_length_between(&segment, 0.0, 1.0, 0);
+    struct path2d_contour *contour = ngli_darray_tail(&s->contours);
+    segment.start = contour->length;
     if (ngli_darray_try_push(&s->segments, segment) < 0)
         return NGL_ERROR_MEMORY;
-    struct path2d_contour *contour = ngli_darray_tail(&s->contours);
     contour->nb_segments++;
     contour->length += segment.length;
     return 0;
@@ -299,4 +300,111 @@ int ngli_path2d_measure_append_part(const struct path2d_measure *s, const struct
         started = 1;
     }
     return 0;
+}
+
+static void get_position(const struct path2d_segment *s, double t, double *point)
+{
+    struct path2d_segment left, right;
+    split(s, t, &left, &right);
+    point[0] = right.p[0][0];
+    point[1] = right.p[0][1];
+}
+
+/* Store b - a; return 0 if the points coincide */
+static int get_vector(const double *a, const double *b, double *dst)
+{
+    dst[0] = b[0] - a[0];
+    dst[1] = b[1] - a[1];
+    return get_norm(dst[0], dst[1]) > 1e-12;
+}
+
+/*
+ * Direction of a segment at t. Where the derivative vanishes, it is its
+ * limit: towards the next distinct control point at an end (coincident
+ * control points), the derivative just after the point elsewhere (a cusp).
+ */
+static void get_direction(const struct path2d_segment *s, double t, double *direction)
+{
+    get_derivative(s, t, direction);
+    if (get_norm(direction[0], direction[1]) > 1e-12)
+        return;
+    const size_t n = get_degree(s->verb);
+    const double (*p)[2] = s->p;
+    if (t <= 0.0) {
+        for (size_t k = 1; k <= n && !get_vector(p[0], p[k], direction); k++)
+            ;
+    } else if (t >= 1.0) {
+        for (size_t k = 1; k <= n && !get_vector(p[n - k], p[n], direction); k++)
+            ;
+    } else {
+        get_derivative(s, NGLI_MIN(t + 1e-6, 1.0), direction);
+    }
+}
+
+/*
+ * Point and tangent at a distance along the segments of a contour of the
+ * given length: in the last segment of length starting before the distance,
+ * or the first one.
+ */
+static int get_point(const struct path2d_segment *segments, size_t nb_segments, double length, double distance,
+                     double *point, double *tangent)
+{
+    if (!(length > 0.0)) /* NaN included */
+        return 0;
+    distance = NGLI_CLAMP(distance, 0.0, length);
+
+    /* Number of segments starting before the distance */
+    size_t lo = 0, hi = nb_segments;
+    while (lo < hi) {
+        const size_t mid = lo + (hi - lo) / 2;
+        if (segments[mid].start < distance)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    const struct path2d_segment *segment = NULL;
+    for (size_t i = lo; i > 0 && !segment; i--)
+        if (segments[i - 1].length > 0.0)
+            segment = &segments[i - 1];
+    for (size_t i = lo; i < nb_segments && !segment; i++)
+        if (segments[i].length > 0.0)
+            segment = &segments[i];
+
+    const double t = get_t(segment, distance - segment->start);
+    get_position(segment, t, point);
+    double direction[2];
+    get_direction(segment, t, direction);
+    const double norm = get_norm(direction[0], direction[1]);
+    tangent[0] = norm > 0.0 ? direction[0] / norm : 1.0;
+    tangent[1] = norm > 0.0 ? direction[1] / norm : 0.0;
+    return 1;
+}
+
+int ngli_path2d_measure_get_point(const struct path2d_measure *s, double distance, double *point, double *tangent)
+{
+    if (!(s->length > 0.0)) /* NaN included */
+        return 0;
+    distance = NGLI_CLAMP(distance, 0.0, s->length);
+
+    /* The last contour of length starting before the distance, or the first one */
+    const struct path2d_contour *contour = NULL;
+    double contour_start = 0.0, position = 0.0;
+    for (size_t i = 0; i < s->contours.count; i++) {
+        const struct path2d_contour *cur = &s->contours.data[i];
+        if (cur->length <= 0.0)
+            continue;
+        if (contour && position >= distance)
+            break;
+        contour = cur;
+        contour_start = position;
+        position += cur->length;
+    }
+    return ngli_path2d_measure_get_contour_point(s, contour, distance - contour_start, point, tangent);
+}
+
+int ngli_path2d_measure_get_contour_point(const struct path2d_measure *s, const struct path2d_contour *contour,
+                                          double distance, double *point, double *tangent)
+{
+    const struct path2d_segment *segments = &s->segments.data[contour->first_segment];
+    return get_point(segments, contour->nb_segments, contour->length, distance, point, tangent);
 }
