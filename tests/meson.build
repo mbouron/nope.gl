@@ -608,6 +608,7 @@ foreach backend : backends
     'color_paint',
     'gradient_paint',
     'gradient_paint_diagonal',
+    'gradient_paint_ellipse',
     'gradient4_paint',
     'noise_paint',
     'stroke_inside_corner',
