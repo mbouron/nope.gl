@@ -113,6 +113,33 @@ static int test_utf8(void)
     return ret;
 }
 
+static int test_emoji_presentation(void)
+{
+    static const struct {
+        uint32_t cps[8];
+        size_t count;
+        int emoji;
+    } cases[] = {
+        {{'a'}, 1, 0},
+        {{0x2764}, 1, 0},                  /* heavy black heart: text by default */
+        {{0x2764, 0xFE0F}, 2, 1},          /* with the emoji presentation selector */
+        {{0x2615}, 1, 1},                  /* hot beverage: emoji by default */
+        {{0x2615, 0xFE0E}, 2, 0},          /* with the text presentation selector */
+        {{'1'}, 1, 0},
+        {{'1', 0xFE0F, 0x20E3}, 3, 1},     /* keycap */
+        {{'1', 0x20E3}, 2, 1},
+        {{0x1F1EB, 0x1F1F7}, 2, 1},        /* flag */
+        {{0x1F44D, 0x1F3FD}, 2, 1},        /* skin tone */
+        {{0x1F468, 0x200D, 0x1F469}, 3, 1}, /* ZWJ sequence */
+        {{0x1F321}, 1, 0},                 /* thermometer: text by default */
+    };
+    int ret = 0;
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(cases); i++)
+        ret |= ngli_unicode_is_emoji_presentation(cases[i].cps, cases[i].count) != cases[i].emoji;
+    printf("emoji presentation: %s\n", ret ? "FAIL" : "pass");
+    return ret;
+}
+
 int main(int ac, char **av)
 {
     if (ac != 3) {
@@ -120,6 +147,7 @@ int main(int ac, char **av)
         return 1;
     }
     int ret = test_utf8();
+    ret |= test_emoji_presentation();
     ret |= run_conformance(av[1], 1);
     ret |= run_conformance(av[2], 0);
     return ret;

@@ -22,8 +22,9 @@
 
 """
 Generate src/unicode_data.h, the Unicode properties of the line breaking
-(UAX #14) and grapheme cluster segmentation (UAX #29) algorithms, from the
-Unicode Character Database files:
+(UAX #14) and grapheme cluster segmentation (UAX #29) algorithms, and the
+emoji presentation of the code points (UTS #51), from the Unicode Character
+Database files:
 
     gen-unicode-data.py <ucd dir> > src/unicode_data.h
 
@@ -155,6 +156,7 @@ def main():
     _fill(gb, gb_entries)
 
     ext_pict = _binary_property(op.join(ucd, "emoji-data.txt"), "Extended_Pictographic")
+    emoji_presentation = _binary_property(op.join(ucd, "emoji-data.txt"), "Emoji_Presentation")
 
     eaw_entries, eaw_defaults = _parse(op.join(ucd, "EastAsianWidth.txt"))
     eaw = ["N"] * (MAX_CODEPOINT + 1)
@@ -197,6 +199,7 @@ def main():
     print("/* The code points outside the ranges are Other */")
     _emit_ranges("unicode_gb_ranges", _ranges(gb, lambda v: v != "Other"), "GB")
     _emit_ranges("unicode_extended_pictographic_ranges", _ranges(ext_pict, lambda v: v))
+    _emit_ranges("unicode_emoji_presentation_ranges", _ranges(emoji_presentation, lambda v: v))
     _emit_ranges("unicode_lb30_east_asian_ranges", _ranges(lb30_wide, lambda v: v))
     _emit_ranges("unicode_lb30b_pictographic_ranges", _ranges(lb30b_pict, lambda v: v))
     print("#endif")

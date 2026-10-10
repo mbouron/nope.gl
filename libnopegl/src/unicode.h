@@ -46,6 +46,14 @@ void ngli_unicode_get_line_breaks(const uint32_t *codepoints, size_t count, uint
 void ngli_unicode_get_grapheme_breaks(const uint32_t *codepoints, size_t count, uint8_t *breaks);
 
 /*
+ * Whether a grapheme cluster presents as an emoji (UTS #51): a code point of
+ * default emoji presentation, or an emoji presentation selector (U+FE0F), a
+ * keycap, a ZWJ sequence, a flag, a skin tone; the text presentation selector
+ * (U+FE0E) makes it text.
+ */
+int ngli_unicode_is_emoji_presentation(const uint32_t *codepoints, size_t count);
+
+/*
  * Decode UTF-8 into code points: invalid sequences decode as U+FFFD. With dst
  * NULL, return the number of code points only. offsets, if not NULL, receives
  * the byte offset of each code point.

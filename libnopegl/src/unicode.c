@@ -294,6 +294,23 @@ void ngli_unicode_get_line_breaks(const uint32_t *cps, size_t count, uint8_t *br
     breaks[count - 1] = NGLI_LINE_BREAK_MANDATORY;
 }
 
+int ngli_unicode_is_emoji_presentation(const uint32_t *cps, size_t count)
+{
+    if (!count)
+        return 0;
+    int emoji = IN_RANGES(unicode_emoji_presentation_ranges, cps[0]) ||
+                (cps[0] >= 0x1F1E6 && cps[0] <= 0x1F1FF); /* regional indicators: flags */
+    for (size_t i = 0; i < count; i++) {
+        const uint32_t cp = cps[i];
+        if (cp == 0xFE0E)
+            return 0;
+        if (cp == 0xFE0F || cp == 0x20E3 || (cp >= 0x1F3FB && cp <= 0x1F3FF) ||
+            (cp == 0x200D && IN_RANGES(unicode_extended_pictographic_ranges, cps[0])))
+            emoji = 1;
+    }
+    return emoji;
+}
+
 void ngli_unicode_get_grapheme_breaks(const uint32_t *cps, size_t count, uint8_t *breaks)
 {
     if (!count)
