@@ -35,7 +35,7 @@
 
 #define NGLI_SLUG_BAND_TEX_WIDTH 4096
 #define NGLI_SLUG_CUBIC_TO_QUAD_TOLERANCE 0.01f
-#define NGLI_SLUG_MIN_TEX_HEIGHT 64
+#define NGLI_SLUG_MIN_TEX_WIDTH 64
 
 struct curve {
     float p1[2]; /* start point */
@@ -58,14 +58,13 @@ struct slug {
     /* Packed texture data (built during finalize) */
     struct slug_texel_darray curve_texels; /* float[4] per texel */
     struct slug_texel_darray band_texels;  /* float[4] per texel */
-    int32_t curve_texture_height;
-    int32_t band_texture_height;
 
-    /* Pre-allocated GPU textures with capacity tracking (in rows) */
+    /*
+     * Keep single-row textures narrow. Multiple rows use the fixed width
+     * expected by the shader's address calculations.
+     */
     struct ngpu_texture *curve_texture;
     struct ngpu_texture *band_texture;
-    int32_t curve_texture_capacity;
-    int32_t band_texture_capacity;
 };
 
 struct slug *ngli_slug_create(struct ngl_ctx *ctx)
@@ -77,37 +76,50 @@ struct slug *ngli_slug_create(struct ngl_ctx *ctx)
     return s;
 }
 
-static int ensure_texture_capacity(struct slug *s, struct ngpu_texture **texturep, int32_t *capacity, int32_t needed_height)
+static void get_texture_size(size_t nb_texels, uint32_t *width, uint32_t *height)
 {
-    if (*capacity >= needed_height)
-        return 0;
+    *width = NGLI_SLUG_MIN_TEX_WIDTH;
+    *height = 1;
+    while (*width < NGLI_SLUG_BAND_TEX_WIDTH && *width < nb_texels)
+        *width *= 2;
+    while ((size_t)*width * *height < nb_texels)
+        *height *= 2;
+}
 
-    int32_t new_height = *capacity > 0 ? *capacity : NGLI_SLUG_MIN_TEX_HEIGHT;
-    while (new_height < needed_height)
-        new_height *= 2;
-
-    ngpu_texture_freep(texturep);
+static int ensure_texture_capacity(struct slug *s, struct ngpu_texture **texturep, size_t nb_texels)
+{
+    uint32_t width, height;
+    get_texture_size(nb_texels, &width, &height);
+    if (*texturep) {
+        const struct ngpu_texture_params *params = ngpu_texture_get_params(*texturep);
+        if (params->width >= width && params->height >= height)
+            return 0;
+        width = NGLI_MAX(width, params->width);
+        height = NGLI_MAX(height, params->height);
+    }
 
     struct ngpu_ctx *gpu_ctx = s->ctx->gpu_ctx;
-    *texturep = ngpu_texture_create(gpu_ctx);
-    if (!*texturep)
+    struct ngpu_texture *texture = ngpu_texture_create(gpu_ctx);
+    if (!texture)
         return NGL_ERROR_MEMORY;
 
     const struct ngpu_texture_params tex_params = {
         .type       = NGPU_TEXTURE_TYPE_2D,
-        .width      = NGLI_SLUG_BAND_TEX_WIDTH,
-        .height     = (uint32_t)new_height,
+        .width      = width,
+        .height     = height,
         .format     = NGPU_FORMAT_R32G32B32A32_SFLOAT,
         .min_filter = NGPU_FILTER_NEAREST,
         .mag_filter = NGPU_FILTER_NEAREST,
         .usage      = NGPU_TEXTURE_USAGE_TRANSFER_DST_BIT | NGPU_TEXTURE_USAGE_SAMPLED_BIT,
     };
-
-    int ret = ngpu_texture_init(*texturep, &tex_params);
-    if (ret < 0)
+    int ret = ngpu_texture_init(texture, &tex_params);
+    if (ret < 0) {
+        ngpu_texture_freep(&texture);
         return ret;
+    }
 
-    *capacity = new_height;
+    ngpu_texture_freep(texturep);
+    *texturep = texture;
     return 0;
 }
 
@@ -118,23 +130,16 @@ int ngli_slug_init(struct slug *s)
 
 int ngli_slug_prefetch(struct slug *s)
 {
-    int ret = ensure_texture_capacity(s, &s->curve_texture, &s->curve_texture_capacity, NGLI_SLUG_MIN_TEX_HEIGHT);
+    int ret = ensure_texture_capacity(s, &s->curve_texture, 0);
     if (ret < 0)
         return ret;
-
-    ret = ensure_texture_capacity(s, &s->band_texture, &s->band_texture_capacity, NGLI_SLUG_MIN_TEX_HEIGHT);
-    if (ret < 0)
-        return ret;
-
-    return 0;
+    return ensure_texture_capacity(s, &s->band_texture, 0);
 }
 
 void ngli_slug_release(struct slug *s)
 {
     ngpu_texture_freep(&s->curve_texture);
     ngpu_texture_freep(&s->band_texture);
-    s->curve_texture_capacity = 0;
-    s->band_texture_capacity = 0;
 }
 
 /*
@@ -305,6 +310,17 @@ static int push_texel(struct slug_texel_darray *texels, float x, float y, float 
     return 0;
 }
 
+static int pad_texels(struct slug_texel_darray *texels, size_t count)
+{
+    if (texels->count >= count)
+        return 0;
+    if (ngli_darray_try_reserve(texels, count) < 0)
+        return NGL_ERROR_MEMORY;
+    memset(texels->data + texels->count, 0, (count - texels->count) * sizeof(*texels->data));
+    texels->count = count;
+    return 0;
+}
+
 static int ensure_band_texels_in_row(struct slug *s, int32_t *band_pos, int32_t n)
 {
     if (n > NGLI_SLUG_BAND_TEX_WIDTH) {
@@ -316,34 +332,35 @@ static int ensure_band_texels_in_row(struct slug *s, int32_t *band_pos, int32_t 
     if (x + n <= NGLI_SLUG_BAND_TEX_WIDTH)
         return 0;
 
-    for (int32_t i = x; i < NGLI_SLUG_BAND_TEX_WIDTH; i++) {
-        int ret = push_texel(&s->band_texels, 0.f, 0.f, 0.f, 0.f);
-        if (ret < 0)
-            return ret;
-        (*band_pos)++;
-    }
+    const int32_t pad = NGLI_SLUG_BAND_TEX_WIDTH - x;
+    int ret = pad_texels(&s->band_texels, s->band_texels.count + (size_t)pad);
+    if (ret < 0)
+        return ret;
+    *band_pos += pad;
     return 0;
 }
 
-static int upload_texture(struct slug *s, struct slug_texel_darray *texels,
-                          struct ngpu_texture **texturep, int32_t *capacity,
-                          int32_t *texture_height)
+static int upload_texture(struct slug *s, struct slug_texel_darray *texels, struct ngpu_texture **texturep)
 {
-    const size_t nb_texels = texels->count;
-    *texture_height = nb_texels > 0 ? (int32_t)((nb_texels + NGLI_SLUG_BAND_TEX_WIDTH - 1) / NGLI_SLUG_BAND_TEX_WIDTH) : 1;
-
-    int ret = ensure_texture_capacity(s, texturep, capacity, *texture_height);
+    int ret = ensure_texture_capacity(s, texturep, texels->count);
     if (ret < 0)
         return ret;
 
-    /* Pad to full allocated capacity */
-    while (texels->count < (size_t)(*capacity * NGLI_SLUG_BAND_TEX_WIDTH)) {
-        ret = push_texel(texels, 0.f, 0.f, 0.f, 0.f);
-        if (ret < 0)
-            return NGL_ERROR_MEMORY;
-    }
+    /* Upload only the used rows; the shader never reads the spare capacity */
+    const struct ngpu_texture_params *params = ngpu_texture_get_params(*texturep);
+    const size_t nb_rows = NGLI_MAX((texels->count + params->width - 1) / params->width, 1);
+    ret = pad_texels(texels, nb_rows * params->width);
+    if (ret < 0)
+        return ret;
 
-    return ngpu_texture_upload(*texturep, (const uint8_t *)texels->data, 0);
+    const struct ngpu_texture_transfer_params transfer_params = {
+        .pixels_per_row = params->width,
+        .width          = params->width,
+        .height         = (uint32_t)nb_rows,
+        .depth          = params->depth,
+        .layer_count    = 1,
+    };
+    return ngpu_texture_upload_with_params(*texturep, (const uint8_t *)texels->data, &transfer_params);
 }
 
 static int finalize_internal(struct slug *s)
@@ -525,11 +542,11 @@ static int finalize_internal(struct slug *s)
         }
     }
 
-    ret = upload_texture(s, &s->curve_texels, &s->curve_texture, &s->curve_texture_capacity, &s->curve_texture_height);
+    ret = upload_texture(s, &s->curve_texels, &s->curve_texture);
     if (ret < 0)
         goto end;
 
-    ret = upload_texture(s, &s->band_texels, &s->band_texture, &s->band_texture_capacity, &s->band_texture_height);
+    ret = upload_texture(s, &s->band_texels, &s->band_texture);
 
 end:
     ngli_darray_reset(&band_entries);
