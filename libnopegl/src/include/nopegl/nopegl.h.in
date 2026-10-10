@@ -1605,6 +1605,47 @@ NGL_API int ngl_easing_evaluate(const char *name, const double *args, size_t nb_
                                 const double *offsets, double t, double *v);
 
 /**
+ * A line of a Text2D layout, in the local space of the text
+ */
+struct ngl_text2d_line {
+    float left, right;           /* extent of its content, white space included but at a wrap */
+    float top, baseline, bottom; /* its line box */
+    size_t text_start, text_end; /* its text: byte offsets in the text, its line break included */
+};
+
+/**
+ * Layout of a Text2D
+ */
+struct ngl_text2d_layout {
+    float width, height;         /* content size: the widest line and the line boxes */
+    float cap_height;            /* height of the capital letters of the first font */
+    float ascender, descender;   /* extent of the first font above and below the baseline */
+    size_t nb_chars;             /* characters, line breaks excluded, as the Text2DEffect counts them */
+    size_t nb_words;             /* words, a word cut by a line wrap making two */
+    size_t nb_lines;
+    struct ngl_text2d_line *lines;
+};
+
+/**
+ * Lay out a Text2D as it draws at a given time t, without any context.
+ *
+ * The layout parameters of the node (font_size, box, line_height,
+ * letter_spacing, word_spacing) must be values or animations.
+ *
+ * @param node  the Text2D node
+ * @param t     the time of its animations
+ * @param dst   the layout, to release with ngl_text2d_layout_reset()
+ *
+ * @return 0 on success, NGL_ERROR_* (< 0) on error
+ */
+NGL_API int ngl_text2d_get_layout(struct ngl_node *node, double t, struct ngl_text2d_layout *dst);
+
+/**
+ * Release the lines of a Text2D layout.
+ */
+NGL_API void ngl_text2d_layout_reset(struct ngl_text2d_layout *layout);
+
+/**
  * Length of the path of a path node (Path2D, RectPath2D, EllipsePath2D,
  * PolystarPath2D, TrimPath2D, DashPath2D) at a given time t, without any
  * context: its contours one after the other, their closing lines included.

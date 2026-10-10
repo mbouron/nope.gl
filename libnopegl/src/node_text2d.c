@@ -33,6 +33,7 @@
 #include "node_text.h"
 #include "node_text2deffect.h"
 #include "node_uniform.h"
+#include "libnopeutil/memory.h"
 
 #if HAVE_TEXT_LIBRARIES
 #include "aabb.h"
@@ -45,7 +46,6 @@
 #include "text2d_font.h"
 #include "text2d_layout.h"
 #include "libnopeutil/hmap.h"
-#include "libnopeutil/memory.h"
 #include "libnopeutil/string.h"
 #include "libnopeutil/utils.h"
 
@@ -836,6 +836,43 @@ static int build_drawn_instances(struct ngl_node *node, double t)
     return 0;
 }
 
+/* Layout key without its animatable values */
+static struct layout_key get_layout_key(const struct text2d_opts *o)
+{
+    return (struct layout_key){
+        .halign    = o->halign,
+        .valign    = o->valign,
+        .wrap      = o->wrap,
+        .direction = o->direction,
+        .max_lines = NGLI_MAX(o->max_lines, 0),
+        .ellipsis  = o->ellipsis,
+    };
+}
+
+static struct text2d_layout_params get_layout_params(const struct layout_key *key, const char *text,
+                                                     const struct text2d_font *const *fonts, size_t nb_fonts)
+{
+    return (struct text2d_layout_params){
+        .text  = text,
+        .style = {
+            .fonts          = fonts,
+            .nb_fonts       = nb_fonts,
+            .size           = NGLI_MAX(key->font_size, 0.f),
+            .letter_spacing = key->letter_spacing,
+            .word_spacing   = key->word_spacing,
+        },
+        .box_width   = NGLI_MAX(key->box[2], 0.f),
+        .box_height  = NGLI_MAX(key->box[3], 0.f),
+        .align       = (enum text2d_align)key->halign,
+        .valign      = (enum text2d_valign)key->valign,
+        .direction   = (enum text2d_direction)key->direction,
+        .wrap        = (enum text2d_wrap)key->wrap,
+        .line_height = key->line_height,
+        .max_lines   = (size_t)key->max_lines,
+        .ellipsis    = key->ellipsis,
+    };
+}
+
 static int text2d_update(struct ngl_node *node, double t)
 {
     struct text2d_priv *s = node->priv_data;
@@ -845,18 +882,11 @@ static int text2d_update(struct ngl_node *node, double t)
     if (ret < 0)
         return ret;
 
-    struct layout_key key = {
-        .font_size      = get_f32(o->font_size_node, &o->font_size),
-        .line_height    = get_f32(o->line_height_node, &o->line_height),
-        .letter_spacing = get_f32(o->letter_spacing_node, &o->letter_spacing),
-        .word_spacing   = get_f32(o->word_spacing_node, &o->word_spacing),
-        .halign         = o->halign,
-        .valign         = o->valign,
-        .wrap           = o->wrap,
-        .direction      = o->direction,
-        .max_lines      = NGLI_MAX(o->max_lines, 0),
-        .ellipsis       = o->ellipsis,
-    };
+    struct layout_key key = get_layout_key(o);
+    key.font_size      = get_f32(o->font_size_node, &o->font_size);
+    key.line_height    = get_f32(o->line_height_node, &o->line_height);
+    key.letter_spacing = get_f32(o->letter_spacing_node, &o->letter_spacing);
+    key.word_spacing   = get_f32(o->word_spacing_node, &o->word_spacing);
     memcpy(key.box, ngli_node_get_data_ptr(o->box_node, o->box), sizeof(key.box));
     const float stroke_width = get_stroke_width(s->stroke);
 
@@ -869,25 +899,7 @@ static int text2d_update(struct ngl_node *node, double t)
         s->text = text;
         s->key = key;
 
-        const struct text2d_layout_params params = {
-            .text  = s->text,
-            .style = {
-                .fonts          = s->fonts.data,
-                .nb_fonts       = s->fonts.count,
-                .size           = NGLI_MAX(key.font_size, 0.f),
-                .letter_spacing = key.letter_spacing,
-                .word_spacing   = key.word_spacing,
-            },
-            .box_width   = NGLI_MAX(key.box[2], 0.f),
-            .box_height  = NGLI_MAX(key.box[3], 0.f),
-            .align       = key.halign,
-            .valign      = key.valign,
-            .direction   = key.direction,
-            .wrap        = key.wrap,
-            .line_height = key.line_height,
-            .max_lines   = (size_t)key.max_lines,
-            .ellipsis    = key.ellipsis,
-        };
+        const struct text2d_layout_params params = get_layout_params(&key, s->text, s->fonts.data, s->fonts.count);
         if ((ret = ngli_text2d_layout_build(&s->layout, &params)) < 0)
             return ret;
     }
@@ -1111,6 +1123,99 @@ static void text2d_uninit(struct ngl_node *node)
     ngli_freep(&s->text);
 }
 
+/* A parameter at time t: its value, or its animation evaluated */
+static int get_value_at(struct ngl_node *anim, const char *name, const void *value, size_t size, double t, void *dst)
+{
+    if (!anim) {
+        memcpy(dst, value, size);
+        return 0;
+    }
+    int ret = ngl_anim_evaluate(anim, dst, t);
+    if (ret < 0)
+        LOG(ERROR, "%s must be a value or an animation to lay out the text", name);
+    return ret;
+}
+
+NGL_API int ngl_text2d_get_layout(struct ngl_node *node, double t, struct ngl_text2d_layout *dst)
+{
+    memset(dst, 0, sizeof(*dst));
+    if (!node || node->cls->id != NGL_NODE_TEXT2D)
+        return NGL_ERROR_INVALID_ARG;
+
+    const struct text2d_opts *o = node->opts;
+    if (!o->font_faces.count) {
+        LOG(ERROR, "Text2D requires at least one font face");
+        return NGL_ERROR_INVALID_ARG;
+    }
+
+    struct layout_key key = get_layout_key(o);
+    int ret;
+    if ((ret = get_value_at(o->font_size_node, "font_size", &o->font_size, sizeof(float), t, &key.font_size)) < 0 ||
+        (ret = get_value_at(o->box_node, "box", o->box, sizeof(key.box), t, key.box)) < 0 ||
+        (ret = get_value_at(o->line_height_node, "line_height", &o->line_height, sizeof(float), t,
+                            &key.line_height)) < 0 ||
+        (ret = get_value_at(o->letter_spacing_node, "letter_spacing", &o->letter_spacing, sizeof(float), t,
+                            &key.letter_spacing)) < 0 ||
+        (ret = get_value_at(o->word_spacing_node, "word_spacing", &o->word_spacing, sizeof(float), t,
+                            &key.word_spacing)) < 0)
+        return ret;
+
+    const size_t nb_fonts = o->font_faces.count;
+    struct text2d_font *fonts = ngli_calloc(nb_fonts, sizeof(*fonts));
+    const struct text2d_font **font_list = ngli_calloc(nb_fonts, sizeof(*font_list));
+    struct text2d_layout layout;
+    ngli_text2d_layout_init(&layout);
+    if (!fonts || !font_list) {
+        ret = NGL_ERROR_MEMORY;
+        goto end;
+    }
+    for (size_t i = 0; i < nb_fonts; i++) {
+        const struct fontface_opts *face = o->font_faces.data[i]->opts;
+        if ((ret = ngli_text2d_font_init(&fonts[i], face->path, face->index)) < 0)
+            goto end;
+        font_list[i] = &fonts[i];
+    }
+
+    const struct text2d_layout_params params = get_layout_params(&key, o->text, font_list, nb_fonts);
+    if ((ret = ngli_text2d_layout_build(&layout, &params)) < 0 ||
+        (ret = ngli_text2d_count_parts(&layout, &dst->nb_chars, &dst->nb_words)) < 0)
+        goto end;
+
+    dst->lines = ngli_calloc(layout.lines.count, sizeof(*dst->lines));
+    if (layout.lines.count && !dst->lines) {
+        ret = NGL_ERROR_MEMORY;
+        goto end;
+    }
+    dst->nb_lines = layout.lines.count;
+    for (size_t i = 0; i < layout.lines.count; i++) {
+        const struct text2d_line *line = &layout.lines.data[i];
+        dst->lines[i] = (struct ngl_text2d_line){
+            .left       = key.box[0] + line->left,
+            .right      = key.box[0] + line->right,
+            .top        = key.box[1] + line->top,
+            .baseline   = key.box[1] + line->baseline,
+            .bottom     = key.box[1] + line->bottom,
+            .text_start = line->text_start,
+            .text_end   = line->text_end,
+        };
+    }
+    dst->width = layout.width;
+    dst->height = layout.height;
+    dst->cap_height = fonts[0].cap_height * params.style.size;
+    dst->ascender = fonts[0].ascender * params.style.size;
+    dst->descender = fonts[0].descender * params.style.size;
+
+end:
+    if (ret < 0)
+        ngl_text2d_layout_reset(dst);
+    ngli_text2d_layout_reset(&layout);
+    for (size_t i = 0; fonts && i < nb_fonts; i++)
+        ngli_text2d_font_reset(&fonts[i]);
+    ngli_free(fonts);
+    ngli_free(font_list);
+    return ret;
+}
+
 const struct node_class ngli_text2d_class = {
     .id            = NGL_NODE_TEXT2D,
     .category      = NGLI_NODE_CATEGORY_DRAW,
@@ -1139,6 +1244,13 @@ static int text2d_init(struct ngl_node *node)
     return NGL_ERROR_UNSUPPORTED;
 }
 
+NGL_API int ngl_text2d_get_layout(struct ngl_node *node, double t, struct ngl_text2d_layout *dst)
+{
+    memset(dst, 0, sizeof(*dst));
+    LOG(ERROR, "nope.gl is not compiled with text libraries support");
+    return NGL_ERROR_UNSUPPORTED;
+}
+
 const struct node_class ngli_text2d_class = {
     .id            = NGL_NODE_TEXT2D,
     .category      = NGLI_NODE_CATEGORY_DRAW,
@@ -1152,3 +1264,9 @@ const struct node_class ngli_text2d_class = {
 };
 
 #endif
+
+NGL_API void ngl_text2d_layout_reset(struct ngl_text2d_layout *layout)
+{
+    ngli_freep(&layout->lines);
+    memset(layout, 0, sizeof(*layout));
+}

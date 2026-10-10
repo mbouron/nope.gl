@@ -342,6 +342,20 @@ static size_t get_rank(const struct u64_darray *keys, uint64_t key)
     return lo;
 }
 
+int ngli_text2d_count_parts(const struct text2d_layout *layout, size_t *nb_chars, size_t *nb_words)
+{
+    struct u64_darray chars = {0}, words = {0};
+    int ret;
+    if ((ret = get_keys(layout, char_key, 1, &chars)) >= 0 &&
+        (ret = get_keys(layout, word_key, 0, &words)) >= 0) {
+        *nb_chars = chars.count;
+        *nb_words = words.count;
+    }
+    ngli_darray_reset(&chars);
+    ngli_darray_reset(&words);
+    return ret;
+}
+
 struct part_info {
     uint64_t first_char; /* key of its first character */
     uint64_t first_word; /* key of the word of its first character */

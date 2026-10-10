@@ -59,6 +59,9 @@ struct text2d_parts {
 
 void ngli_text2d_parts_reset(struct text2d_parts *s);
 
+/* Characters, white space excluded, and words of a layout, as the effects count them */
+int ngli_text2d_count_parts(const struct text2d_layout *layout, size_t *nb_chars, size_t *nb_words);
+
 void ngli_text2d_part_state_init(struct text2d_part_state *s);
 void ngli_text2d_part_state_apply(struct text2d_part_state *s, const struct text2d_part_state *effect);
 
