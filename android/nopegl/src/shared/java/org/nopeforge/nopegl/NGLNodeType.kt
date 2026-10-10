@@ -100,6 +100,7 @@ enum class NGLNodeType(val type: Int) {
     PATH2D(fourCharacters('P', 't', '2', 'D')),
     POLYSTARPATH2D(fourCharacters('S', 'P', '2', 'D')),
     RECTPATH2D(fourCharacters('R', 'P', '2', 'D')),
+    TRIMPATH2D(fourCharacters('T', 'P', '2', 'D')),
     EFFECT2D(fourCharacters('E', 'f', '2', 'D')),
     EFFECT2DSHADER(fourCharacters('E', '2', 'S', 'h')),
     EVALFLOAT(fourCharacters('E', 'v', 'f', '1')),

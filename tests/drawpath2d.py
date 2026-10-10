@@ -316,3 +316,26 @@ def drawpath2d_gradients(cfg: ngl.SceneCfg):
     rounded = ngl.RectPath2D(rect=(8, 8, 112, 112), corner_radius=(20, 20, 20, 20))
     draws = [ngl.DrawPath2D(path=rounded, fill=paint, translate=_tile(i)) for i, paint in enumerate(paints)]
     return _canvas(cfg, *draws)
+
+
+@test_render(keyframes=(0.0, 0.3, 0.6, 1.0))
+@ngl.scene(width=W, height=H)
+def drawpath2d_trim(cfg: ngl.SceneCfg):
+    """Trimmed paths: an open curve revealed, a closed shape trimmed across its start, each contour or the
+    contours one after the other"""
+    reveal = ngl.AnimatedFloat([ngl.AnimKeyFrameFloat(0, 0), ngl.AnimKeyFrameFloat(1, 1)])
+    curve = ngl.Path2D(svg="M12 100 C30 10 60 120 80 50 S110 20 116 80")
+    rounded = ngl.RectPath2D(rect=(16, 24, 96, 80), corner_radius=(24, 24, 24, 24))
+    circles = ngl.Path2D(svg="M64 20 A44 44 0 1 1 63.99 20 Z M64 44 A20 20 0 1 1 63.99 44 Z")
+    paths = [
+        ngl.TrimPath2D(path=curve, end=reveal),
+        ngl.TrimPath2D(path=rounded, start=0.0, end=0.35, offset=ngl.AnimatedFloat(
+            [ngl.AnimKeyFrameFloat(0, 0.7), ngl.AnimKeyFrameFloat(1, 1.4)])),
+        ngl.TrimPath2D(path=circles, end=reveal, mode="contour"),
+        ngl.TrimPath2D(path=circles, end=reveal),
+    ]
+    draws = [
+        ngl.DrawPath2D(path=path, stroke=_stroke(width=6, cap="round", join="round"), translate=_tile(i))
+        for i, path in enumerate(paths)
+    ]
+    return _canvas(cfg, *draws)

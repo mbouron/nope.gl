@@ -27,12 +27,14 @@
 #include "node_path2d.h"
 #include "node_uniform.h"
 #include "path2d.h"
+#include "path2d_trim.h"
 
 const uint32_t ngli_path2d_node_types[] = {
     NGL_NODE_ELLIPSEPATH2D,
     NGL_NODE_PATH2D,
     NGL_NODE_POLYSTARPATH2D,
     NGL_NODE_RECTPATH2D,
+    NGL_NODE_TRIMPATH2D,
     NGLI_NODE_NONE,
 };
 
@@ -583,6 +585,142 @@ const struct node_class ngli_polystarpath2d_class = {
     .opts_size = sizeof(struct polystarpath2d_opts),
     .priv_size = sizeof(struct polystarpath2d_priv),
     .params    = polystarpath2d_params,
+    .flags     = NGLI_NODE_FLAG_SHAREABLE,
+    .file      = __FILE__,
+};
+
+/*
+ * TrimPath2D: a part of the length of a path
+ */
+
+struct trimpath2d_opts {
+    struct ngl_node *path;
+    struct ngl_node *start_node;
+    float start;
+    struct ngl_node *end_node;
+    float end;
+    struct ngl_node *offset_node;
+    float offset;
+    int32_t mode;
+};
+
+struct trim_values {
+    uint64_t path_version;
+    float start;
+    float end;
+    float offset;
+    int32_t mode;
+};
+
+struct trimpath2d_priv {
+    struct path2d_info info;
+    struct trim_values values;
+};
+
+static const struct param_choices trim_mode_choices = {
+    .name = "path2d_trim_mode",
+    .consts = {
+        {"path",    NGLI_PATH2D_TRIM_MODE_PATH,
+                    .desc = NGLI_DOCSTRING("fractions of the length of the whole path, its contours one after the other")},
+        {"contour", NGLI_PATH2D_TRIM_MODE_CONTOUR,
+                    .desc = NGLI_DOCSTRING("fractions of the length of each contour")},
+        {NULL},
+    },
+};
+
+static int trimpath2d_init(struct ngl_node *node)
+{
+    struct trimpath2d_priv *s = node->priv_data;
+    ngli_path2d_init(&s->info.path);
+    return 0;
+}
+
+static int trimpath2d_update(struct ngl_node *node, double t)
+{
+    struct trimpath2d_priv *s = node->priv_data;
+    const struct trimpath2d_opts *o = node->opts;
+
+    int ret = ngli_node_update_children(node, t);
+    if (ret < 0)
+        return ret;
+
+    const struct path2d_info *source = o->path->priv_data;
+    const struct trim_values values = {
+        .path_version = source->version,
+        .start        = *(const float *)ngli_node_get_data_ptr(o->start_node, &o->start),
+        .end          = *(const float *)ngli_node_get_data_ptr(o->end_node, &o->end),
+        .offset       = *(const float *)ngli_node_get_data_ptr(o->offset_node, &o->offset),
+        .mode         = o->mode,
+    };
+    if (!shape_needs_build(&s->info, &s->values, &values, sizeof(values)))
+        return 0;
+    ret = ngli_path2d_trim(&s->info.path, &source->path, values.start, values.end, values.offset,
+                           (enum path2d_trim_mode)values.mode);
+    return shape_built(&s->info, ret);
+}
+
+static void trimpath2d_uninit(struct ngl_node *node)
+{
+    struct trimpath2d_priv *s = node->priv_data;
+    path2d_info_reset(&s->info);
+}
+
+#define OFFSET(x) offsetof(struct trimpath2d_opts, x)
+static const struct node_param trimpath2d_params[] = {
+    {
+        .key        = "path",
+        .type       = NGLI_PARAM_TYPE_NODE,
+        .offset     = OFFSET(path),
+        .node_types = ngli_path2d_node_types,
+        .flags      = NGLI_PARAM_FLAG_NON_NULL,
+        .desc       = NGLI_DOCSTRING("path to trim"),
+    },
+    {
+        .key    = "start",
+        .type   = NGLI_PARAM_TYPE_F32,
+        .offset = OFFSET(start_node),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc   = NGLI_DOCSTRING("start of the part kept, a fraction of the length within [0, 1]"),
+    },
+    {
+        .key       = "end",
+        .type      = NGLI_PARAM_TYPE_F32,
+        .offset    = OFFSET(end_node),
+        .def_value = {.f32 = 1.f},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc      = NGLI_DOCSTRING("end of the part kept, a fraction of the length within [0, 1]; "
+                                    "nothing is kept when it is not after the start"),
+    },
+    {
+        .key    = "offset",
+        .type   = NGLI_PARAM_TYPE_F32,
+        .offset = OFFSET(offset_node),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc   = NGLI_DOCSTRING("fraction of the length moving the part, which wraps around the end of the "
+                                 "length: across the start of a closed contour it stays in one piece"),
+    },
+    {
+        .key       = "mode",
+        .type      = NGLI_PARAM_TYPE_SELECT,
+        .offset    = OFFSET(mode),
+        .def_value = {.i32 = NGLI_PATH2D_TRIM_MODE_PATH},
+        .choices   = &trim_mode_choices,
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("length the fractions refer to"),
+    },
+    {NULL},
+};
+#undef OFFSET
+
+const struct node_class ngli_trimpath2d_class = {
+    .id        = NGL_NODE_TRIMPATH2D,
+    .name      = "TrimPath2D",
+    .init      = trimpath2d_init,
+    .update    = trimpath2d_update,
+    .uninit    = trimpath2d_uninit,
+    .opts_size = sizeof(struct trimpath2d_opts),
+    .priv_size = sizeof(struct trimpath2d_priv),
+    .params    = trimpath2d_params,
     .flags     = NGLI_NODE_FLAG_SHAREABLE,
     .file      = __FILE__,
 };

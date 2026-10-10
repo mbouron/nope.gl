@@ -596,6 +596,16 @@
         "desc": "counter-clockwise on screen"
       }
     ],
+    "path2d_trim_mode": [
+      {
+        "name": "path",
+        "desc": "fractions of the length of the whole path, its contours one after the other"
+      },
+      {
+        "name": "contour",
+        "desc": "fractions of the length of each contour"
+      }
+    ],
     "effect2d_bounds": [
       {
         "name": "children",
@@ -3310,7 +3320,7 @@
         {
           "name": "path",
           "type": "node",
-          "node_types": ["EllipsePath2D", "Path2D", "PolystarPath2D", "RectPath2D"],
+          "node_types": ["EllipsePath2D", "Path2D", "PolystarPath2D", "RectPath2D", "TrimPath2D"],
           "flags": ["nonull"],
           "desc": "geometry to draw"
         },
@@ -3563,6 +3573,47 @@
           "choices": "path2d_direction",
           "flags": ["live"],
           "desc": "contour direction, starting at the top-left corner"
+        }
+      ]
+    },
+    "TrimPath2D": {
+      "file": "src/node_path2d.c",
+      "params": [
+        {
+          "name": "path",
+          "type": "node",
+          "node_types": ["EllipsePath2D", "Path2D", "PolystarPath2D", "RectPath2D", "TrimPath2D"],
+          "flags": ["nonull"],
+          "desc": "path to trim"
+        },
+        {
+          "name": "start",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "start of the part kept, a fraction of the length within [0, 1]"
+        },
+        {
+          "name": "end",
+          "type": "f32",
+          "default": 1.000000,
+          "flags": ["live", "node"],
+          "desc": "end of the part kept, a fraction of the length within [0, 1]; nothing is kept when it is not after the start"
+        },
+        {
+          "name": "offset",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "fraction of the length moving the part, which wraps around the end of the length: across the start of a closed contour it stays in one piece"
+        },
+        {
+          "name": "mode",
+          "type": "select",
+          "default": "path",
+          "choices": "path2d_trim_mode",
+          "flags": ["live"],
+          "desc": "length the fractions refer to"
         }
       ]
     },
