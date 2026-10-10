@@ -640,6 +640,10 @@
       {
         "name": "radial",
         "desc": "radial gradient between the two points"
+      },
+      {
+        "name": "ellipse",
+        "desc": "elliptic gradient from the first point to the ellipse of radius around it"
       }
     ],
     "paint_gradient_spread": [
@@ -4104,6 +4108,13 @@
           "default": [1.000000,0.500000],
           "flags": ["live"],
           "desc": "second gradient point (UV space)"
+        },
+        {
+          "name": "radius",
+          "type": "vec2",
+          "default": [0.500000,0.500000],
+          "flags": ["live"],
+          "desc": "radii of the ellipse mode along each axis (UV space)"
         },
         {
           "name": "mode",

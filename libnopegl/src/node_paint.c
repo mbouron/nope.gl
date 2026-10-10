@@ -371,6 +371,7 @@ struct gradientpaint_opts {
     float opacity1;
     float pos0[2];
     float pos1[2];
+    float radius[2];
     int gradient_mode;
     int gradient_linear;
 };
@@ -388,6 +389,11 @@ static const struct param_choices gradientpaint_mode_choices = {
             .value = 1,
             .desc  = NGLI_DOCSTRING("radial gradient between the two points"),
         },
+        {
+            .key   = "ellipse",
+            .value = 2,
+            .desc  = NGLI_DOCSTRING("elliptic gradient from the first point to the ellipse of radius around it"),
+        },
         {NULL}
     }
 };
@@ -403,11 +409,13 @@ static const char gradientpaint_glsl[] =
     "        vec2 pa = uv - $pos0, ba = $pos1 - $pos0;\n"
     "        pa.x *= aspect; ba.x *= aspect;\n"
     "        t = dot(pa, ba) / dot(ba, ba);\n"
-    "    } else {\n"
+    "    } else if ($gradient_mode == 1) {\n"
     "        vec2 pa = uv - $pos0, pb = uv - $pos1;\n"
     "        pa.x *= aspect; pb.x *= aspect;\n"
     "        float lpa = length(pa);\n"
     "        t = lpa / (lpa + length(pb));\n"
+    "    } else {\n"
+    "        t = min(length((uv - $pos0) / $radius), 1.0);\n"
     "    }\n"
     "    float a = mix($opacity0, $opacity1, t);\n"
     "    if ($gradient_linear != 0) return vec4(ngli_srgbmix(c0, c1, t), a);\n"
@@ -428,6 +436,7 @@ static int gradientpaint_init(struct ngl_node *node)
     REGISTER_UNIFORM(info, "opacity1",        NGPU_TYPE_F32,  struct gradientpaint_opts, opacity1);
     REGISTER_UNIFORM(info, "pos0",            NGPU_TYPE_VEC2, struct gradientpaint_opts, pos0);
     REGISTER_UNIFORM(info, "pos1",            NGPU_TYPE_VEC2, struct gradientpaint_opts, pos1);
+    REGISTER_UNIFORM(info, "radius",          NGPU_TYPE_VEC2, struct gradientpaint_opts, radius);
     REGISTER_UNIFORM(info, "gradient_mode",   NGPU_TYPE_I32,  struct gradientpaint_opts, gradient_mode);
     REGISTER_UNIFORM(info, "gradient_linear", NGPU_TYPE_I32,  struct gradientpaint_opts, gradient_linear);
     return 0;
@@ -499,6 +508,14 @@ static const struct node_param gradientpaint_params[] = {
         .def_value = {.vec={1.f, 0.5f}},
         .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
         .desc      = NGLI_DOCSTRING("second gradient point (UV space)"),
+    },
+    {
+        .key       = "radius",
+        .type      = NGLI_PARAM_TYPE_VEC2,
+        .offset    = OFFSET(radius),
+        .def_value = {.vec={0.5f, 0.5f}},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("radii of the ellipse mode along each axis (UV space)"),
     },
     {
         .key     = "mode",
