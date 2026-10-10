@@ -43,4 +43,10 @@ struct fontface_opts {
     int32_t index;
 };
 
+struct ngl_node;
+struct text2d_font;
+
+/* The font a FontFace node loads, with the text libraries */
+const struct text2d_font *ngli_fontface_get_font(const struct ngl_node *node);
+
 #endif

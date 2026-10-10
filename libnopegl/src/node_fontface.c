@@ -36,14 +36,34 @@ static const struct node_param fontface_params[] = {
 };
 
 #if HAVE_TEXT_LIBRARIES
+#include "text2d_font.h"
+
+struct fontface_priv {
+    struct text2d_font font;
+};
+
 static int fontface_init(struct ngl_node *node)
 {
+    struct fontface_priv *s = node->priv_data;
     const struct fontface_opts *o = node->opts;
     if (o->index < 0 || o->index > 0xffff) {
         LOG(ERROR, "invalid index %d, must be within [0,0xffff]", o->index);
         return NGL_ERROR_INVALID_ARG;
     }
-    return 0;
+    return ngli_text2d_font_init(&s->font, o->path, o->index);
+}
+
+static void fontface_uninit(struct ngl_node *node)
+{
+    struct fontface_priv *s = node->priv_data;
+    ngli_text2d_font_reset(&s->font);
+}
+
+const struct text2d_font *ngli_fontface_get_font(const struct ngl_node *node)
+{
+    ngli_assert(node->cls->id == NGL_NODE_FONTFACE);
+    const struct fontface_priv *s = node->priv_data;
+    return &s->font;
 }
 #else
 static int fontface_init(struct ngl_node *node)
@@ -57,6 +77,10 @@ const struct node_class ngli_fontface_class = {
     .id        = NGL_NODE_FONTFACE,
     .name      = "FontFace",
     .init      = fontface_init,
+#if HAVE_TEXT_LIBRARIES
+    .uninit    = fontface_uninit,
+    .priv_size = sizeof(struct fontface_priv),
+#endif
     .opts_size = sizeof(struct fontface_opts),
     .params    = fontface_params,
     .flags     = NGLI_NODE_FLAG_SHAREABLE,
