@@ -42,55 +42,60 @@ struct group2d_priv {
     int clip_overflow_warned;
 };
 
+/* The parameters of the 2D groups, in the opts struct opts_type, its fields under prefix */
+#define OFFSET_(opts_type, field) offsetof(opts_type, field)
+#define GROUP2D_PARAMS(opts_type, prefix)                                              \
+    {                                                                                  \
+        .key       = "children",                                                       \
+        .type      = NGLI_PARAM_TYPE_NODELIST,                                         \
+        .offset    = OFFSET_(opts_type, prefix children),                              \
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,                                \
+        .node_types = NGLI_NODE2D_TYPES_LIST,                                          \
+        .desc      = NGLI_DOCSTRING("2D scenes to draw"),                              \
+    }, {                                                                               \
+        .key       = "translate",                                                      \
+        .type      = NGLI_PARAM_TYPE_VEC2,                                             \
+        .offset    = OFFSET_(opts_type, prefix node2d.translate_node),                 \
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,   \
+        .desc      = NGLI_DOCSTRING("translation in pixels"),                          \
+    }, {                                                                               \
+        .key       = "rotation",                                                       \
+        .type      = NGLI_PARAM_TYPE_F32,                                              \
+        .offset    = OFFSET_(opts_type, prefix node2d.rotation_node),                  \
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,   \
+        .desc      = NGLI_DOCSTRING("rotation angle in degrees"),                      \
+    }, {                                                                               \
+        .key       = "scale",                                                          \
+        .type      = NGLI_PARAM_TYPE_VEC2,                                             \
+        .offset    = OFFSET_(opts_type, prefix node2d.scale_node),                     \
+        .def_value = {.vec={1.f, 1.f}},                                                \
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,   \
+        .desc      = NGLI_DOCSTRING("scale factors"),                                  \
+    }, {                                                                               \
+        .key       = "anchor",                                                         \
+        .type      = NGLI_PARAM_TYPE_VEC2,                                             \
+        .offset    = OFFSET_(opts_type, prefix node2d.anchor_node),                    \
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,   \
+        .desc      = NGLI_DOCSTRING("anchor/pivot point in pixels"),                   \
+    }, {                                                                               \
+        .key       = "opacity",                                                        \
+        .type      = NGLI_PARAM_TYPE_F32,                                              \
+        .offset    = OFFSET_(opts_type, prefix node2d.opacity_node),                   \
+        .def_value = {.f32=1.f},                                                       \
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,   \
+        .desc      = NGLI_DOCSTRING("opacity applied to all children"),                \
+    }, {                                                                               \
+        .key       = "visible",                                                        \
+        .type      = NGLI_PARAM_TYPE_BOOL,                                             \
+        .offset    = OFFSET_(opts_type, prefix node2d.visible),                        \
+        .def_value = {.i32=1},                                                         \
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,                                \
+        .desc      = NGLI_DOCSTRING("whether the group and its children are visible"), \
+    }
+
 #define OFFSET(x) offsetof(struct group2d_opts, x)
 static const struct node_param group2d_params[] = {
-    {
-        .key       = "children",
-        .type      = NGLI_PARAM_TYPE_NODELIST,
-        .offset    = OFFSET(children),
-        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
-        .node_types = NGLI_NODE2D_TYPES_LIST,
-        .desc      = NGLI_DOCSTRING("2D scenes to draw"),
-    }, {
-        .key       = "translate",
-        .type      = NGLI_PARAM_TYPE_VEC2,
-        .offset    = OFFSET(node2d.translate_node),
-        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
-        .desc      = NGLI_DOCSTRING("translation in pixels"),
-    }, {
-        .key       = "rotation",
-        .type      = NGLI_PARAM_TYPE_F32,
-        .offset    = OFFSET(node2d.rotation_node),
-        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
-        .desc      = NGLI_DOCSTRING("rotation angle in degrees"),
-    }, {
-        .key       = "scale",
-        .type      = NGLI_PARAM_TYPE_VEC2,
-        .offset    = OFFSET(node2d.scale_node),
-        .def_value = {.vec={1.f, 1.f}},
-        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
-        .desc      = NGLI_DOCSTRING("scale factors"),
-    }, {
-        .key       = "anchor",
-        .type      = NGLI_PARAM_TYPE_VEC2,
-        .offset    = OFFSET(node2d.anchor_node),
-        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
-        .desc      = NGLI_DOCSTRING("anchor/pivot point in pixels"),
-    }, {
-        .key       = "opacity",
-        .type      = NGLI_PARAM_TYPE_F32,
-        .offset    = OFFSET(node2d.opacity_node),
-        .def_value = {.f32=1.f},
-        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
-        .desc      = NGLI_DOCSTRING("opacity applied to all children"),
-    }, {
-        .key       = "visible",
-        .type      = NGLI_PARAM_TYPE_BOOL,
-        .offset    = OFFSET(node2d.visible),
-        .def_value = {.i32=1},
-        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
-        .desc      = NGLI_DOCSTRING("whether the group and its children are visible"),
-    }, {
+    GROUP2D_PARAMS(struct group2d_opts, ), {
         .key       = "clip_rect",
         .type      = NGLI_PARAM_TYPE_VEC4,
         .offset    = OFFSET(clip_rect_node),
@@ -113,6 +118,7 @@ static const struct node_param group2d_params[] = {
     },
     {NULL}
 };
+#undef OFFSET
 
 static int group2d_init(struct ngl_node *node)
 {
@@ -265,3 +271,4 @@ const struct node_class ngli_clip2d_class = {
     .node2d_offset = offsetof(struct group2d_opts, node2d),
     .file      = __FILE__,
 };
+
