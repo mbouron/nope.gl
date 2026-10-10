@@ -1,6 +1,5 @@
 /*
  * Copyright 2026 Matthieu Bouron <matthieu.bouron@gmail.com>
- * Copyright 2015 Inigo Quilez
  *
  * Licensed to the Apache Software Foundation (ASF) under one
  * or more contributor license agreements.  See the NOTICE file
@@ -20,52 +19,11 @@
  * under the License.
  */
 
-/*
- * Signed distance to an axis-aligned ellipse centred at the origin with
- * semi-axes (ab.x, ab.y).
- *
- * Reference: https://iquilezles.org/articles/ellipsedist/
- */
-float ngli_sdf_ellipse(vec2 p, vec2 ab)
+vec2 ngli_coverage()
 {
-    p = abs(p);
-    bool s = dot(p / ab, p / ab) > 1.0;
-    float w = s
-        ? atan(p.y * ab.x, p.x * ab.y)
-        : ((ab.x * (p.x - ab.x) < ab.y * (p.y - ab.y)) ? 1.5707963 : 0.0);
-    for (int i = 0; i < 5; i++) {
-        vec2 cs = vec2(cos(w), sin(w));
-        vec2 u  = ab * vec2( cs.x, cs.y);
-        vec2 v  = ab * vec2(-cs.y, cs.x);
-        w = w + dot(p - u, v) / (dot(p - u, u) + dot(v, v));
-    }
-    return length(p - ab * vec2(cos(w), sin(w))) * (s ? 1.0 : -1.0);
-}
-
-/*
- * Signed distance to a rounded rectangle with per-axis corner radii.
- */
-float ngli_sdf_rounded_box(vec2 pos, vec2 half_size, vec2 radius)
-{
-    if (radius.x == radius.y) {
-        vec2 q = abs(pos) - half_size + radius.x;
-        return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - radius.x;
-    }
-    vec2 d = abs(pos) - half_size;
-    vec2 q = d + radius;
-    if (radius.x > 0.0 && radius.y > 0.0 && q.x > 0.0 && q.y > 0.0)
-        return ngli_sdf_ellipse(q, radius);
-    return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
-}
-
-void main()
-{
-    /*
-     * Rounded-rectangle SDF in pixel space, first: its anti-aliasing width
-     * uses derivatives, undefined next to a discarded fragment
-     */
-    vec2 half_size = ngli_rect_size * 0.5;
-    vec2 pos       = (ngli_v_rect_uv - 0.5) * ngli_rect_size;
+    /* Rounded-rectangle SDF in pixel space */
+    vec2 half_size = ngli_paint_size * 0.5;
+    vec2 pos       = (ngli_v_rect_uv - 0.5) * ngli_paint_size;
     vec2 r         = ngli_corner_radius;
     float d        = ngli_sdf_rounded_box(pos, half_size, r);
 
@@ -80,27 +38,6 @@ void main()
      * a stable per-pixel transition width.
      */
     float aa = min(fwidth(pos.x), fwidth(pos.y)) * 0.5;
-
-    /*
-     * Rounded clip rectangles: each clip is a rounded box evaluated in its own
-     * local space: map the canvas-pixel position into that space (inverse of
-     * the clip's transform), evaluate the rounded-box SDF and anti-alias the
-     * edge over one pixel. The clip region is the intersection of all clips,
-     * so we take the minimum coverage.
-     */
-    float clip_cov = 1.0;
-    for (int i = 0; i < ngli_nb_clips; i++) {
-        vec4 inv = ngli_clip_inv[i];
-        vec4 rc  = ngli_clip_rect[i];
-        vec2 rad = ngli_clip_radius[i].xy;
-        vec2 dlt = ngli_v_clip_pos - rc.xy;
-        vec2 loc = vec2(dot(inv.xy, dlt), dot(inv.zw, dlt));
-        float cd  = ngli_sdf_rounded_box(loc, rc.zw, rad);
-        float caa = max(fwidth(cd) * 0.5, 1e-6);
-        clip_cov = min(clip_cov, 1.0 - smoothstep(-caa, caa, cd));
-    }
-    if (clip_cov <= 0.0)
-        discard;
 
     /*
      * Outline inner/outer edges:
@@ -124,32 +61,7 @@ void main()
     float inner_alpha  = 1.0 - smoothstep(-aa, aa, d_inner);
     float d_outer      = ngli_sdf_rounded_box(pos, half_size + outer_edge, r);
     float outer_alpha  = 1.0 - smoothstep(-aa, aa, d_outer);
-    float ol_mask      = clamp(outer_alpha - inner_alpha, 0.0, 1.0);
+    float stroke_alpha = clamp(outer_alpha - inner_alpha, 0.0, 1.0);
 
-    vec4 stroke_color = ngli_stroke(ngli_stroke_fragment_input());
-    float ol_alpha  = ol_mask * stroke_color.a * ngli_stroke_opacity;
-
-    /* Evaluate the paint wherever the fill contributes, including its AA edge. */
-    vec4 tex_color = vec4(0.0);
-    if (fill_alpha > 0.0) {
-        tex_color = ngli_color(ngli_fill_fragment_input());
-    }
-
-    /*
-     * Premultiplied-alpha compositing: stroke over fill.
-     * Blending uses ONE, ONE_MINUS_SRC_ALPHA so the output rgb must be
-     * premultiplied (rgb *= alpha).  Using straight-alpha mixing would leave
-     * non-zero rgb where alpha==0, causing fill color to bleed into
-     * transparent corner pixels (outside the rounded shape).
-     */
-    float fill_rgb_scale = (ngli_fill_premult != 0 ? tex_color.a : 1.0)
-                         * fill_alpha * ngli_fill_opacity;
-    float fill_a = tex_color.a * fill_alpha * ngli_fill_opacity;
-    float stroke_rgb_scale = (ngli_stroke_premult != 0 ? stroke_color.a : 1.0)
-                           * ol_mask * ngli_stroke_opacity;
-    ngl_out_color.rgb = stroke_color.rgb * stroke_rgb_scale + tex_color.rgb * fill_rgb_scale * (1.0 - ol_alpha);
-    ngl_out_color.a   = ol_alpha + fill_a * (1.0 - ol_alpha);
-
-    /* Global opacity and anti-aliased cascaded clip coverage */
-    ngl_out_color *= ngli_opacity * clip_cov;
+    return vec2(fill_alpha, stroke_alpha);
 }
