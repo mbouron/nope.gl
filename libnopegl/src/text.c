@@ -35,6 +35,7 @@
 #include "node_uniform.h"
 #include "libnopeutil/darray.h"
 #include "libnopeutil/memory.h"
+#include "utils/prng.h"
 #include "text.h"
 #include "transforms.h"
 #include "libnopeutil/utils.h"
@@ -435,27 +436,6 @@ static void segment_text(const struct text *s, struct effect_segmentation *effec
     effect->total_segments = 1;
 }
 
-/*
- * SplitMix64, public domain code from Sebastiano Vigna (2015)
- * See https://xoshiro.di.unimi.it/splitmix64.c
- */
-static uint64_t prng64_next(uint64_t *state)
-{
-    uint64_t z = *state;
-    *state += 0x9e3779b97f4a7c15;
-    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9;
-    z = (z ^ (z >> 27)) * 0x94d049bb133111eb;
-    return z ^ (z >> 31);
-}
-
-static void shuffle(uint64_t *rng_state, size_t *positions, size_t n)
-{
-    for (size_t i = 0; i < n - 1; i++) {
-        const size_t r = i + (size_t)prng64_next(rng_state) % (n - i);
-        NGLI_SWAP(positions[i], positions[r]);
-    }
-}
-
 static int build_effects_segmentation(struct text *s)
 {
     for (size_t i = 0; i < s->config.nb_effect_nodes; i++) {
@@ -501,7 +481,7 @@ static int build_effects_segmentation(struct text *s)
 
             // TODO hash a seed when random_seed is 0 so that each random is unique per effect
             uint64_t rng_state = (uint64_t)effect_opts->random_seed;
-            shuffle(&rng_state, shuffle_map, effect->total_segments);
+            NGLI_PRNG_SHUFFLE(&rng_state, shuffle_map, effect->total_segments);
 
             /* Apply the shuffle map */
             for (size_t j = 0; j < nb_chars; j++)
