@@ -25,6 +25,7 @@
 
 #include "nopegl/nopegl.h"
 #include "path2d.h"
+#include "path2d_stroke.h"
 #include "libnopeutil/utils.h"
 
 #define PI 3.14159265358979323846
@@ -480,6 +481,183 @@ static void test_bounds_and_quads(void)
     ngli_path2d_reset(&p);
 }
 
+struct stroke_stats {
+    size_t nb_curves, nb_disks, nb_miters, nb_bevels, nb_caps, nb_squares;
+    size_t nb_soft_starts, nb_soft_ends;
+    int bad_tangent;   /* not a unit vector */
+    int bad_seam;      /* a join or cap not sharing the point and tangent of its curves */
+};
+
+static int is_unit(struct point t)
+{
+    return fabsf(t.x * t.x + t.y * t.y - 1.f) < 1e-5f;
+}
+
+static int same_point(struct point a, struct point b)
+{
+    return a.x == b.x && a.y == b.y;
+}
+
+static int has_curve_end(const struct path2d_stroke_element_darray *elements, struct point p, struct point t, int end)
+{
+    for (size_t i = 0; i < elements->count; i++) {
+        const struct path2d_stroke_element *e = &elements->data[i];
+        if (e->shape != NGLI_PATH2D_STROKE_SHAPE_CURVE)
+            continue;
+        if (same_point(e->p[end ? 2 : 0], p) && same_point(e->t[end ? 1 : 0], t))
+            return 1;
+    }
+    return 0;
+}
+
+static struct stroke_stats stroke_svg(const char *svg, enum path2d_cap cap, enum path2d_join join,
+                                      float miter_limit, struct path2d_stroke_element_darray *elements)
+{
+    struct stroke_stats st = {0};
+    struct path2d p;
+    ngli_path2d_init(&p);
+    CHECK(ngli_path2d_add_svg(&p, svg) == 0);
+    const struct path2d_stroke_params params = {
+        .width = 2.f, .cap = cap, .join = join, .miter_limit = miter_limit,
+    };
+    ngli_darray_clear(elements);
+    CHECK(ngli_path2d_stroke(&p, &params, 1e-2f, elements) == 0);
+    ngli_path2d_reset(&p);
+
+    for (size_t i = 0; i < elements->count; i++) {
+        const struct path2d_stroke_element *e = &elements->data[i];
+        switch (e->shape) {
+        case NGLI_PATH2D_STROKE_SHAPE_CURVE:
+            st.nb_curves++;
+            st.nb_soft_starts += !!(e->flags & NGLI_PATH2D_STROKE_SOFT_START);
+            st.nb_soft_ends += !!(e->flags & NGLI_PATH2D_STROKE_SOFT_END);
+            st.bad_tangent |= !is_unit(e->t[0]) || !is_unit(e->t[1]);
+            /* A bevel is shared by the curve ending at the vertex and the one starting there */
+            if (e->flags & NGLI_PATH2D_STROKE_BEVEL_END) {
+                st.nb_bevels++;
+                st.bad_seam |= !has_curve_end(elements, e->p[2], e->t[3], 0);
+            }
+            if (e->flags & NGLI_PATH2D_STROKE_BEVEL_START)
+                st.bad_seam |= !has_curve_end(elements, e->p[0], e->t[2], 1);
+            break;
+        case NGLI_PATH2D_STROKE_SHAPE_DISK:
+            st.nb_disks++;
+            break;
+        case NGLI_PATH2D_STROKE_SHAPE_JOIN:
+            st.nb_miters++;
+            st.bad_seam |= !has_curve_end(elements, e->p[0], e->t[0], 1) ||
+                           !has_curve_end(elements, e->p[0], e->t[1], 0);
+            break;
+        case NGLI_PATH2D_STROKE_SHAPE_CAP: {
+            st.nb_caps++;
+            /* The end cap continues the last curve, the start cap the first, reversed */
+            const struct point rt = {-e->t[0].x, -e->t[0].y};
+            st.bad_seam |= !has_curve_end(elements, e->p[0], e->t[0], 1) &&
+                           !has_curve_end(elements, e->p[0], rt, 0);
+            break;
+        }
+        case NGLI_PATH2D_STROKE_SHAPE_SQUARE:
+            st.nb_squares++;
+            break;
+        }
+    }
+
+    /* Consecutive curves share the vertex, and the tangent where smooth */
+    for (size_t i = 1; i < elements->count; i++) {
+        const struct path2d_stroke_element *a = &elements->data[i - 1];
+        const struct path2d_stroke_element *b = &elements->data[i];
+        if (a->shape != NGLI_PATH2D_STROKE_SHAPE_CURVE || b->shape != NGLI_PATH2D_STROKE_SHAPE_CURVE ||
+            !same_point(a->p[2], b->p[0]))
+            continue;
+        const float c = a->t[1].x * b->t[0].y - a->t[1].y * b->t[0].x;
+        if (fabsf(c) < 1e-4f && a->t[1].x * b->t[0].x + a->t[1].y * b->t[0].y > 0.f)
+            st.bad_seam |= !same_point(a->t[1], b->t[0]);
+    }
+    return st;
+}
+
+static void test_stroke(void)
+{
+    struct path2d_stroke_element_darray e = {0};
+    struct stroke_stats st;
+
+    /* Open polyline, butt caps, miter join: soft ends, the join between */
+    st = stroke_svg("M0 0 L10 0 L10 10", NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_MITER, 4.f, &e);
+    CHECK(st.nb_curves == 2 && st.nb_miters == 1 && st.nb_disks == 0 && st.nb_caps == 0);
+    CHECK(st.nb_soft_starts == 1 && st.nb_soft_ends == 1 && !st.bad_tangent && !st.bad_seam);
+    CHECK(e.data[0].flags == NGLI_PATH2D_STROKE_SOFT_START && e.data[1].flags == NGLI_PATH2D_STROKE_SOFT_END);
+    CHECK(e.data[2].p[0].x == 10.f && e.data[2].p[0].y == 0.f);
+    CHECK(e.data[2].t[0].x == 1.f && e.data[2].t[0].y == 0.f && e.data[2].t[1].x == 0.f && e.data[2].t[1].y == 1.f);
+
+    /* Round join and caps */
+    st = stroke_svg("M0 0 L10 0 L10 10", NGLI_PATH2D_CAP_ROUND, NGLI_PATH2D_JOIN_ROUND, 4.f, &e);
+    CHECK(st.nb_curves == 2 && st.nb_disks == 3 && st.nb_miters + st.nb_bevels == 0);
+    CHECK(st.nb_soft_starts == 0 && st.nb_soft_ends == 0);
+
+    /* Square caps, bevel join: the curves extend into the bevel */
+    st = stroke_svg("M0 0 L10 0 L10 10", NGLI_PATH2D_CAP_SQUARE, NGLI_PATH2D_JOIN_BEVEL, 4.f, &e);
+    CHECK(st.nb_curves == 2 && st.nb_bevels == 1 && st.nb_miters == 0 && st.nb_caps == 2 && !st.bad_seam);
+    CHECK(e.data[0].flags == NGLI_PATH2D_STROKE_BEVEL_END && e.data[1].flags == NGLI_PATH2D_STROKE_BEVEL_START);
+    const struct path2d_stroke_element *start_cap = &e.data[2];
+    CHECK(start_cap->shape == NGLI_PATH2D_STROKE_SHAPE_CAP && start_cap->t[0].x == -1.f);
+
+    /* Miter limit: a 10 degrees angle needs a ratio of about 11.5 */
+    const char *sharp = "M0 0 L100 0 L1.5192247 17.364818";
+    st = stroke_svg(sharp, NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_MITER, 4.f, &e);
+    CHECK(st.nb_bevels == 1 && st.nb_miters == 0);
+    st = stroke_svg(sharp, NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_MITER, 12.f, &e);
+    CHECK(st.nb_bevels == 0 && st.nb_miters == 1 && !st.bad_seam);
+
+    /* Closed contour: joins everywhere, no cap */
+    st = stroke_svg("M0 0 L10 0 L10 10 L0 10 Z", NGLI_PATH2D_CAP_ROUND, NGLI_PATH2D_JOIN_BEVEL, 4.f, &e);
+    CHECK(st.nb_curves == 4 && st.nb_bevels == 4 && st.nb_disks == 0 && st.nb_caps == 0);
+    CHECK(st.nb_soft_starts == 0 && st.nb_soft_ends == 0 && !st.bad_seam);
+    st = stroke_svg("M0 0 L10 0 L10 10 L0 0 Z", NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_ROUND, 4.f, &e);
+    CHECK(st.nb_curves == 3 && st.nb_disks == 3);
+
+    /* Closed smooth contour: the closing vertex shares its tangent too */
+    st = stroke_svg("M150 100 A50 50 0 0 1 50 100 A50 50 0 0 1 150 100 Z", NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_MITER, 4.f, &e);
+    CHECK(st.nb_curves > 4 && st.nb_miters + st.nb_bevels == 0 && !st.bad_seam);
+    const struct path2d_stroke_element *first = &e.data[0], *last = &e.data[st.nb_curves - 1];
+    CHECK(same_point(first->t[0], last->t[1]));
+
+    /* Zero-length contours: dots with round and square caps only */
+    st = stroke_svg("M5 5 Z", NGLI_PATH2D_CAP_ROUND, NGLI_PATH2D_JOIN_MITER, 4.f, &e);
+    CHECK(st.nb_disks == 1 && e.count == 1);
+    CHECK(e.data[0].p[0].x == 5.f && e.data[0].p[0].y == 5.f);
+    st = stroke_svg("M5 5 L5 5", NGLI_PATH2D_CAP_SQUARE, NGLI_PATH2D_JOIN_MITER, 4.f, &e);
+    CHECK(st.nb_squares == 1 && e.count == 1);
+    st = stroke_svg("M5 5 Z", NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_MITER, 4.f, &e);
+    CHECK(e.count == 0);
+    st = stroke_svg("M5 5 M0 0 L1 0", NGLI_PATH2D_CAP_ROUND, NGLI_PATH2D_JOIN_MITER, 4.f, &e);
+    CHECK(st.nb_curves == 1 && st.nb_disks == 2); /* a lone moveto is not a contour */
+
+    /* Collinear continuation needs no join, a U-turn only a round one */
+    st = stroke_svg("M0 0 L5 0 L10 0", NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_MITER, 4.f, &e);
+    CHECK(st.nb_curves == 2 && st.nb_miters + st.nb_bevels == 0 && !st.bad_seam);
+    st = stroke_svg("M0 0 L10 0 L0 0", NGLI_PATH2D_CAP_ROUND, NGLI_PATH2D_JOIN_MITER, 4.f, &e);
+    CHECK(st.nb_curves == 2 && st.nb_miters + st.nb_bevels == 0 && st.nb_disks == 2);
+    CHECK(e.data[0].flags == NGLI_PATH2D_STROKE_SOFT_END && e.data[1].flags == NGLI_PATH2D_STROKE_SOFT_START);
+    st = stroke_svg("M0 0 L10 0 L0 0", NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_ROUND, 4.f, &e);
+    CHECK(st.nb_disks == 1);
+
+    /* Cubics become curves, soft only at the contour ends */
+    st = stroke_svg("M0 0 C0 -50 100 -50 100 0", NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_MITER, 4.f, &e);
+    CHECK(st.nb_curves >= 2 && st.nb_soft_starts == 1 && st.nb_soft_ends == 1);
+    CHECK(!st.bad_tangent && !st.bad_seam);
+
+    /* No width, no stroke */
+    struct path2d p;
+    ngli_path2d_init(&p);
+    CHECK(ngli_path2d_add_svg(&p, "M0 0 L10 0") == 0);
+    const struct path2d_stroke_params params = {.width = 0.f};
+    ngli_darray_clear(&e);
+    CHECK(ngli_path2d_stroke(&p, &params, 1e-2f, &e) == 0 && e.count == 0);
+    ngli_path2d_reset(&p);
+
+    ngli_darray_reset(&e);
+}
+
 int main(void)
 {
     test_builder();
@@ -489,6 +667,7 @@ int main(void)
     test_ellipse();
     test_polystar();
     test_bounds_and_quads();
+    test_stroke();
     if (nb_failures)
         fprintf(stderr, "%d failure(s)\n", nb_failures);
     return nb_failures ? 1 : 0;

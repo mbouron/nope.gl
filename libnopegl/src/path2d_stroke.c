@@ -1,0 +1,345 @@
+/*
+ * Copyright 2026 Matthieu Bouron <matthieu.bouron@gmail.com>
+ *
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+#include <math.h>
+#include <string.h>
+
+#include "nopegl/nopegl.h"
+#include "path2d_stroke.h"
+#include "utils/cubic_to_quad.h"
+
+/* Tangents closer than this (sine of the angle) are considered continuous */
+#define SMOOTH_JOIN_EPSILON 1e-4f
+
+struct stroker {
+    const struct path2d_stroke_params *params;
+    struct path2d_stroke_element_darray *dst;
+
+    /* Current contour */
+    struct path2d_quad_darray quads;
+    struct path2d_point_darray tangents; /* start and end tangent of each curve */
+    struct point start;  /* contour start */
+    int has_drawing;     /* a drawing verb or a close followed the move */
+};
+
+static struct point sub(struct point a, struct point b) { return (struct point){a.x - b.x, a.y - b.y}; }
+static struct point scale(struct point a, float s) { return (struct point){a.x * s, a.y * s}; }
+static float cross(struct point a, struct point b) { return a.x * b.y - a.y * b.x; }
+static float dot(struct point a, struct point b) { return a.x * b.x + a.y * b.y; }
+static int equal(struct point a, struct point b) { return a.x == b.x && a.y == b.y; }
+
+static struct point normalize(struct point a)
+{
+    const float len = sqrtf(dot(a, a));
+    return len > 0.f ? scale(a, 1.f / len) : (struct point){0.f, 0.f};
+}
+
+static int is_degenerate(const struct path2d_quad *q)
+{
+    return equal(q->p0, q->p1) && equal(q->p1, q->p2);
+}
+
+/* Unit tangents at the ends of a non degenerate curve */
+static struct point start_tangent(const struct path2d_quad *q)
+{
+    return normalize(equal(q->p0, q->p1) ? sub(q->p2, q->p0) : sub(q->p1, q->p0));
+}
+
+static struct point end_tangent(const struct path2d_quad *q)
+{
+    return normalize(equal(q->p1, q->p2) ? sub(q->p2, q->p0) : sub(q->p2, q->p1));
+}
+
+static int push_element(struct stroker *s, struct path2d_stroke_element element)
+{
+    if (ngli_darray_try_push(s->dst, element) < 0)
+        return NGL_ERROR_MEMORY;
+    return 0;
+}
+
+static int push_disk(struct stroker *s, struct point center)
+{
+    return push_element(s, (struct path2d_stroke_element){.shape = NGLI_PATH2D_STROKE_SHAPE_DISK, .p = {center}});
+}
+
+static int is_smooth(struct point ta, struct point tb)
+{
+    return fabsf(cross(ta, tb)) < SMOOTH_JOIN_EPSILON && dot(ta, tb) > 0.f;
+}
+
+/*
+ * Join at the vertex v from the curve a to the curve b (indexes in the
+ * destination), a ending with the tangent ta, b starting with tb.
+ */
+static int push_join(struct stroker *s, size_t a, size_t b, struct point v, struct point ta, struct point tb)
+{
+    if (is_smooth(ta, tb))
+        return 0;
+
+    if (s->params->join == NGLI_PATH2D_JOIN_ROUND)
+        return push_disk(s, v);
+
+    struct path2d_stroke_element *elements = s->dst->data;
+
+    /* A U-turn has no outer side: the stroke ends at the normal */
+    if (fabsf(cross(ta, tb)) < SMOOTH_JOIN_EPSILON) {
+        elements[a].flags |= NGLI_PATH2D_STROKE_SOFT_END;
+        elements[b].flags |= NGLI_PATH2D_STROKE_SOFT_START;
+        return 0;
+    }
+
+    /* Miter length over width: 1 / cos(turn / 2) */
+    const float miter_ratio = 1.f / sqrtf((1.f + dot(ta, tb)) / 2.f);
+    if (s->params->join == NGLI_PATH2D_JOIN_MITER && miter_ratio <= s->params->miter_limit) {
+        return push_element(s, (struct path2d_stroke_element){
+            .shape = NGLI_PATH2D_STROKE_SHAPE_JOIN,
+            .p     = {v},
+            .t     = {ta, tb},
+        });
+    }
+
+    elements[a].flags |= NGLI_PATH2D_STROKE_BEVEL_END;
+    elements[a].t[3] = tb;
+    elements[b].flags |= NGLI_PATH2D_STROKE_BEVEL_START;
+    elements[b].t[2] = ta;
+    return 0;
+}
+
+/* Cap at the end point e of an open contour, t pointing outward */
+static int push_cap(struct stroker *s, struct point e, struct point t)
+{
+    switch (s->params->cap) {
+    case NGLI_PATH2D_CAP_ROUND:
+        return push_disk(s, e);
+    case NGLI_PATH2D_CAP_SQUARE:
+        return push_element(s, (struct path2d_stroke_element){
+            .shape = NGLI_PATH2D_STROKE_SHAPE_CAP,
+            .p     = {e},
+            .t     = {t},
+        });
+    default:
+        return 0;
+    }
+}
+
+/* Zero-length contour: a dot, square ones axis aligned as SVG specifies */
+static int push_dot(struct stroker *s, struct point p)
+{
+    switch (s->params->cap) {
+    case NGLI_PATH2D_CAP_ROUND:
+        return push_disk(s, p);
+    case NGLI_PATH2D_CAP_SQUARE:
+        return push_element(s, (struct path2d_stroke_element){.shape = NGLI_PATH2D_STROKE_SHAPE_SQUARE, .p = {p}});
+    default:
+        return 0;
+    }
+}
+
+static int finish_contour(struct stroker *s, int closed)
+{
+    const struct path2d_quad *quads = s->quads.data;
+    const size_t n = s->quads.count;
+    int ret;
+
+    if (!s->has_drawing)
+        return 0;
+    if (!n)
+        return push_dot(s, s->start);
+
+    /*
+     * Curves meeting at a smooth vertex share the tangent there, so that the
+     * normal ending one starts the other exactly.
+     */
+    struct point *tangents = s->tangents.data;
+    for (size_t i = 1; i < n; i++) {
+        if (is_smooth(tangents[2 * i - 1], tangents[2 * i]))
+            tangents[2 * i] = tangents[2 * i - 1];
+    }
+    if (closed && n > 1 && is_smooth(tangents[2 * n - 1], tangents[0]))
+        tangents[0] = tangents[2 * n - 1];
+
+    const int butt = s->params->cap == NGLI_PATH2D_CAP_BUTT;
+    const size_t base = s->dst->count;
+    for (size_t i = 0; i < n; i++) {
+        uint32_t flags = 0;
+        if (!closed && butt && i == 0)
+            flags |= NGLI_PATH2D_STROKE_SOFT_START;
+        if (!closed && butt && i == n - 1)
+            flags |= NGLI_PATH2D_STROKE_SOFT_END;
+        ret = push_element(s, (struct path2d_stroke_element){
+            .shape = NGLI_PATH2D_STROKE_SHAPE_CURVE,
+            .flags = flags,
+            .p     = {quads[i].p0, quads[i].p1, quads[i].p2},
+            .t     = {tangents[2 * i], tangents[2 * i + 1]},
+        });
+        if (ret < 0)
+            return ret;
+    }
+
+    for (size_t i = 1; i < n; i++) {
+        ret = push_join(s, base + i - 1, base + i, quads[i].p0, tangents[2 * i - 1], tangents[2 * i]);
+        if (ret < 0)
+            return ret;
+    }
+
+    if (closed)
+        return push_join(s, base + n - 1, base, quads[0].p0, tangents[2 * n - 1], tangents[0]);
+
+    if ((ret = push_cap(s, quads[0].p0, scale(tangents[0], -1.f))) < 0 ||
+        (ret = push_cap(s, quads[n - 1].p2, tangents[2 * n - 1])) < 0)
+        return ret;
+    return 0;
+}
+
+/* Curve with its unit end tangents, its own when ts or te is NULL */
+static int push_quad(struct stroker *s, struct point p0, struct point p1, struct point p2,
+                     const struct point *ts, const struct point *te)
+{
+    const struct path2d_quad q = {p0, p1, p2};
+    if (is_degenerate(&q))
+        return 0;
+    const struct point tangents[] = {ts ? *ts : start_tangent(&q), te ? *te : end_tangent(&q)};
+    if (ngli_darray_try_push(&s->quads, q) < 0 ||
+        ngli_darray_try_push(&s->tangents, tangents[0]) < 0 ||
+        ngli_darray_try_push(&s->tangents, tangents[1]) < 0)
+        return NGL_ERROR_MEMORY;
+    return 0;
+}
+
+static int push_line(struct stroker *s, struct point p0, struct point p1)
+{
+    const struct point mid = {(p0.x + p1.x) * .5f, (p0.y + p1.y) * .5f};
+    return push_quad(s, p0, mid, p1, NULL, NULL);
+}
+
+/*
+ * Unit tangent of a cubic at t, from its derivative; return 0 where it
+ * vanishes (cusps and coincident control points at the ends).
+ */
+static int get_cubic_tangent(const struct point *c, double t, struct point *dst)
+{
+    const double mt = 1.0 - t;
+    const double a = 3.0 * mt * mt, b = 6.0 * mt * t, d = 3.0 * t * t;
+    const double x = a * ((double)c[1].x - c[0].x) + b * ((double)c[2].x - c[1].x) + d * ((double)c[3].x - c[2].x);
+    const double y = a * ((double)c[1].y - c[0].y) + b * ((double)c[2].y - c[1].y) + d * ((double)c[3].y - c[2].y);
+    const double len = sqrt(x * x + y * y);
+    const double scale = fabs(c[0].x) + fabs(c[0].y) + fabs(c[3].x) + fabs(c[3].y) + 1.0;
+    if (len <= 1e-9 * scale)
+        return 0;
+    *dst = (struct point){(float)(x / len), (float)(y / len)};
+    return 1;
+}
+
+/*
+ * The quadratic approximations of a cubic meet with slightly different
+ * tangents: they take the tangents of the cubic, so that the stroke of a
+ * smooth cubic stays smooth.
+ */
+static int push_cubic(struct stroker *s, const struct point *cubic, float tolerance)
+{
+    struct cubic_converter cvt;
+    cubic_converter_to_quadratics(&cvt, cubic, tolerance);
+    const struct point *q = cvt.quadratics;
+    const int n = cvt.quadratic_count;
+    for (int j = 0; j < n; j++) {
+        struct point ts, te;
+        const int has_ts = get_cubic_tangent(cubic, (double)j / n, &ts);
+        const int has_te = get_cubic_tangent(cubic, (double)(j + 1) / n, &te);
+        int ret = push_quad(s, q[2 * j], q[2 * j + 1], q[2 * j + 2], has_ts ? &ts : NULL, has_te ? &te : NULL);
+        if (ret < 0)
+            return ret;
+    }
+    return 0;
+}
+
+static int stroke(struct stroker *s, const struct path2d *path, float tolerance)
+{
+    const struct point *points = path->points.data;
+    struct point cur = {0};
+    size_t pi = 0;
+    int ret;
+
+    for (size_t i = 0; i < path->verbs.count; i++) {
+        const enum path2d_verb verb = path->verbs.data[i];
+        switch (verb) {
+        case NGLI_PATH2D_VERB_MOVE:
+            if ((ret = finish_contour(s, 0)) < 0)
+                return ret;
+            ngli_darray_clear(&s->quads);
+            ngli_darray_clear(&s->tangents);
+            s->start = cur = points[pi];
+            s->has_drawing = 0;
+            pi += 1;
+            break;
+        case NGLI_PATH2D_VERB_LINE:
+            if ((ret = push_line(s, cur, points[pi])) < 0)
+                return ret;
+            s->has_drawing = 1;
+            cur = points[pi];
+            pi += 1;
+            break;
+        case NGLI_PATH2D_VERB_QUAD:
+            if ((ret = push_quad(s, cur, points[pi], points[pi + 1], NULL, NULL)) < 0)
+                return ret;
+            s->has_drawing = 1;
+            cur = points[pi + 1];
+            pi += 2;
+            break;
+        case NGLI_PATH2D_VERB_CUBIC: {
+            const struct point cubic[4] = {cur, points[pi], points[pi + 1], points[pi + 2]};
+            if ((ret = push_cubic(s, cubic, tolerance)) < 0)
+                return ret;
+            s->has_drawing = 1;
+            cur = points[pi + 2];
+            pi += 3;
+            break;
+        }
+        case NGLI_PATH2D_VERB_CLOSE:
+            if (!equal(cur, s->start) && (ret = push_line(s, cur, s->start)) < 0)
+                return ret;
+            s->has_drawing = 1;
+            if ((ret = finish_contour(s, 1)) < 0)
+                return ret;
+            ngli_darray_clear(&s->quads);
+            ngli_darray_clear(&s->tangents);
+            s->has_drawing = 0;
+            cur = s->start;
+            break;
+        }
+    }
+    return finish_contour(s, 0);
+}
+
+int ngli_path2d_stroke(const struct path2d *path, const struct path2d_stroke_params *params,
+                       float tolerance, struct path2d_stroke_element_darray *dst)
+{
+    if (!(params->width > 0.f))
+        return 0;
+
+    struct stroker s = {
+        .params = params,
+        .dst    = dst,
+    };
+    int ret = stroke(&s, path, tolerance);
+    ngli_darray_reset(&s.quads);
+    ngli_darray_reset(&s.tangents);
+    return ret;
+}
