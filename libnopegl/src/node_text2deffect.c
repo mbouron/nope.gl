@@ -29,6 +29,7 @@
 #include "math_utils.h"
 #include "node_animated.h"
 #include "node_text2deffect.h"
+#include "utils/prng.h"
 #include "libnopeutil/utils.h"
 
 enum text2deffect_target {
@@ -36,6 +37,13 @@ enum text2deffect_target {
     TARGET_WORD,
     TARGET_LINE,
     TARGET_TEXT,
+};
+
+enum text2deffect_shuffle {
+    SHUFFLE_NONE,
+    SHUFFLE_WORD,
+    SHUFFLE_LINE,
+    SHUFFLE_TEXT,
 };
 
 enum text2deffect_unit {
@@ -50,6 +58,17 @@ static const struct param_choices target_choices = {
         {"word", TARGET_WORD, .desc = NGLI_DOCSTRING("words, a word cut by a line wrap makes two")},
         {"line", TARGET_LINE, .desc = NGLI_DOCSTRING("lines")},
         {"text", TARGET_TEXT, .desc = NGLI_DOCSTRING("the whole text")},
+        {NULL},
+    },
+};
+
+static const struct param_choices shuffle_choices = {
+    .name = "text2d_effect_shuffle",
+    .consts = {
+        {"none", SHUFFLE_NONE, .desc = NGLI_DOCSTRING("the parts start in the order of the text")},
+        {"word", SHUFFLE_WORD, .desc = NGLI_DOCSTRING("the start times are shuffled within each word")},
+        {"line", SHUFFLE_LINE, .desc = NGLI_DOCSTRING("the start times are shuffled within each line")},
+        {"text", SHUFFLE_TEXT, .desc = NGLI_DOCSTRING("the start times are shuffled across the text")},
         {NULL},
     },
 };
@@ -71,6 +90,8 @@ struct text2deffect_opts {
     double word_delay;
     double line_delay;
     struct ngli_f64_darray word_delays;
+    int32_t shuffle;
+    uint32_t shuffle_seed;
     struct ngl_node *opacity_node;
     float opacity;
     struct ngl_node *translate_node;
@@ -141,6 +162,22 @@ static const struct node_param text2deffect_params[] = {
         .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
         .desc   = NGLI_DOCSTRING("seconds the start time of the parts takes after each word, "
                                  "word_delay past the end of the list"),
+    },
+    {
+        .key       = "shuffle",
+        .type      = NGLI_PARAM_TYPE_SELECT,
+        .offset    = OFFSET(shuffle),
+        .def_value = {.i32 = SHUFFLE_NONE},
+        .choices   = &shuffle_choices,
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("scope within which the parts exchange their start times"),
+    },
+    {
+        .key    = "shuffle_seed",
+        .type   = NGLI_PARAM_TYPE_U32,
+        .offset = OFFSET(shuffle_seed),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc   = NGLI_DOCSTRING("seed of the shuffle"),
     },
     {
         .key        = "opacity",
@@ -364,6 +401,44 @@ struct part_info {
 
 NGLI_DECLARE_DARRAY_WITH_NAME(part_info_darray, struct part_info);
 
+/* Group of a part in the shuffle scope */
+static uint64_t get_shuffle_group(int32_t shuffle, const struct part_info *info)
+{
+    switch (shuffle) {
+    case SHUFFLE_WORD: return info->first_word;
+    case SHUFFLE_LINE: return info->line;
+    default:           return 0;
+    }
+}
+
+/* Exchange the start times of the parts of each group, the groups in the order of the text */
+static int shuffle_starts(const struct text2deffect_opts *o, const struct part_info_darray *infos,
+                          struct text2d_parts *dst)
+{
+    NGLI_DARRAY(double) starts = {0};
+    uint64_t state = o->shuffle_seed;
+    size_t first = 0;
+    while (first < dst->parts.count) {
+        const uint64_t group = get_shuffle_group(o->shuffle, &infos->data[first]);
+        size_t last = first + 1;
+        while (last < dst->parts.count && get_shuffle_group(o->shuffle, &infos->data[last]) == group)
+            last++;
+        ngli_darray_clear(&starts);
+        for (size_t i = first; i < last; i++) {
+            if (ngli_darray_try_push(&starts, dst->parts.data[i].start) < 0) {
+                ngli_darray_reset(&starts);
+                return NGL_ERROR_MEMORY;
+            }
+        }
+        NGLI_PRNG_SHUFFLE(&state, starts.data, starts.count);
+        for (size_t i = first; i < last; i++)
+            dst->parts.data[i].start = starts.data[i - first];
+        first = last;
+    }
+    ngli_darray_reset(&starts);
+    return 0;
+}
+
 /*
  * Parts of the layout of a text at box (x, y, width, height). Each part
  * starts once the parts before it take their delays: a character delay for
@@ -444,6 +519,9 @@ int ngli_text2deffect_get_parts(const struct ngl_node *node, const struct text2d
                     + word_delays
                     + (double)info->line * o->line_delay;
     }
+
+    if (o->shuffle != SHUFFLE_NONE && (ret = shuffle_starts(o, &infos, dst)) < 0)
+        goto end;
 
 end:
     ngli_darray_reset(&chars);

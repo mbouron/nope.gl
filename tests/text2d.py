@@ -334,3 +334,19 @@ def text2d_effect_line_height(cfg: ngl.SceneCfg):
         for i, line_height in enumerate((1.6, 0.7))
     ]
     return _canvas(cfg, *draws, duration=1.5)
+
+
+@test_render(keyframes=(0.2, 0.5, 0.8), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_effect_shuffle(cfg: ngl.SceneCfg):
+    """Start times shuffled: the characters within each word, the words across the text"""
+    fade_in = lambda: _anim_f((0, 0, "linear"), (0.15, 1, "linear"))
+    chars = ngl.Text2DEffect(target="char", char_delay=0.06, shuffle="word", shuffle_seed=42, opacity=fade_in())
+    words = ngl.Text2DEffect(target="word", word_delay=0.15, shuffle="text", shuffle_seed=7, opacity=fade_in())
+    draws = [
+        ngl.Text2D(text="shuffled letters", font_faces=_fonts(_LATIN), font_size=26, box=(8, 8, 240, 112),
+                   halign="center", valign="center", fill=_color(_WHITE), effects=[chars]),
+        ngl.Text2D(text="one two three four five six", font_faces=_fonts(_LATIN), font_size=22,
+                   box=(8, 136, 240, 112), halign="center", valign="center", fill=_color(_WHITE), effects=[words]),
+    ]
+    return _canvas(cfg, *draws, duration=1.0)

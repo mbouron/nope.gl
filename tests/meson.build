@@ -630,6 +630,7 @@ foreach backend : backends
     'effect_targets',
     'effect_timing',
     'effect_line_height',
+    'effect_shuffle',
     'line_ends',
   ]
 

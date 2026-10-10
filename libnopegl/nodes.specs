@@ -692,6 +692,24 @@
         "desc": "the whole text"
       }
     ],
+    "text2d_effect_shuffle": [
+      {
+        "name": "none",
+        "desc": "the parts start in the order of the text"
+      },
+      {
+        "name": "word",
+        "desc": "the start times are shuffled within each word"
+      },
+      {
+        "name": "line",
+        "desc": "the start times are shuffled within each line"
+      },
+      {
+        "name": "text",
+        "desc": "the start times are shuffled across the text"
+      }
+    ],
     "text2d_effect_unit": [
       {
         "name": "pixel",
@@ -4082,6 +4100,21 @@
           "type": "f64_list",
           "flags": ["live"],
           "desc": "seconds the start time of the parts takes after each word, word_delay past the end of the list"
+        },
+        {
+          "name": "shuffle",
+          "type": "select",
+          "default": "none",
+          "choices": "text2d_effect_shuffle",
+          "flags": ["live"],
+          "desc": "scope within which the parts exchange their start times"
+        },
+        {
+          "name": "shuffle_seed",
+          "type": "u32",
+          "default": 0,
+          "flags": ["live"],
+          "desc": "seed of the shuffle"
         },
         {
           "name": "opacity",
