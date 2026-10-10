@@ -28,6 +28,7 @@
 struct ngl_ctx;
 struct ngpu_texture;
 struct path;
+struct path2d_quad;
 struct slug;
 
 #define NGLI_SLUG_FLAG_PATH_AUTO_CLOSE (1 << 0)
@@ -52,6 +53,16 @@ size_t ngli_slug_get_glyph_count(const struct slug *s);
 void ngli_slug_get_glyph_data(const struct slug *s, int32_t index, struct slug_glyph_data *out);
 struct ngpu_texture *ngli_slug_get_curve_texture(const struct slug *s);
 struct ngpu_texture *ngli_slug_get_band_texture(const struct slug *s);
+
+/*
+ * Add a shape made of closed quadratic curves, its bands spanning the curves
+ * bounds. Returns the glyph index (>=0) or a negative error code.
+ */
+int ngli_slug_add_curves(struct slug *s, const struct path2d_quad *curves, size_t nb_curves);
+
+/* Remove the glyphs, keeping the textures for the next finalize */
+void ngli_slug_clear(struct slug *s);
+
 void ngli_slug_freep(struct slug **sp);
 
 #endif

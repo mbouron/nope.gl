@@ -30,6 +30,7 @@
 #include "libnopeutil/utils.h"
 #include "log.h"
 #include "path.h"
+#include "path2d.h"
 #include "slug.h"
 #include "utils/cubic_to_quad.h"
 
@@ -37,20 +38,13 @@
 #define NGLI_SLUG_CUBIC_TO_QUAD_TOLERANCE 0.01f
 #define NGLI_SLUG_MIN_TEX_WIDTH 64
 
-struct curve {
-    float p1[2]; /* start point */
-    float p2[2]; /* control point */
-    float p3[2]; /* end point */
-};
-
-NGLI_DECLARE_DARRAY_WITH_NAME(curve_darray, struct curve);
 NGLI_DECLARE_DARRAY_WITH_NAME(slug_texel_darray, struct ngli_vec4);
 
 struct glyph_entry {
     struct slug_glyph_data data;
-    struct curve_darray curves; /* struct curve */
-    int32_t curve_start;        /* first curve texel */
-    int32_t header_start;       /* first band header texel */
+    struct path2d_quad_darray curves;
+    int32_t curve_start;  /* first curve texel */
+    int32_t header_start; /* first band header texel */
 };
 
 struct band_entry {
@@ -162,7 +156,7 @@ void ngli_slug_release(struct slug *s)
  * Convert path segments to quadratic bezier curves and collect them.
  */
 static int collect_curves(struct slug *s, const struct path *path, uint32_t flags,
-                          struct curve_darray *curves_out, float bounds[4])
+                          struct path2d_quad_darray *curves_out, float bounds[4])
 {
     const struct ngli_path_segment_darray *segments = ngli_path_get_segments(path);
     const struct path_segment *segs = segments->data;
@@ -181,10 +175,10 @@ static int collect_curves(struct slug *s, const struct path *path, uint32_t flag
             /* Close previous sub-path if auto-close is requested */
             if ((flags & NGLI_SLUG_FLAG_PATH_AUTO_CLOSE) && i > 0) {
                 if (last[0] != subpath_start[0] || last[1] != subpath_start[1]) {
-                    const struct curve closing = {
-                        .p1 = {last[0], last[1]},
-                        .p2 = {(last[0] + subpath_start[0]) * .5f, (last[1] + subpath_start[1]) * .5f},
-                        .p3 = {subpath_start[0], subpath_start[1]},
+                    const struct path2d_quad closing = {
+                        .p0 = {last[0], last[1]},
+                        .p1 = {(last[0] + subpath_start[0]) * .5f, (last[1] + subpath_start[1]) * .5f},
+                        .p2 = {subpath_start[0], subpath_start[1]},
                     };
                     if (ngli_darray_try_push(curves_out, closing) < 0)
                         return NGL_ERROR_MEMORY;
@@ -199,10 +193,10 @@ static int collect_curves(struct slug *s, const struct path *path, uint32_t flag
         if (seg->degree == 1) {
             /* Line: degenerate quadratic with midpoint as control */
             const float end[2] = {seg->bezier_x[1], seg->bezier_y[1]};
-            const struct curve c = {
-                .p1 = {start[0], start[1]},
-                .p2 = {(start[0] + end[0]) * .5f, (start[1] + end[1]) * .5f},
-                .p3 = {end[0], end[1]},
+            const struct path2d_quad c = {
+                .p0 = {start[0], start[1]},
+                .p1 = {(start[0] + end[0]) * .5f, (start[1] + end[1]) * .5f},
+                .p2 = {end[0], end[1]},
             };
             if (ngli_darray_try_push(curves_out, c) < 0)
                 return NGL_ERROR_MEMORY;
@@ -210,10 +204,10 @@ static int collect_curves(struct slug *s, const struct path *path, uint32_t flag
             last[1] = end[1];
         } else if (seg->degree == 2) {
             /* Quadratic bezier: use directly */
-            const struct curve c = {
-                .p1 = {seg->bezier_x[0], seg->bezier_y[0]},
-                .p2 = {seg->bezier_x[1], seg->bezier_y[1]},
-                .p3 = {seg->bezier_x[2], seg->bezier_y[2]},
+            const struct path2d_quad c = {
+                .p0 = {seg->bezier_x[0], seg->bezier_y[0]},
+                .p1 = {seg->bezier_x[1], seg->bezier_y[1]},
+                .p2 = {seg->bezier_x[2], seg->bezier_y[2]},
             };
             if (ngli_darray_try_push(curves_out, c) < 0)
                 return NGL_ERROR_MEMORY;
@@ -231,11 +225,7 @@ static int collect_curves(struct slug *s, const struct path *path, uint32_t flag
             cubic_converter_to_quadratics(&cvt, cubic, NGLI_SLUG_CUBIC_TO_QUAD_TOLERANCE);
             const struct point *quads = cvt.quadratics;
             for (int j = 0; j < cvt.quadratic_count; j++) {
-                const struct curve c = {
-                    .p1 = {quads[2 * j + 0].x, quads[2 * j + 0].y},
-                    .p2 = {quads[2 * j + 1].x, quads[2 * j + 1].y},
-                    .p3 = {quads[2 * j + 2].x, quads[2 * j + 2].y},
-                };
+                const struct path2d_quad c = {quads[2 * j + 0], quads[2 * j + 1], quads[2 * j + 2]};
                 if (ngli_darray_try_push(curves_out, c) < 0)
                     return NGL_ERROR_MEMORY;
             }
@@ -255,10 +245,10 @@ static int collect_curves(struct slug *s, const struct path *path, uint32_t flag
     /* Close last sub-path if auto-close */
     if ((flags & NGLI_SLUG_FLAG_PATH_AUTO_CLOSE) && nb_segs > 0) {
         if (last[0] != subpath_start[0] || last[1] != subpath_start[1]) {
-            const struct curve closing = {
-                .p1 = {last[0], last[1]},
-                .p2 = {(last[0] + subpath_start[0]) * .5f, (last[1] + subpath_start[1]) * .5f},
-                .p3 = {subpath_start[0], subpath_start[1]},
+            const struct path2d_quad closing = {
+                .p0 = {last[0], last[1]},
+                .p1 = {(last[0] + subpath_start[0]) * .5f, (last[1] + subpath_start[1]) * .5f},
+                .p2 = {subpath_start[0], subpath_start[1]},
             };
             if (ngli_darray_try_push(curves_out, closing) < 0)
                 return NGL_ERROR_MEMORY;
@@ -300,6 +290,46 @@ int ngli_slug_add_glyph(struct slug *s, const struct path *path, uint32_t flags,
 
     /* Return glyph index; full data available after ngli_slug_finalize() via ngli_slug_get_glyph_data() */
     return (int)s->glyphs.count - 1;
+}
+
+int ngli_slug_add_curves(struct slug *s, const struct path2d_quad *curves, size_t nb_curves)
+{
+    struct glyph_entry entry = {0};
+
+    for (size_t i = 0; i < nb_curves; i++) {
+        const struct path2d_quad *c = &curves[i];
+        const struct point *points[] = {&c->p0, &c->p1, &c->p2};
+        for (size_t j = 0; j < NGLI_ARRAY_SIZE(points); j++) {
+            const struct point *p = points[j];
+            float *b = entry.data.em_bounds;
+            if (i == 0 && j == 0) {
+                b[0] = b[2] = p->x;
+                b[1] = b[3] = p->y;
+            }
+            b[0] = NGLI_MIN(b[0], p->x);
+            b[1] = NGLI_MIN(b[1], p->y);
+            b[2] = NGLI_MAX(b[2], p->x);
+            b[3] = NGLI_MAX(b[3], p->y);
+        }
+    }
+
+    if (nb_curves && ngli_darray_try_reserve(&entry.curves, nb_curves) < 0)
+        return NGL_ERROR_MEMORY;
+    for (size_t i = 0; i < nb_curves; i++)
+        ngli_darray_push(&entry.curves, curves[i]);
+
+    if (ngli_darray_try_push(&s->glyphs, entry) < 0) {
+        ngli_darray_reset(&entry.curves);
+        return NGL_ERROR_MEMORY;
+    }
+    return (int)s->glyphs.count - 1;
+}
+
+void ngli_slug_clear(struct slug *s)
+{
+    for (size_t i = 0; i < s->glyphs.count; i++)
+        ngli_darray_reset(&s->glyphs.data[i].curves);
+    ngli_darray_clear(&s->glyphs);
 }
 
 static int cmp_band_entry_desc(const void *a, const void *b)
@@ -400,6 +430,12 @@ static int upload_texture(struct slug *s, struct slug_texel_darray *texels, stru
     return ngpu_texture_upload_with_params(*texturep, (const uint8_t *)texels->data, &transfer_params);
 }
 
+/* Coordinate of a point along an axis: 0 for x, 1 for y */
+static float get_coord(const struct point *p, int axis)
+{
+    return axis ? p->y : p->x;
+}
+
 /*
  * Balance the estimated curve visits on either side of the split. Test
  * the curve maxima, keeping curves with the same maximum together. The
@@ -458,7 +494,7 @@ static int write_curve_list(struct slug *s, const struct glyph_entry *glyph, con
 static int write_band(struct slug *s, const struct glyph_entry *glyph, int axis, int32_t band)
 {
     const struct slug_glyph_data *data = &glyph->data;
-    const struct curve *curves = glyph->curves.data;
+    const struct path2d_quad *curves = glyph->curves.data;
     const size_t nb_curves = glyph->curves.count;
     struct band_lists *lists = &s->band_lists;
     const int cross = !axis;
@@ -472,10 +508,10 @@ static int write_band(struct slug *s, const struct glyph_entry *glyph, int axis,
     ngli_darray_clear(&lists->desc);
     ngli_darray_clear(&lists->asc);
     for (size_t ci = 0; ci < nb_curves; ci++) {
-        const struct curve *c = &curves[ci];
-        const float c0 = c->p1[cross], c1 = c->p2[cross], c2 = c->p3[cross];
+        const struct path2d_quad *c = &curves[ci];
+        const float c0 = get_coord(&c->p0, cross), c1 = get_coord(&c->p1, cross), c2 = get_coord(&c->p2, cross);
         if (NGLI_MAX(NGLI_MAX(c0, c1), c2) >= lo && NGLI_MIN(NGLI_MIN(c0, c1), c2) <= hi) {
-            const float a0 = c->p1[axis], a1 = c->p2[axis], a2 = c->p3[axis];
+            const float a0 = get_coord(&c->p0, axis), a1 = get_coord(&c->p1, axis), a2 = get_coord(&c->p2, axis);
             const struct band_entry e = {
                 .curve_index = (int32_t)ci,
                 .min         = NGLI_MIN(NGLI_MIN(a0, a1), a2),
@@ -514,21 +550,21 @@ static int write_band(struct slug *s, const struct glyph_entry *glyph, int axis,
 static int finalize_fill_glyph(struct slug *s, struct glyph_entry *glyph)
 {
     int ret;
-    const struct curve *curves = glyph->curves.data;
+    const struct path2d_quad *curves = glyph->curves.data;
     const size_t nb_curves = glyph->curves.count;
 
     /* Write all curves for this glyph to the curve texture */
     glyph->curve_start = (int32_t)s->curve_texels.count;
     for (size_t i = 0; i < nb_curves; i++) {
-        const struct curve *c = &curves[i];
-        /* Texel 0: (p1.x, p1.y, p2.x, p2.y) */
-        ret = push_texel(&s->curve_texels, c->p1[0], c->p1[1], c->p2[0], c->p2[1]);
+        const struct path2d_quad *c = &curves[i];
+        /* Texel 0: (p0.x, p0.y, p1.x, p1.y) */
+        ret = push_texel(&s->curve_texels, c->p0.x, c->p0.y, c->p1.x, c->p1.y);
         if (ret < 0)
             return ret;
-        /* Texel 1: (p3.x, p3.y, a.x, a.y), a the second difference */
-        ret = push_texel(&s->curve_texels, c->p3[0], c->p3[1],
-                         second_difference(c->p1[0], c->p2[0], c->p3[0]),
-                         second_difference(c->p1[1], c->p2[1], c->p3[1]));
+        /* Texel 1: (p2.x, p2.y, a.x, a.y), a the second difference */
+        ret = push_texel(&s->curve_texels, c->p2.x, c->p2.y,
+                         second_difference(c->p0.x, c->p1.x, c->p2.x),
+                         second_difference(c->p0.y, c->p1.y, c->p2.y));
         if (ret < 0)
             return ret;
     }
