@@ -59,8 +59,14 @@ float ngli_sdf_rounded_box(vec2 pos, vec2 half_size, vec2 radius)
     return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
 }
 
-/* Fill (x) and stroke (y) coverages of the fragment, defined by the node */
-vec2 ngli_coverage();
+/* Coverage of the fragment, defined by the node */
+struct ngli_coverage_info {
+    float fill;   /* fill coverage */
+    float stroke; /* stroke coverage */
+    float alpha;  /* factor of the stroke over fill composite */
+};
+
+ngli_coverage_info ngli_coverage();
 
 /*
  * Rounded clip rectangles: each clip is a rounded box evaluated in its own
@@ -89,12 +95,12 @@ void main()
 {
     /* Coverages first: they use derivatives, undefined next to a discarded fragment */
     float clip_cov = ngli_clip_coverage();
-    vec2 coverage = ngli_coverage();
+    ngli_coverage_info coverage = ngli_coverage();
     if (clip_cov <= 0.0)
         discard;
 
-    float fill_alpha = coverage.x;
-    float stroke_alpha = coverage.y;
+    float fill_alpha = coverage.fill;
+    float stroke_alpha = coverage.stroke;
 
     vec4 stroke_color = ngli_stroke(ngli_stroke_fragment_input());
     float ol_alpha = stroke_alpha * stroke_color.a * ngli_stroke_opacity;
@@ -120,6 +126,6 @@ void main()
     ngl_out_color.rgb = stroke_color.rgb * stroke_rgb_scale + tex_color.rgb * fill_rgb_scale * (1.0 - ol_alpha);
     ngl_out_color.a   = ol_alpha + fill_a * (1.0 - ol_alpha);
 
-    /* Global opacity and anti-aliased cascaded clip coverage */
-    ngl_out_color *= ngli_opacity * clip_cov;
+    /* Node alpha, global opacity and anti-aliased cascaded clip coverage */
+    ngl_out_color *= coverage.alpha * ngli_opacity * clip_cov;
 }

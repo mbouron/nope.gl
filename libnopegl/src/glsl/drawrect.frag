@@ -19,7 +19,7 @@
  * under the License.
  */
 
-vec2 ngli_coverage()
+ngli_coverage_info ngli_coverage()
 {
     /* Rounded-rectangle SDF in pixel space */
     vec2 half_size = ngli_paint_size * 0.5;
@@ -63,5 +63,5 @@ vec2 ngli_coverage()
     float outer_alpha  = 1.0 - smoothstep(-aa, aa, d_outer);
     float stroke_alpha = clamp(outer_alpha - inner_alpha, 0.0, 1.0);
 
-    return vec2(fill_alpha, stroke_alpha);
+    return ngli_coverage_info(fill_alpha, stroke_alpha, 1.0);
 }

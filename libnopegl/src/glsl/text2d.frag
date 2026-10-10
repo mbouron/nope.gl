@@ -26,7 +26,7 @@
  * alignments keep the part of a centered stroke of twice the width inside or
  * outside the fill.
  */
-vec2 ngli_coverage()
+ngli_coverage_info ngli_coverage()
 {
     float fill = SlugRender(ngli_v_em, ngli_v_fill_band, ngli_v_fill_glyph, false, false, false).x;
 
@@ -39,5 +39,5 @@ vec2 ngli_coverage()
             stroke *= 1.0 - fill;
     }
 
-    return vec2(ngli_fill_visible != 0 ? fill : 0.0, stroke);
+    return ngli_coverage_info(ngli_fill_visible != 0 ? fill : 0.0, stroke, 1.0);
 }

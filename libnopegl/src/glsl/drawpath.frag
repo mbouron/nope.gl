@@ -26,7 +26,7 @@
  * and outside stroke alignments keep the part of a centered stroke of twice
  * the width inside or outside the fill area.
  */
-vec2 ngli_coverage()
+ngli_coverage_info ngli_coverage()
 {
     float fill = 0.0;
     if (ngli_has_fill != 0)
@@ -42,5 +42,5 @@ vec2 ngli_coverage()
             stroke *= 1.0 - fill;
     }
 
-    return vec2(ngli_fill_visible != 0 ? fill : 0.0, stroke);
+    return ngli_coverage_info(ngli_fill_visible != 0 ? fill : 0.0, stroke, 1.0);
 }
