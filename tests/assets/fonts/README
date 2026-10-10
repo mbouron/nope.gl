@@ -5,3 +5,9 @@ purposes from within this project.
 - Cairo: designed by Mohamed Gaber, Accademia di Belle Arti di Urbino
 - Quicksand: designed by Andrew Paglinawan
 - Tsukimi Rounded: designed by Takashi Funayama
+
+NotoColorEmoji-Subset.ttf is Noto Color Emoji 2.051 by Google
+(https://github.com/googlefonts/noto-emoji, Open Font License) reduced to the
+emojis of the tests with fontTools:
+
+    pyftsubset NotoColorEmoji.ttf --layout-features='*' --unicodes=U+0020,U+0031,U+200D,U+20E3,U+2764,U+FE0F,U+1F1EB,U+1F1F7,U+1F389,U+1F3FD,U+1F44D,U+1F467,U+1F468,U+1F469,U+1F600,U+1F680

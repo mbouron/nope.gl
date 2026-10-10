@@ -36,7 +36,7 @@ static int nb_failures;
 
 #define NEAR(a, b) (fabsf((a) - (b)) < 1e-3f)
 
-static struct text2d_font latin, arabic, japanese;
+static struct text2d_font latin, arabic, japanese, emoji;
 
 static struct text2d_layout_params params_for(const char *text, const struct text2d_font *const *fonts, size_t nb_fonts)
 {
@@ -243,6 +243,31 @@ static void test_bidi_and_fallback(void)
     ngli_text2d_layout_reset(&l);
 }
 
+static uint32_t get_glyph(const struct text2d_font *font, uint32_t codepoint)
+{
+    hb_codepoint_t glyph = 0;
+    hb_font_get_nominal_glyph(font->hb_font, codepoint, &glyph);
+    return glyph;
+}
+
+static void test_emoji(void)
+{
+    /* A color bitmap font: the metrics from its tables, the largest bitmaps placed in em */
+    CHECK(emoji.color && emoji.bitmap_ppem == 109 && emoji.units_per_em == 2048.f);
+    CHECK(NEAR(emoji.ascender, 1900.f / 2048.f) && NEAR(emoji.descender, 500.f / 2048.f));
+    struct text2d_bitmap bitmap;
+    CHECK(ngli_text2d_font_get_glyph_bitmap(&emoji, get_glyph(&emoji, 0x1F600), &bitmap) == 0);
+    CHECK(bitmap.width == 136 && bitmap.height == 128);
+    CHECK(NEAR(bitmap.rect[2] - bitmap.rect[0], 136.f / 109.f) && NEAR(bitmap.rect[3] - bitmap.rect[1], 128.f / 109.f));
+    ngli_text2d_bitmap_reset(&bitmap);
+    /* No bitmap for the white space */
+    CHECK(ngli_text2d_font_get_glyph_bitmap(&emoji, get_glyph(&emoji, ' '), &bitmap) == 0);
+    CHECK(!bitmap.width && !bitmap.pixels);
+    /* Text fonts have no bitmap */
+    CHECK(ngli_text2d_font_get_glyph_bitmap(&latin, get_glyph(&latin, 'a'), &bitmap) == 0);
+    CHECK(!bitmap.width);
+}
+
 static void test_spans(void)
 {
     const struct text2d_font *fonts[] = {&latin};
@@ -264,13 +289,14 @@ static void test_spans(void)
 
 int main(int ac, char **av)
 {
-    if (ac != 4) {
-        fprintf(stderr, "usage: %s <latin font> <arabic font> <japanese font>\n", av[0]);
+    if (ac != 5) {
+        fprintf(stderr, "usage: %s <latin font> <arabic font> <japanese font> <emoji font>\n", av[0]);
         return 1;
     }
     if (ngli_text2d_font_init(&latin, av[1], 0) < 0 ||
         ngli_text2d_font_init(&arabic, av[2], 0) < 0 ||
-        ngli_text2d_font_init(&japanese, av[3], 0) < 0)
+        ngli_text2d_font_init(&japanese, av[3], 0) < 0 ||
+        ngli_text2d_font_init(&emoji, av[4], 0) < 0)
         return 1;
 
     /* The capital letters stand between the baseline and the ascender */
@@ -280,11 +306,16 @@ int main(int ac, char **av)
     test_wrapping();
     test_breaks_and_truncation();
     test_bidi_and_fallback();
+    test_emoji();
     test_spans();
 
     ngli_text2d_font_reset(&latin);
     ngli_text2d_font_reset(&arabic);
     ngli_text2d_font_reset(&japanese);
+    if (ngli_text2d_font_init(&latin, av[1], 0) < 0 ||
+        ngli_text2d_font_init(&arabic, av[2], 0) < 0 ||
+        ngli_text2d_font_init(&japanese, av[3], 0) < 0 ||
+        ngli_text2d_font_init(&emoji, av[4], 0) < 0)
     if (nb_failures)
         fprintf(stderr, "%d failure(s)\n", nb_failures);
     return nb_failures != 0;

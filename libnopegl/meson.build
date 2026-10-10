@@ -358,9 +358,10 @@ lib_src += host_cfg.get('src', [])
 opt_text_libs = get_option('text-libraries')
 dep_harfbuzz = dependency('harfbuzz', version: '>= 11.2.0', required: opt_text_libs)
 dep_fribidi  = dependency('fribidi', required: opt_text_libs)
-have_text_libs = dep_harfbuzz.found() and dep_fribidi.found()
+dep_harfbuzz_raster = dependency('harfbuzz-raster', version: '>= 13.1.0', required: opt_text_libs)
+have_text_libs = dep_harfbuzz.found() and dep_harfbuzz_raster.found() and dep_fribidi.found()
 if have_text_libs
-  lib_deps += [dep_harfbuzz, dep_fribidi]
+  lib_deps += [dep_harfbuzz, dep_harfbuzz_raster, dep_fribidi]
   lib_src += files(
     'src/text2d_font.c',
     'src/text2d_layout.c',
@@ -832,7 +833,7 @@ test_progs = {
     'objects': libnopegl.extract_all_objects(recursive: true),
     'c_args': lib_c_args,
     'args': files('../tests/assets/fonts/Quicksand-Medium.ttf', '../tests/assets/fonts/Cairo-SemiBold.ttf',
-                  '../tests/assets/fonts/TsukimiRounded-Regular.ttf'),
+                  '../tests/assets/fonts/TsukimiRounded-Regular.ttf', '../tests/assets/fonts/NotoColorEmoji-Subset.ttf'),
     'text': true,
   },
   '2D shader assembly': {

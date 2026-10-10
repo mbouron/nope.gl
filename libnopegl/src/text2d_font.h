@@ -32,6 +32,9 @@
  * A scalable font face, for resolution independent layout and rendering:
  * HarfBuzz shapes in font units and the outlines are unhinted, so that
  * positions and outlines scale linearly with the font size.
+ *
+ * Color bitmap fonts (CBDT, sbix: emojis) have no outlines but bitmaps at a
+ * few sizes: the largest one is used, scaled to the font size.
  */
 struct text2d_font {
     hb_font_t *hb_font; /* scale: the units per em */
@@ -41,6 +44,16 @@ struct text2d_font {
     float ascender;
     float descender;
     float cap_height; /* height of the capital letters above the baseline, in em */
+    int color;        /* color glyphs (emojis) */
+    uint32_t bitmap_ppem; /* pixels per em of the color bitmaps, 0 without */
+};
+
+/* A color glyph: its premultiplied RGBA pixels, placed in em, y down */
+struct text2d_bitmap {
+    uint8_t *pixels;
+    uint32_t width;
+    uint32_t height;
+    float rect[4]; /* x0, y0, x1, y1 */
 };
 
 int ngli_text2d_font_init(struct text2d_font *s, const char *path, int32_t index);
@@ -50,5 +63,9 @@ int ngli_text2d_font_has_codepoint(const struct text2d_font *s, uint32_t codepoi
 
 /* Append the outline of a glyph, in em units, y down */
 int ngli_text2d_font_get_glyph_path(const struct text2d_font *s, uint32_t glyph, struct path2d *dst);
+
+/* The color bitmap of a glyph, its width 0 without one; to reset */
+int ngli_text2d_font_get_glyph_bitmap(const struct text2d_font *s, uint32_t glyph, struct text2d_bitmap *dst);
+void ngli_text2d_bitmap_reset(struct text2d_bitmap *s);
 
 #endif

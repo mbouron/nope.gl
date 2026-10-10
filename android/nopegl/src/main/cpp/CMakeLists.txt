@@ -34,6 +34,7 @@ set(NGL_LIBS
         avdevice
         fribidi
         harfbuzz
+        harfbuzz-raster
         lcms2
         )
 
