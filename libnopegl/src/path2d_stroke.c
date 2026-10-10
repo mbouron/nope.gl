@@ -153,6 +153,43 @@ static int push_dot(struct stroker *s, struct point p)
     }
 }
 
+/* Length of a quadratic curve within a few percent: the mean of its chord and its control polygon */
+static float get_quad_length(const struct point *p)
+{
+    const struct point chord = sub(p[2], p[0]), a = sub(p[1], p[0]), b = sub(p[2], p[1]);
+    return (sqrtf(dot(chord, chord)) + sqrtf(dot(a, a)) + sqrtf(dot(b, b))) * .5f;
+}
+
+/* The soft edges held by the curves of a contour, passed on across its smooth vertices */
+static void set_soft_edges(struct path2d_stroke_element *curves, size_t n)
+{
+    const struct path2d_stroke_edge none = {.distance = -1.f};
+    for (size_t i = 0; i < n; i++) {
+        struct path2d_stroke_element *c = &curves[i];
+        const struct path2d_stroke_element *prev = i ? &curves[i - 1] : NULL;
+        if (c->flags & NGLI_PATH2D_STROKE_SOFT_START) {
+            c->edges[0] = (struct path2d_stroke_edge){c->p[0], scale(c->t[0], -1.f), 0.f};
+        } else if (prev && is_smooth(prev->t[1], c->t[0]) && prev->edges[0].distance >= 0.f) {
+            c->edges[0] = prev->edges[0];
+            c->edges[0].distance += get_quad_length(prev->p);
+        } else {
+            c->edges[0] = none;
+        }
+    }
+    for (size_t i = n; i-- > 0;) {
+        struct path2d_stroke_element *c = &curves[i];
+        const struct path2d_stroke_element *next = i + 1 < n ? &curves[i + 1] : NULL;
+        if (c->flags & NGLI_PATH2D_STROKE_SOFT_END) {
+            c->edges[1] = (struct path2d_stroke_edge){c->p[2], c->t[1], 0.f};
+        } else if (next && is_smooth(c->t[1], next->t[0]) && next->edges[1].distance >= 0.f) {
+            c->edges[1] = next->edges[1];
+            c->edges[1].distance += get_quad_length(next->p);
+        } else {
+            c->edges[1] = none;
+        }
+    }
+}
+
 static int finish_contour(struct stroker *s, int closed)
 {
     const struct path2d_quad *quads = s->quads.data;
@@ -200,9 +237,14 @@ static int finish_contour(struct stroker *s, int closed)
             return ret;
     }
 
-    if (closed)
-        return push_join(s, base + n - 1, base, quads[0].p0, tangents[2 * n - 1], tangents[0]);
+    if (closed && (ret = push_join(s, base + n - 1, base, quads[0].p0, tangents[2 * n - 1], tangents[0])) < 0)
+        return ret;
 
+    /* Once the joins flagged their U-turns */
+    set_soft_edges(&s->dst->data[base], n);
+
+    if (closed)
+        return 0;
     if ((ret = push_cap(s, quads[0].p0, scale(tangents[0], -1.f))) < 0 ||
         (ret = push_cap(s, quads[n - 1].p2, tangents[2 * n - 1])) < 0)
         return ret;

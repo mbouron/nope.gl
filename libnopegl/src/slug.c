@@ -38,7 +38,7 @@
 #define NGLI_SLUG_BAND_TEX_WIDTH 4096
 #define NGLI_SLUG_CUBIC_TO_QUAD_TOLERANCE 0.01f
 #define NGLI_SLUG_MIN_TEX_WIDTH 64
-#define NGLI_SLUG_STROKE_ELEMENT_TEXELS 4
+#define NGLI_SLUG_STROKE_ELEMENT_TEXELS 6
 #define NGLI_SLUG_STROKE_MAX_GRID 64
 
 NGLI_DECLARE_DARRAY_WITH_NAME(slug_texel_darray, struct ngli_vec4);
@@ -725,22 +725,32 @@ static int finalize_stroke_glyph(struct slug *s, struct glyph_entry *glyph)
     const struct path2d_stroke_element *elements = glyph->stroke_elements.data;
     const size_t nb_elements = glyph->stroke_elements.count;
     const float hw = glyph->stroke_half_width;
+    int32_t *cell_offsets = NULL, *cell_fill = NULL, *cell_elements = NULL;
+    int32_t (*cell_ranges)[4] = NULL;
     int ret;
 
+    int32_t *element_texels = ngli_calloc(NGLI_MAX(nb_elements, 1), sizeof(*element_texels));
+    if (!element_texels)
+        return NGL_ERROR_MEMORY;
+
     /* Elements: a fixed number of texels each, never straddling a row */
-    while (s->curve_texels.count % NGLI_SLUG_STROKE_ELEMENT_TEXELS) {
-        if ((ret = push_texel(&s->curve_texels, 0.f, 0.f, 0.f, 0.f)) < 0)
-            return ret;
-    }
-    glyph->curve_start = (int32_t)s->curve_texels.count;
     for (size_t i = 0; i < nb_elements; i++) {
+        while (s->curve_texels.count % NGLI_SLUG_BAND_TEX_WIDTH >
+               NGLI_SLUG_BAND_TEX_WIDTH - NGLI_SLUG_STROKE_ELEMENT_TEXELS) {
+            if ((ret = push_texel(&s->curve_texels, 0.f, 0.f, 0.f, 0.f)) < 0)
+                goto end;
+        }
+        element_texels[i] = (int32_t)s->curve_texels.count;
+        /* (shape, flags, p0) (p1, p2) (t0, t2) (t1, t3) then the soft edges (p, tangent angle, distance) */
         const struct path2d_stroke_element *e = &elements[i];
-        /* (shape, flags, p0) (p1, p2) (t0, t2) (t1, t3) */
+        const struct path2d_stroke_edge *b = &e->edges[0], *a = &e->edges[1];
         if ((ret = push_texel(&s->curve_texels, (float)e->shape, (float)e->flags, e->p[0].x, e->p[0].y)) < 0 ||
             (ret = push_texel(&s->curve_texels, e->p[1].x, e->p[1].y, e->p[2].x, e->p[2].y)) < 0 ||
             (ret = push_texel(&s->curve_texels, e->t[0].x, e->t[0].y, e->t[2].x, e->t[2].y)) < 0 ||
-            (ret = push_texel(&s->curve_texels, e->t[1].x, e->t[1].y, e->t[3].x, e->t[3].y)) < 0)
-            return ret;
+            (ret = push_texel(&s->curve_texels, e->t[1].x, e->t[1].y, e->t[3].x, e->t[3].y)) < 0 ||
+            (ret = push_texel(&s->curve_texels, b->p.x, b->p.y, atan2f(b->t.y, b->t.x), b->distance)) < 0 ||
+            (ret = push_texel(&s->curve_texels, a->p.x, a->p.y, atan2f(a->t.y, a->t.x), a->distance)) < 0)
+            goto end;
     }
 
     /* About one cell per element, following the bounds aspect ratio */
@@ -764,10 +774,9 @@ static int finalize_stroke_glyph(struct slug *s, struct glyph_entry *glyph)
 
     /* Bucket the elements by cell: counts, then offsets, then indices */
     const size_t nb_cells = (size_t)nx * (size_t)ny;
-    int32_t *cell_offsets = ngli_calloc(nb_cells + 1, sizeof(*cell_offsets));
-    int32_t *cell_fill = ngli_calloc(nb_cells, sizeof(*cell_fill));
-    int32_t *cell_elements = NULL;
-    int32_t (*cell_ranges)[4] = ngli_calloc(NGLI_MAX(nb_elements, 1), sizeof(*cell_ranges));
+    cell_offsets = ngli_calloc(nb_cells + 1, sizeof(*cell_offsets));
+    cell_fill = ngli_calloc(nb_cells, sizeof(*cell_fill));
+    cell_ranges = ngli_calloc(NGLI_MAX(nb_elements, 1), sizeof(*cell_ranges));
     if (!cell_offsets || !cell_fill || !cell_ranges) {
         ret = NGL_ERROR_MEMORY;
         goto end;
@@ -822,7 +831,7 @@ static int finalize_stroke_glyph(struct slug *s, struct glyph_entry *glyph)
         }};
         for (int32_t i = 0; i < count; i++) {
             const int32_t element = cell_elements[cell_offsets[c] + i];
-            const int32_t texel = glyph->curve_start + element * NGLI_SLUG_STROKE_ELEMENT_TEXELS;
+            const int32_t texel = element_texels[element];
             const float tx = (float)(texel % NGLI_SLUG_BAND_TEX_WIDTH);
             const float ty = (float)(texel / NGLI_SLUG_BAND_TEX_WIDTH);
             if ((ret = push_texel(&s->band_texels, tx, ty, 0.f, 0.f)) < 0)
@@ -831,6 +840,7 @@ static int finalize_stroke_glyph(struct slug *s, struct glyph_entry *glyph)
     }
 
 end:
+    ngli_free(element_texels);
     ngli_free(cell_offsets);
     ngli_free(cell_fill);
     ngli_free(cell_elements);

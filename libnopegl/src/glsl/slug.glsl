@@ -367,7 +367,24 @@ float StrokeEnd(vec2 p0, vec2 t, vec2 tj, uint soft, uint bevel, float hw, vec2 
     return soft != 0U ? StrokeEdge(side, t, dx, dy) : step(0.0, side);
 }
 
-float StrokeElementCoverage(vec4 t0, vec4 t1, vec4 t2, vec4 t3, vec2 renderCoord, vec2 dx, vec2 dy, float hw)
+/*
+ * A soft edge near a curve (point, angle of its outward tangent, distance
+ * along the path), applied within a pixel of the curve that does not hold it
+ * (path2d_stroke.h)
+ */
+float StrokeNearEdge(vec4 edge, vec2 renderCoord, vec2 dx, vec2 dy)
+{
+    if (edge.w <= 0.0)
+        return 1.0;
+    vec2 t = vec2(cos(edge.z), sin(edge.z));
+    float units_per_pixel = length(vec2(dot(t, dx), dot(t, dy)));
+    if (edge.w > units_per_pixel)
+        return 1.0;
+    return StrokeEdge(dot(edge.xy - renderCoord, t), t, dx, dy);
+}
+
+float StrokeElementCoverage(vec4 t0, vec4 t1, vec4 t2, vec4 t3, vec4 t4, vec4 t5, vec2 renderCoord, vec2 dx,
+                            vec2 dy, float hw)
 {
     int shape = int(t0.x);
     uint flags = uint(t0.y);
@@ -386,6 +403,7 @@ float StrokeElementCoverage(vec4 t0, vec4 t1, vec4 t2, vec4 t3, vec2 renderCoord
         /* The start is the end of the reversed curve */
         coverage *= StrokeEnd(p0, -t2.xy, -t2.zw, flags & 1U, flags & 4U, hw, dx, dy);
         coverage *= StrokeEnd(p2, t3.xy, t3.zw, flags & 2U, flags & 8U, hw, dx, dy);
+        coverage *= StrokeNearEdge(t4, renderCoord, dx, dy) * StrokeNearEdge(t5, renderCoord, dx, dy);
         return coverage;
     }
 
@@ -473,7 +491,13 @@ float SlugStroke(vec2 renderCoord, vec4 cellTransform, ivec4 glyphData, float hw
                     continue;
                 vec4 t2 = texelFetch(curve_tex, ivec2(loc.x + 2, loc.y), 0);
                 vec4 t3 = texelFetch(curve_tex, ivec2(loc.x + 3, loc.y), 0);
-                coverage = max(coverage, StrokeElementCoverage(t0, t1, t2, t3, renderCoord, dx, dy, hw));
+                vec4 t4 = vec4(-1.0);
+                vec4 t5 = vec4(-1.0);
+                if (int(t0.x) == 0) {
+                    t4 = texelFetch(curve_tex, ivec2(loc.x + 4, loc.y), 0);
+                    t5 = texelFetch(curve_tex, ivec2(loc.x + 5, loc.y), 0);
+                }
+                coverage = max(coverage, StrokeElementCoverage(t0, t1, t2, t3, t4, t5, renderCoord, dx, dy, hw));
             }
         }
     }

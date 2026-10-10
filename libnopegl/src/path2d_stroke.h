@@ -86,11 +86,26 @@ enum path2d_stroke_shape {
 #define NGLI_PATH2D_STROKE_BEVEL_START (1U << 2)
 #define NGLI_PATH2D_STROKE_BEVEL_END   (1U << 3)
 
+/*
+ * A soft edge (butt cap, U-turn) near a curve, reached across smooth
+ * vertices: its point, its unit tangent pointing out of the stroke, and the
+ * length along the path from the curve to it, 0 when the curve holds it,
+ * negative without one. Its anti-aliasing ramp reaches half a pixel inside
+ * the stroke: when the curve holding it is shorter than that, the curves
+ * before it must apply the ramp too, as they cover the rest of it.
+ */
+struct path2d_stroke_edge {
+    struct point p;
+    struct point t;
+    float distance;
+};
+
 struct path2d_stroke_element {
     enum path2d_stroke_shape shape;
     uint32_t flags;
     struct point p[3];
     struct point t[4];
+    struct path2d_stroke_edge edges[2]; /* curves: the nearest soft edges before and after */
 };
 
 NGLI_DECLARE_DARRAY_WITH_NAME(path2d_stroke_element_darray, struct path2d_stroke_element);
