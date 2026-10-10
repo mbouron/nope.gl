@@ -29,6 +29,7 @@
 #include "node_uniform.h"
 #include "path2d.h"
 #include "path2d_dash.h"
+#include "path2d_measure.h"
 #include "path2d_trim.h"
 
 const uint32_t ngli_path2d_node_types[] = {
@@ -902,3 +903,113 @@ const struct node_class ngli_dashpath2d_class = {
     .file      = __FILE__,
 };
 
+/*
+ * The path of a path node at a time, without context: its parameters, and
+ * the ones of the paths it modifies, evaluated at that time
+ */
+static int build_at(struct ngl_node *node, double t, struct path2d *dst)
+{
+    const struct values_src src = {.at_time = 1, .t = t};
+    int ret;
+    switch (node->cls->id) {
+    case NGL_NODE_PATH2D: {
+        const struct path2d_opts *o = node->opts;
+        ngli_path2d_clear(dst);
+        return ngli_path2d_add_svg(dst, o->svg);
+    }
+    case NGL_NODE_RECTPATH2D: {
+        struct rect_values values;
+        if ((ret = get_rect_values(node, &src, &values)) < 0)
+            return ret;
+        return build_rect(&values, dst);
+    }
+    case NGL_NODE_ELLIPSEPATH2D: {
+        struct ellipse_values values;
+        if ((ret = get_ellipse_values(node, &src, &values)) < 0)
+            return ret;
+        return build_ellipse(&values, dst);
+    }
+    case NGL_NODE_POLYSTARPATH2D: {
+        struct polystar_values values;
+        if ((ret = get_polystar_values(node, &src, &values)) < 0)
+            return ret;
+        return build_polystar(&values, dst);
+    }
+    case NGL_NODE_TRIMPATH2D: {
+        const struct trimpath2d_opts *o = node->opts;
+        struct trim_values values;
+        struct path2d source;
+        ngli_path2d_init(&source);
+        if ((ret = get_trim_values(node, &src, &values)) >= 0 && (ret = build_at(o->path, t, &source)) >= 0)
+            ret = build_trim(&values, &source, dst);
+        ngli_path2d_reset(&source);
+        return ret;
+    }
+    case NGL_NODE_DASHPATH2D: {
+        const struct dashpath2d_opts *o = node->opts;
+        float offset;
+        struct path2d source;
+        ngli_path2d_init(&source);
+        if ((ret = get_value(&src, o->offset_node, &o->offset, sizeof(float), &offset)) >= 0 &&
+            (ret = build_at(o->path, t, &source)) >= 0)
+            ret = ngli_path2d_dash(dst, &source, o->intervals.data, o->intervals.count, offset);
+        ngli_path2d_reset(&source);
+        return ret;
+    }
+    default:
+        return NGL_ERROR_INVALID_ARG;
+    }
+}
+
+static int is_path_node(const struct ngl_node *node)
+{
+    for (size_t i = 0; ngli_path2d_node_types[i] != NGLI_NODE_NONE; i++)
+        if (node->cls->id == ngli_path2d_node_types[i])
+            return 1;
+    return 0;
+}
+
+/* The measure of the path of a path node at a time, to reset */
+static int measure_at(struct ngl_node *node, double t, struct path2d_measure *measure)
+{
+    *measure = (struct path2d_measure){0};
+    if (!node || !is_path_node(node))
+        return NGL_ERROR_INVALID_ARG;
+    struct path2d path;
+    ngli_path2d_init(&path);
+    int ret = build_at(node, t, &path);
+    if (ret >= 0)
+        ret = ngli_path2d_measure_init(measure, &path);
+    ngli_path2d_reset(&path);
+    return ret;
+}
+
+NGL_API int ngl_path2d_get_length(struct ngl_node *node, double t, double *length)
+{
+    *length = 0.0;
+    struct path2d_measure measure;
+    int ret = measure_at(node, t, &measure);
+    if (ret >= 0)
+        *length = measure.length;
+    ngli_path2d_measure_reset(&measure);
+    return ret;
+}
+
+NGL_API int ngl_path2d_get_point(struct ngl_node *node, double t, double distance, float *point, float *tangent)
+{
+    struct path2d_measure measure;
+    int ret = measure_at(node, t, &measure);
+    if (ret >= 0) {
+        double p[2], d[2];
+        if (!ngli_path2d_measure_get_point(&measure, distance, p, d)) {
+            ret = NGL_ERROR_INVALID_DATA;
+        } else {
+            point[0] = (float)p[0];
+            point[1] = (float)p[1];
+            tangent[0] = (float)d[0];
+            tangent[1] = (float)d[1];
+        }
+    }
+    ngli_path2d_measure_reset(&measure);
+    return ret;
+}

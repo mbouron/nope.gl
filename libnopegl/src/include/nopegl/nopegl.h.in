@@ -1601,6 +1601,38 @@ NGL_API int ngl_easing_evaluate(const char *name, const double *args, size_t nb_
                                 const double *offsets, double t, double *v);
 
 /**
+ * Length of the path of a path node (Path2D, RectPath2D, EllipsePath2D,
+ * PolystarPath2D, TrimPath2D, DashPath2D) at a given time t, without any
+ * context: its contours one after the other, their closing lines included.
+ *
+ * The parameters of the node, and of the paths it modifies, must be values or
+ * animations.
+ *
+ * @param node    the path node
+ * @param t       the time of its animations
+ * @param length  the length, in path units
+ *
+ * @return 0 on success, NGL_ERROR_* (< 0) on error
+ */
+NGL_API int ngl_path2d_get_length(struct ngl_node *node, double t, double *length);
+
+/**
+ * Point and unit tangent at a distance along the path of a path node at a
+ * given time t, without any context: the contours one after the other, the
+ * distance clamped to the length. See ngl_path2d_get_length().
+ *
+ * @param node      the path node
+ * @param t         the time of its animations
+ * @param distance  the distance from the start of the path, in path units
+ * @param point     the point (x, y)
+ * @param tangent   the unit tangent (x, y), in the direction of the path
+ *
+ * @return 0 on success, NGL_ERROR_INVALID_DATA if the path has no length,
+ *         NGL_ERROR_* (< 0) on other errors
+ */
+NGL_API int ngl_path2d_get_point(struct ngl_node *node, double t, double distance, float *point, float *tangent);
+
+/**
  * Solve an easing for a given value t.
  *
  * @param name      the easing name
