@@ -74,6 +74,29 @@ def drawrect2d_gradient_paint_diagonal(cfg: ngl.SceneCfg):
     return _canvas(cfg, ngl.DrawRect2D(rect=(0, 0, W, H), fill=fill))
 
 
+@test_render(tolerance=3, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def drawrect2d_gradient_paint_ellipse(cfg: ngl.SceneCfg):
+    """Check that elliptical gradients follow the rect's proportions and clamp at their boundary.
+
+    The top ellipse fades to transparent at the edges of a wide rect. The
+    bottom ellipse is off-center with unequal UV radii and keeps color1 outside.
+    """
+    bg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.1, 0.1, 0.15, 1.0)))
+    halo = ngl.GradientPaint(
+        color0=(1.0, 0.9, 0.6), color1=(1.0, 0.9, 0.6), opacity1=0.0, pos0=(0.5, 0.5), mode="ellipse"
+    )
+    spot = ngl.GradientPaint(
+        color0=(0.1, 0.6, 0.9), color1=(0.9, 0.2, 0.3), pos0=(0.3, 0.6), radius=(0.25, 0.4), mode="ellipse"
+    )
+    return _canvas(
+        cfg,
+        bg,
+        ngl.DrawRect2D(rect=(16, 16, W - 32, H / 2 - 24), fill=halo),
+        ngl.DrawRect2D(rect=(16, H / 2 + 8, W - 32, H / 2 - 24), fill=spot),
+    )
+
+
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_gradient4_paint(cfg: ngl.SceneCfg):

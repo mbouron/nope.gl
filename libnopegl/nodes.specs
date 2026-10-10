@@ -596,6 +596,10 @@
       {
         "name": "radial",
         "desc": "radial gradient between the two points"
+      },
+      {
+        "name": "ellipse",
+        "desc": "elliptical gradient centered at pos0"
       }
     ],
     "paint_noise_type": [
@@ -3769,14 +3773,21 @@
           "type": "vec2",
           "default": [0.000000,0.500000],
           "flags": ["live"],
-          "desc": "first gradient point (UV space)"
+          "desc": "first gradient point, or ellipse center (UV space)"
         },
         {
           "name": "pos1",
           "type": "vec2",
           "default": [1.000000,0.500000],
           "flags": ["live"],
-          "desc": "second gradient point (UV space)"
+          "desc": "second gradient point, ignored in ellipse mode (UV space)"
+        },
+        {
+          "name": "radius",
+          "type": "vec2",
+          "default": [0.500000,0.500000],
+          "flags": ["live"],
+          "desc": "horizontal and vertical radii in ellipse mode (UV space)"
         },
         {
           "name": "mode",
