@@ -674,6 +674,34 @@
         "desc": "right to left"
       }
     ],
+    "text2d_effect_target": [
+      {
+        "name": "char",
+        "desc": "characters, white space excluded"
+      },
+      {
+        "name": "word",
+        "desc": "words, a word cut by a line wrap makes two"
+      },
+      {
+        "name": "line",
+        "desc": "lines"
+      },
+      {
+        "name": "text",
+        "desc": "the whole text"
+      }
+    ],
+    "text2d_effect_unit": [
+      {
+        "name": "pixel",
+        "desc": "pixels"
+      },
+      {
+        "name": "part",
+        "desc": "fractions of the part box size"
+      }
+    ],
     "effect2d_bounds": [
       {
         "name": "children",
@@ -3931,6 +3959,13 @@
           "desc": "rectangle (x, y, width, height) the paints are mapped onto; the box, or the lines bounds without box, when width or height is 0"
         },
         {
+          "name": "effects",
+          "type": "node_list",
+          "node_types": ["Text2DEffect"],
+          "flags": [],
+          "desc": "animations of the characters, words and lines, each one moving the letters where the previous ones left them"
+        },
+        {
           "name": "translate",
           "type": "vec2",
           "default": [0.000000,0.000000],
@@ -3993,6 +4028,122 @@
           "default": [0.000000,0.000000],
           "flags": ["live", "node"],
           "desc": "corner radii (x, y) of clip_rect in pixels, for rounded clipping; (0, 0) gives sharp corners. Each radius is clamped to half the corresponding clip_rect side"
+        }
+      ]
+    },
+    "Text2DEffect": {
+      "file": "src/node_text2deffect.c",
+      "params": [
+        {
+          "name": "target",
+          "type": "select",
+          "default": "text",
+          "choices": "text2d_effect_target",
+          "flags": ["live"],
+          "desc": "parts of the text the effect animates each on its own"
+        },
+        {
+          "name": "start",
+          "type": "f64",
+          "default": 0.000000,
+          "flags": ["live"],
+          "desc": "time the effect starts applying, and the start time of the first part"
+        },
+        {
+          "name": "end",
+          "type": "f64",
+          "default": -1.000000,
+          "flags": ["live"],
+          "desc": "time the effect stops applying, negative for never"
+        },
+        {
+          "name": "char_delay",
+          "type": "f64",
+          "default": 0.000000,
+          "flags": ["live"],
+          "desc": "seconds the start time of the parts takes after each character, the white space ones included, the line breaks not"
+        },
+        {
+          "name": "word_delay",
+          "type": "f64",
+          "default": 0.000000,
+          "flags": ["live"],
+          "desc": "seconds the start time of the parts takes after each word"
+        },
+        {
+          "name": "line_delay",
+          "type": "f64",
+          "default": 0.000000,
+          "flags": ["live"],
+          "desc": "seconds the start time of the parts takes after each line"
+        },
+        {
+          "name": "word_delays",
+          "type": "f64_list",
+          "flags": ["live"],
+          "desc": "seconds the start time of the parts takes after each word, word_delay past the end of the list"
+        },
+        {
+          "name": "opacity",
+          "type": "f32",
+          "default": 1.000000,
+          "node_types": ["AnimatedFloat"],
+          "flags": ["live", "node"],
+          "desc": "opacity of the parts; the animations of the effect run in the time elapsed since the start time of each part"
+        },
+        {
+          "name": "translate",
+          "type": "vec2",
+          "default": [0.000000,0.000000],
+          "node_types": ["AnimatedVec2"],
+          "flags": ["live", "node"],
+          "desc": "translation of the parts, in translate_unit"
+        },
+        {
+          "name": "translate_unit",
+          "type": "select",
+          "default": "pixel",
+          "choices": "text2d_effect_unit",
+          "flags": ["live"],
+          "desc": "unit of translate"
+        },
+        {
+          "name": "scale",
+          "type": "vec2",
+          "default": [1.000000,1.000000],
+          "node_types": ["AnimatedVec2"],
+          "flags": ["live", "node"],
+          "desc": "scale factors of the parts around the anchor"
+        },
+        {
+          "name": "rotation",
+          "type": "f32",
+          "default": 0.000000,
+          "node_types": ["AnimatedFloat"],
+          "flags": ["live", "node"],
+          "desc": "rotation of the parts around the anchor, in degrees"
+        },
+        {
+          "name": "anchor",
+          "type": "vec2",
+          "default": [0.000000,0.000000],
+          "flags": ["live"],
+          "desc": "pivot of the scale and rotation, offset from the origin of the parts in fractions of their box size; the origin is the horizontal center of a part on its baseline, the center of the whole text"
+        },
+        {
+          "name": "clip",
+          "type": "bool",
+          "default": 0,
+          "flags": ["live"],
+          "desc": "whether the parts are clipped by clip_rect"
+        },
+        {
+          "name": "clip_rect",
+          "type": "vec4",
+          "default": [0.000000,0.000000,1.000000,1.000000],
+          "node_types": ["AnimatedVec4"],
+          "flags": ["live", "node"],
+          "desc": "clipping window (x, y, width, height) of the parts in fractions of their box, staying where the box is at rest while the parts move"
         }
       ]
     },

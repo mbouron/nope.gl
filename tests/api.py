@@ -242,6 +242,13 @@ def api_animation_keyframes_empty():
         assert False
 
 
+def api_text2d_effect_animations():
+    """The animations of a text effect only accept animated values: they run in the time of each part."""
+    effect = ngl.Text2DEffect()
+    assert effect.set_opacity(ngl.AnimatedFloat([ngl.AnimKeyFrameFloat(0, 1)])) == 0
+    assert effect.set_opacity(ngl.UniformFloat(0.5)) != 0
+
+
 def api_timerange_inverted(width=16, height=16):
     """A timerange with start > end is empty."""
     black = (0, 0, 0, 255)

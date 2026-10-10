@@ -28,16 +28,23 @@ const vec2 corners[] = vec2[](
 
 void ngli_vertex()
 {
-    /* The glyph quad in em, with an anti-aliasing fringe of a pixel */
+    /*
+     * The glyph quad in em, with an anti-aliasing fringe of a pixel, then
+     * moved by the effects. The paints stay on the glyph as it moves.
+     */
     float size = ngli_glyph_origin.z;
-    float margin = ngli_margin / size;
+    float margin = ngli_margin * ngli_glyph_part_offset.w / size;
     vec2 em = mix(ngli_glyph_rect.xy - margin, ngli_glyph_rect.zw + margin, corners[ngl_vertex_index]);
-    vec2 local_pos = ngli_glyph_origin.xy + em * size;
+    vec2 rest_pos = ngli_glyph_origin.xy + em * size;
+    vec2 local_pos = mat2(ngli_glyph_part_matrix) * rest_pos + ngli_glyph_part_offset.xy;
     ngli_v_em = em;
     ngli_v_hw = ngli_glyph_origin.w;
     ngli_v_fill_band = ngli_glyph_fill_band;
     ngli_v_stroke_band = ngli_glyph_stroke_band;
     ngli_v_fill_glyph = ngli_glyph_fill_glyph;
     ngli_v_stroke_glyph = ngli_glyph_stroke_glyph;
-    ngli_emit_vertex(local_pos, (local_pos - ngli_paint_rect.xy) / ngli_paint_rect.zw);
+    ngli_v_part_pos = local_pos;
+    ngli_v_part_opacity = ngli_glyph_part_offset.z;
+    ngli_v_part_clip = ngli_glyph_part_clip;
+    ngli_emit_vertex(local_pos, (rest_pos - ngli_paint_rect.xy) / ngli_paint_rect.zw);
 }

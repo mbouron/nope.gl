@@ -359,6 +359,7 @@ NGL_API void ngl_scene_unrefp(struct ngl_scene **sp);
 #define NGL_NODE_RECTPATH2D             NGLI_FOURCC('R','P','2','D')
 #define NGL_NODE_TRIMPATH2D             NGLI_FOURCC('T','P','2','D')
 #define NGL_NODE_TEXT2D                 NGLI_FOURCC('T','x','2','D')
+#define NGL_NODE_TEXT2DEFFECT           NGLI_FOURCC('T','2','F','X')
 #define NGL_NODE_EFFECT2D               NGLI_FOURCC('E','f','2','D')
 #define NGL_NODE_EFFECT2DSHADER         NGLI_FOURCC('E','2','S','h')
 #define NGL_NODE_MASKTEXTURE            NGLI_FOURCC('M','T','e','x')

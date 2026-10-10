@@ -1,0 +1,71 @@
+/*
+ * Copyright 2026 Matthieu Bouron <matthieu.bouron@gmail.com>
+ *
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+#ifndef NODE_TEXT2DEFFECT_H
+#define NODE_TEXT2DEFFECT_H
+
+#include <stdint.h>
+
+#include "text2d_layout.h"
+#include "libnopeutil/darray.h"
+
+struct ngl_node;
+
+#define NGLI_TEXT2D_NO_PART UINT32_MAX
+
+/* Coordinate of the unbounded clip window sides */
+#define NGLI_TEXT2D_UNBOUNDED 1e30f
+
+/* A character, a word, a line or the whole text, as an effect animates it */
+struct text2d_part {
+    float box[4];    /* x0, y0, x1, y1 at rest, in the local space of the text */
+    float origin[2]; /* pivot of the transforms before the anchor offset */
+    double start;    /* time its animation starts */
+};
+
+/* Transform, opacity and clip window of a part, or of a glyph under several effects */
+struct text2d_part_state {
+    float matrix[4]; /* column-major: position = matrix * position at rest + offset */
+    float offset[2];
+    float opacity;
+    float clip[4];   /* x0, y0, x1, y1 */
+};
+
+NGLI_DECLARE_DARRAY_WITH_NAME(text2d_part_darray, struct text2d_part);
+NGLI_DECLARE_DARRAY_WITH_NAME(text2d_glyph_part_darray, uint32_t);
+
+struct text2d_parts {
+    struct text2d_part_darray parts; /* in logical order */
+    struct text2d_glyph_part_darray glyph_parts; /* part of each layout glyph, NGLI_TEXT2D_NO_PART for none */
+};
+
+void ngli_text2d_parts_reset(struct text2d_parts *s);
+
+void ngli_text2d_part_state_init(struct text2d_part_state *s);
+void ngli_text2d_part_state_apply(struct text2d_part_state *s, const struct text2d_part_state *effect);
+
+int ngli_text2deffect_is_active(const struct ngl_node *node, double t);
+int ngli_text2deffect_get_parts(const struct ngl_node *node, const struct text2d_layout *layout,
+                                const float *box, struct text2d_parts *dst);
+int ngli_text2deffect_get_state(struct ngl_node *node, const struct text2d_part *part, double t,
+                                struct text2d_part_state *dst);
+
+#endif

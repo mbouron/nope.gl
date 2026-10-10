@@ -105,6 +105,7 @@ enum class NGLNodeType(val type: Int) {
     RECTPATH2D(fourCharacters('R', 'P', '2', 'D')),
     TRIMPATH2D(fourCharacters('T', 'P', '2', 'D')),
     TEXT2D(fourCharacters('T', 'x', '2', 'D')),
+    TEXT2DEFFECT(fourCharacters('T', '2', 'F', 'X')),
     EFFECT2D(fourCharacters('E', 'f', '2', 'D')),
     EFFECT2DSHADER(fourCharacters('E', '2', 'S', 'h')),
     EVALFLOAT(fourCharacters('E', 'v', 'f', '1')),

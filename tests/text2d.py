@@ -201,3 +201,136 @@ def text2d_transform_clip(cfg: ngl.SceneCfg):
                    valign="center", fill=_color(_RED), clip_rect=(40, 150, 176, 70), clip_corner_radius=(20, 20),
                    opacity=0.7),
     )
+
+
+def _anim_f(*keyframes):
+    return ngl.AnimatedFloat([ngl.AnimKeyFrameFloat(t, v, easing) for t, v, easing in keyframes])
+
+
+def _anim_v2(*keyframes):
+    return ngl.AnimatedVec2([ngl.AnimKeyFrameVec2(t, v, easing) for t, v, easing in keyframes])
+
+
+def _anim_v4(*keyframes):
+    return ngl.AnimatedVec4([ngl.AnimKeyFrameVec4(t, v, easing) for t, v, easing in keyframes])
+
+
+@test_render(keyframes=(0.1, 0.4, 0.8, 1.6), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_effect_targets(cfg: ngl.SceneCfg):
+    """Characters rising, words scaling up, lines revealed through their clip window, the text turning"""
+    rise = ngl.Text2DEffect(
+        target="char",
+        char_delay=0.1,
+        opacity=_anim_f((0, 0, "linear"), (0.3, 1, "linear")),
+        translate=_anim_v2((0, (0, 1), "linear"), (0.4, (0, 0), "back_out")),
+        translate_unit="part",
+    )
+    grow = ngl.Text2DEffect(
+        target="word",
+        word_delay=0.4,
+        scale=_anim_v2((0, (0, 0), "linear"), (0.5, (1, 1), "back_out")),
+    )
+    reveal = ngl.Text2DEffect(
+        target="line",
+        line_delay=0.3,
+        clip=True,
+        clip_rect=_anim_v4((0, (0, 0, 0, 1), "linear"), (0.6, (0, 0, 1, 1), "linear")),
+    )
+    turn = ngl.Text2DEffect(
+        target="text",
+        rotation=_anim_f((0, -90, "linear"), (1.2, 0, "elastic_out")),
+        opacity=_anim_f((0, 0, "linear"), (0.4, 1, "linear")),
+    )
+    texts = [
+        dict(text="Rise", font_size=36, effects=[rise]),
+        dict(text="two words", font_size=24, effects=[grow]),
+        dict(text="one\ntwo\nthree", font_size=20, effects=[reveal]),
+        dict(text="Turn", font_size=36, effects=[turn]),
+    ]
+    draws = [
+        ngl.Text2D(font_faces=_fonts(_LATIN), box=_tile_box(i), halign="center", valign="center", fill=_color(_WHITE),
+                   **kwargs)
+        for i, kwargs in enumerate(texts)
+    ]
+    return _canvas(cfg, *draws, duration=2.0)
+
+
+@test_render(keyframes=(0.2, 0.6, 1.0, 1.4), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_effect_timing(cfg: ngl.SceneCfg):
+    """Reversed stagger, per word delays, right-to-left order, stacked effects on a stroked text, effect end"""
+    fade_in = lambda: _anim_f((0, 0, "linear"), (0.25, 1, "linear"))
+    reversed_chars = ngl.Text2DEffect(target="char", start=0.5, char_delay=-0.1, opacity=fade_in())
+    word_times = ngl.Text2DEffect(target="word", word_delays=[0.2, 0.7], word_delay=0.1, opacity=fade_in())
+    arabic_chars = ngl.Text2DEffect(target="char", char_delay=0.15, opacity=fade_in())
+    wobble = ngl.Text2DEffect(
+        target="char",
+        char_delay=0.1,
+        rotation=_anim_f((0, -40, "linear"), (0.5, 0, "back_out")),
+        scale=_anim_v2((0, (0.3, 0.3), "linear"), (0.5, (1, 1), "back_out")),
+    )
+    slide = ngl.Text2DEffect(
+        target="line",
+        translate=_anim_v2((0, (-1, 0), "linear"), (1, (0, 0), "back_out")),
+        translate_unit="part",
+        clip=True,
+        clip_rect=(-0.05, -0.1, 1.1, 1.2),
+    )
+    dim = ngl.Text2DEffect(end=1.2, opacity=0.4)
+    stroke = ngl.Stroke2D(paint=_color(_BLUE), width=2, join="round")
+    draws = [
+        ngl.Text2D(text="reversed", font_faces=_fonts(_LATIN), font_size=26, box=_tile_box(0), halign="center",
+                   valign="center", fill=_color(_WHITE), effects=[reversed_chars]),
+        ngl.Text2D(text="one two three four", font_faces=_fonts(_LATIN), font_size=20, box=_tile_box(1),
+                   halign="center", valign="center", fill=_color(_WHITE), effects=[word_times]),
+        ngl.Text2D(text="مرحبا بالعالم", font_faces=_fonts(_ARABIC), font_size=24, box=_tile_box(2),
+                   halign="center", valign="center", fill=_color(_WHITE), effects=[arabic_chars]),
+        ngl.Text2D(text="Stack", font_faces=_fonts(_LATIN), font_size=40, box=_tile_box(3), halign="center",
+                   valign="center", fill=_color(_RED), stroke=stroke, effects=[wobble, slide, dim]),
+    ]
+    return _canvas(cfg, *draws, duration=2.0)
+
+
+@test_render(keyframes=(0.25, 1.0), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_line_ends(cfg: ngl.SceneCfg):
+    """Centered lines ending with spaces counting in their width, lines ended by a line separator or the box
+    hanging theirs, and the characters of a word line, spaces included, appearing one after the other"""
+    def appear():
+        return ngl.Text2DEffect(target="char", char_delay=0.05, opacity=_anim_f((0, 0, "linear"), (0.01, 1, "linear")))
+
+    texts = [
+        dict(text="one  \ntwo\nthree   "),
+        dict(text="one  \u2028two\u2028three   "),
+        dict(text="one two three four", box=_tile_box(2)[:2] + (60, _tile_box(2)[3])),
+        dict(text="a b  c   d", effects=[appear()]),
+    ]
+    draws = [
+        ngl.Text2D(font_faces=_fonts(_LATIN), font_size=20, halign="center", valign="center", fill=_color(_WHITE),
+                   **{"box": _tile_box(i), **kwargs})
+        for i, kwargs in enumerate(texts)
+    ]
+    return _canvas(cfg, *draws, duration=1.0)
+
+
+@test_render(keyframes=(0.3, 0.6, 1.2), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_effect_line_height(cfg: ngl.SceneCfg):
+    """Lines rising into the box of their letters, spaced apart then overlapping"""
+    def rise():
+        return ngl.Text2DEffect(
+            target="line",
+            line_delay=0.2,
+            translate=_anim_v2((0, (0, 1), "linear"), (0.6, (0, 0), "quadratic_out")),
+            translate_unit="part",
+            clip=True,
+            clip_rect=(0, 0, 1, 1),
+        )
+
+    draws = [
+        ngl.Text2D(text="one\ntwo\nthree", font_faces=_fonts(_LATIN), font_size=24, box=_tile_box(i),
+                   halign="center", valign="center", line_height=line_height, fill=_color(_WHITE), effects=[rise()])
+        for i, line_height in enumerate((1.6, 0.7))
+    ]
+    return _canvas(cfg, *draws, duration=1.5)

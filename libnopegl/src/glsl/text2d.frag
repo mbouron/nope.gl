@@ -20,11 +20,13 @@
  */
 
 #include slug.glsl
+#include text2d_part.glsl
 
 /*
  * Coverages of the glyph fill and stroke, in em. The inside and outside stroke
  * alignments keep the part of a centered stroke of twice the width inside or
- * outside the fill.
+ * outside the fill. The effects scale the composite with their opacity and
+ * the anti-aliased coverage of their clip window.
  */
 ngli_coverage_info ngli_coverage()
 {
@@ -39,5 +41,6 @@ ngli_coverage_info ngli_coverage()
             stroke *= 1.0 - fill;
     }
 
-    return ngli_coverage_info(ngli_fill_visible != 0 ? fill : 0.0, stroke, 1.0);
+    float alpha = text2d_part_alpha(ngli_v_part_pos, ngli_v_part_clip, ngli_v_part_opacity);
+    return ngli_coverage_info(ngli_fill_visible != 0 ? fill : 0.0, stroke, alpha);
 }

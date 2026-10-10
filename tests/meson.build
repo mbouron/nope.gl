@@ -63,6 +63,7 @@ foreach backend : backends
     'animation_keyframes_editing_order',
     'animation_keyframes_editing_live',
     'animation_keyframes_empty',
+    'text2d_effect_animations',
     'timerange_inverted',
     'timerange_once_reentry',
     'timerange_loop_prefetch',
@@ -626,6 +627,10 @@ foreach backend : backends
     'paints',
     'animated',
     'transform_clip',
+    'effect_targets',
+    'effect_timing',
+    'effect_line_height',
+    'line_ends',
   ]
 
   tests_drawrect2d = [
