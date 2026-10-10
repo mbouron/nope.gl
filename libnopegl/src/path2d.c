@@ -737,6 +737,103 @@ int ngli_path2d_add_svg(struct path2d *s, const char *svg)
     return ret;
 }
 
+static size_t get_verb_points(enum path2d_verb verb)
+{
+    switch (verb) {
+    case NGLI_PATH2D_VERB_MOVE:
+    case NGLI_PATH2D_VERB_LINE:  return 1;
+    case NGLI_PATH2D_VERB_QUAD:  return 2;
+    case NGLI_PATH2D_VERB_CUBIC: return 3;
+    default:                     return 0;
+    }
+}
+
+/* The control points of a segment from p0 as a cubic (degree elevation) */
+static void elevate(enum path2d_verb verb, struct point p0, const struct point *p, struct point *dst)
+{
+    switch (verb) {
+    case NGLI_PATH2D_VERB_LINE:
+        dst[0] = (struct point){p0.x + (p[0].x - p0.x) / 3.f, p0.y + (p[0].y - p0.y) / 3.f};
+        dst[1] = (struct point){p0.x + (p[0].x - p0.x) * 2.f / 3.f, p0.y + (p[0].y - p0.y) * 2.f / 3.f};
+        dst[2] = p[0];
+        break;
+    case NGLI_PATH2D_VERB_QUAD:
+        dst[0] = (struct point){p0.x + (p[0].x - p0.x) * 2.f / 3.f, p0.y + (p[0].y - p0.y) * 2.f / 3.f};
+        dst[1] = (struct point){p[1].x + (p[0].x - p[1].x) * 2.f / 3.f, p[1].y + (p[0].y - p[1].y) * 2.f / 3.f};
+        dst[2] = p[1];
+        break;
+    default:
+        memcpy(dst, p, 3 * sizeof(*dst));
+        break;
+    }
+}
+
+static int is_drawing(enum path2d_verb verb)
+{
+    return verb == NGLI_PATH2D_VERB_LINE || verb == NGLI_PATH2D_VERB_QUAD || verb == NGLI_PATH2D_VERB_CUBIC;
+}
+
+static struct point lerp(struct point a, struct point b, float t)
+{
+    return (struct point){a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t};
+}
+
+int ngli_path2d_interpolate(struct path2d *dst, const struct path2d *a, const struct path2d *b, float t)
+{
+    ngli_path2d_clear(dst);
+    if (a->verbs.count != b->verbs.count)
+        return NGL_ERROR_INVALID_DATA;
+
+    const struct point *pa = a->points.data, *pb = b->points.data;
+    size_t ia = 0, ib = 0;
+    struct point ca = {0}, cb = {0}; /* current points */
+    struct point sa = {0}, sb = {0}; /* contour starts */
+    int ret = 0;
+    for (size_t i = 0; i < a->verbs.count && ret >= 0; i++) {
+        const enum path2d_verb va = a->verbs.data[i], vb = b->verbs.data[i];
+        if (va != vb && !(is_drawing(va) && is_drawing(vb))) {
+            ret = NGL_ERROR_INVALID_DATA;
+            break;
+        }
+        if (va == NGLI_PATH2D_VERB_CLOSE) {
+            ret = ngli_path2d_close(dst);
+            ca = sa;
+            cb = sb;
+            continue;
+        }
+        const size_t na = get_verb_points(va), nb = get_verb_points(vb);
+        if (va == vb) {
+            struct point p[3];
+            for (size_t k = 0; k < na; k++)
+                p[k] = lerp(pa[ia + k], pb[ib + k], t);
+            switch (va) {
+            case NGLI_PATH2D_VERB_MOVE:  ret = ngli_path2d_move_to(dst, p[0].x, p[0].y); break;
+            case NGLI_PATH2D_VERB_LINE:  ret = ngli_path2d_line_to(dst, p[0].x, p[0].y); break;
+            case NGLI_PATH2D_VERB_QUAD:  ret = ngli_path2d_quad_to(dst, p[0].x, p[0].y, p[1].x, p[1].y); break;
+            default: ret = ngli_path2d_cubic_to(dst, p[0].x, p[0].y, p[1].x, p[1].y, p[2].x, p[2].y); break;
+            }
+        } else {
+            struct point ea[3], eb[3], p[3];
+            elevate(va, ca, &pa[ia], ea);
+            elevate(vb, cb, &pb[ib], eb);
+            for (size_t k = 0; k < 3; k++)
+                p[k] = lerp(ea[k], eb[k], t);
+            ret = ngli_path2d_cubic_to(dst, p[0].x, p[0].y, p[1].x, p[1].y, p[2].x, p[2].y);
+        }
+        ca = pa[ia + na - 1];
+        cb = pb[ib + nb - 1];
+        if (va == NGLI_PATH2D_VERB_MOVE) {
+            sa = ca;
+            sb = cb;
+        }
+        ia += na;
+        ib += nb;
+    }
+    if (ret < 0)
+        ngli_path2d_clear(dst);
+    return ret;
+}
+
 void ngli_path2d_transform(struct path2d *s, const float *m)
 {
     for (size_t i = 0; i < s->points.count; i++) {

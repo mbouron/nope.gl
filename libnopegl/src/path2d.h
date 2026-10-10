@@ -153,6 +153,14 @@ int ngli_path2d_add_svg(struct path2d *s, const char *svg);
 
 void ngli_path2d_transform(struct path2d *s, const float *matrix);
 
+/*
+ * Interpolate two paths of the same structure, t = 0 giving a and t = 1 b:
+ * the same contours, of the same numbers of segments, closed alike. Segments
+ * of different kinds are both elevated to cubics. Return
+ * NGL_ERROR_INVALID_DATA, dst empty, when the structures differ.
+ */
+int ngli_path2d_interpolate(struct path2d *dst, const struct path2d *a, const struct path2d *b, float t);
+
 /* Tight bounds (x0, y0, x1, y1); return 0 if the path has no point */
 int ngli_path2d_get_bounds(const struct path2d *s, float *bounds);
 

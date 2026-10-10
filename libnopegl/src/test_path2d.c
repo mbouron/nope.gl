@@ -883,6 +883,49 @@ static void test_dash(void)
     ngli_path2d_reset(&p);
 }
 
+static void test_interpolate(void)
+{
+    struct path2d a, b, m;
+    ngli_path2d_init(&a);
+    ngli_path2d_init(&b);
+    ngli_path2d_init(&m);
+
+    /* The same verbs: the points interpolated */
+    CHECK(parse(&a, "M0 0 L10 0 L10 10 Z") == 0);
+    CHECK(parse(&b, "M0 0 L20 0 L20 20 Z") == 0);
+    CHECK(ngli_path2d_interpolate(&m, &a, &b, 0.5f) == 0);
+    CHECK_VERBS(&m, "MLLZ");
+    CHECK_POINTS(&m, 0.f, 0.f, 15.f, 0.f, 15.f, 15.f);
+    /* Extrapolated past the ends */
+    CHECK(ngli_path2d_interpolate(&m, &a, &b, 2.f) == 0);
+    CHECK_POINTS(&m, 0.f, 0.f, 30.f, 0.f, 30.f, 30.f);
+
+    /* A line and a cubic: the line elevated, a point a third and two thirds of the way */
+    CHECK(parse(&a, "M0 0 L30 0") == 0);
+    CHECK(parse(&b, "M0 0 C0 30 30 30 30 0") == 0);
+    CHECK(ngli_path2d_interpolate(&m, &a, &b, 0.f) == 0);
+    CHECK_VERBS(&m, "MC");
+    CHECK_POINTS(&m, 0.f, 0.f, 10.f, 0.f, 20.f, 0.f, 30.f, 0.f);
+    CHECK(ngli_path2d_interpolate(&m, &a, &b, 1.f) == 0);
+    CHECK_POINTS(&m, 0.f, 0.f, 0.f, 30.f, 30.f, 30.f, 30.f, 0.f);
+    /* A quadratic elevated: the same curve */
+    CHECK(parse(&a, "M0 0 Q15 30 30 0") == 0);
+    CHECK(ngli_path2d_interpolate(&m, &a, &b, 0.f) == 0);
+    CHECK_POINTS(&m, 0.f, 0.f, 10.f, 20.f, 20.f, 20.f, 30.f, 0.f);
+
+    /* Different structures */
+    CHECK(parse(&a, "M0 0 L10 0 Z") == 0);
+    CHECK(parse(&b, "M0 0 L10 0 L10 10") == 0);
+    CHECK(ngli_path2d_interpolate(&m, &a, &b, 0.5f) == NGL_ERROR_INVALID_DATA);
+    CHECK(ngli_path2d_is_empty(&m));
+    CHECK(parse(&b, "M0 0 L10 0 M5 5") == 0);
+    CHECK(ngli_path2d_interpolate(&m, &a, &b, 0.5f) == NGL_ERROR_INVALID_DATA);
+
+    ngli_path2d_reset(&a);
+    ngli_path2d_reset(&b);
+    ngli_path2d_reset(&m);
+}
+
 int main(void)
 {
     test_builder();
@@ -896,6 +939,7 @@ int main(void)
     test_trim();
     test_measure();
     test_dash();
+    test_interpolate();
     if (nb_failures)
         fprintf(stderr, "%d failure(s)\n", nb_failures);
     return nb_failures ? 1 : 0;
