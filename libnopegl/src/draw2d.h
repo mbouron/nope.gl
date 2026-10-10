@@ -37,6 +37,7 @@ struct ngli_mat4;
 struct ngli_pipeline;
 struct paint_info;
 struct stroke2d_info;
+struct buffer_resource;
 struct texture_resource;
 
 /*
@@ -73,6 +74,9 @@ struct draw2d_params {
     size_t nb_textures;
     const struct ngpu_pgcraft_iovar *varyings;
     size_t nb_varyings;
+    /* Node vertex buffers, bound with ngli_draw2d_set_vertex_resource() */
+    const struct ngpu_pgcraft_vertex_buffer_layout *vertex_buffer_layouts;
+    size_t nb_vertex_buffer_layouts;
 };
 
 /* Transform of the fill paint content */
@@ -136,6 +140,10 @@ int ngli_draw2d_prepare(struct draw2d *s, const struct ngpu_rendertarget_layout 
 /* Bind a node texture declared in draw2d_params.textures */
 int ngli_draw2d_set_texture_resource(struct draw2d *s, const char *name,
                                      const struct texture_resource *resource);
+
+/* Bind the node vertex buffer holding the attribute name */
+int ngli_draw2d_set_vertex_resource(struct draw2d *s, const char *name,
+                                    const struct buffer_resource *resource);
 
 /* vert_data and frag_data hold the node fields of each stage */
 int ngli_draw2d_draw(struct draw2d *s, const struct draw2d_state *state,

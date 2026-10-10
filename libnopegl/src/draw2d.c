@@ -511,16 +511,18 @@ static int craft_program(struct draw2d *s, const struct ngl_node *node, const st
         return ret;
 
     const struct ngpu_pgcraft_params crafter_params = {
-        .program_label    = params->label,
-        .vert_base        = ngli_bstr_strptr(vert),
-        .frag_base        = s->frag_shader,
-        .textures         = textures->data,
-        .nb_textures      = textures->count,
-        .blocks           = blocks->data,
-        .nb_blocks        = blocks->count,
-        .vert_out_vars    = s->shader.varyings.data,
-        .nb_vert_out_vars = s->shader.varyings.count,
-        .nb_frag_output   = fill_paint ? fill_paint->color_output_count : 0,
+        .program_label            = params->label,
+        .vert_base                = ngli_bstr_strptr(vert),
+        .frag_base                = s->frag_shader,
+        .textures                 = textures->data,
+        .nb_textures              = textures->count,
+        .blocks                   = blocks->data,
+        .nb_blocks                = blocks->count,
+        .vertex_buffer_layouts    = params->vertex_buffer_layouts,
+        .nb_vertex_buffer_layouts = params->nb_vertex_buffer_layouts,
+        .vert_out_vars            = s->shader.varyings.data,
+        .nb_vert_out_vars         = s->shader.varyings.count,
+        .nb_frag_output           = fill_paint ? fill_paint->color_output_count : 0,
     };
 
     s->crafter = ngpu_pgcraft_create(gpu_ctx);
@@ -691,6 +693,14 @@ int ngli_draw2d_set_texture_resource(struct draw2d *s, const char *name, const s
         return NGL_ERROR_NOT_FOUND;
     const struct ngpu_pgcraft_texture_infos infos = ngpu_pgcraft_get_texture_infos(s->crafter);
     return ngli_pipeline_set_texture_source(s->pipeline, infos.infos[image].sampler_index, resource);
+}
+
+int ngli_draw2d_set_vertex_resource(struct draw2d *s, const char *name, const struct buffer_resource *resource)
+{
+    const int32_t index = ngpu_pgcraft_get_vertex_buffer_index(s->crafter, name);
+    if (index < 0)
+        return NGL_ERROR_NOT_FOUND;
+    return ngli_pipeline_set_vertex_source(s->pipeline, index, resource);
 }
 
 static int push_block_data(struct draw2d *s, int32_t index, size_t size,
