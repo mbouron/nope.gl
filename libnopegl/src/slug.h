@@ -29,6 +29,7 @@ struct ngl_ctx;
 struct ngpu_texture;
 struct path;
 struct path2d_quad;
+struct path2d_stroke_element;
 struct slug;
 
 #define NGLI_SLUG_FLAG_PATH_AUTO_CLOSE (1 << 0)
@@ -59,6 +60,13 @@ struct ngpu_texture *ngli_slug_get_band_texture(const struct slug *s);
  * bounds. Returns the glyph index (>=0) or a negative error code.
  */
 int ngli_slug_add_curves(struct slug *s, const struct path2d_quad *curves, size_t nb_curves);
+
+/*
+ * Add a stroke made of stroke elements of the given half width, rendered with
+ * SlugStroke(). Returns the glyph index (>=0) or a negative error code.
+ */
+int ngli_slug_add_stroke(struct slug *s, const struct path2d_stroke_element *elements, size_t nb_elements,
+                         float half_width);
 
 /* Remove the glyphs, keeping the textures for the next finalize */
 void ngli_slug_clear(struct slug *s);

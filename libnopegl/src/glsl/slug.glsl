@@ -317,3 +317,165 @@ vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool need
     float sign = coverage > 0.5 ? 1.0 : -1.0;
     return vec2(coverage, sign * minDist);
 }
+
+/*
+ * Strokes: the maximum coverage of the stroke elements (curve bands, disks,
+ * convex polygons) of the grid cells around the fragment.
+ */
+
+/*
+ * Anti-aliased coverage on the inner side of an edge on the stroke boundary,
+ * sd being the signed distance to it (positive inside) along the unit normal
+ * n, in render units; dx and dy are the render coordinates derivatives.
+ */
+float StrokeEdge(float sd, vec2 n, vec2 dx, vec2 dy)
+{
+    float units_per_pixel = length(vec2(dot(n, dx), dot(n, dy)));
+    return clamp(sd / max(units_per_pixel, 1e-20) + 0.5, 0.0, 1.0);
+}
+
+/*
+ * Side of the normal at p0 of the unit tangent t, where elements meet inside
+ * the stroke: the elements on both sides evaluate this same expression on
+ * the same point and tangent, negated on one side, so that they always cover
+ * the normal together, whatever the rounding.
+ */
+float StrokeSeam(vec2 p0, vec2 t)
+{
+    return dot(-p0, t);
+}
+
+/*
+ * Bevel of a join at the origin from the tangent ta to the tangent tb: the
+ * side of the line between the ends of the outer edges, at hw cos(turn / 2)
+ * from the vertex, d being the position relative to the vertex.
+ */
+float StrokeBevel(vec2 d, vec2 ta, vec2 tb, float hw, vec2 dx, vec2 dy)
+{
+    float side = ta.x * tb.y - ta.y * tb.x > 0.0 ? -1.0 : 1.0;
+    vec2 n = normalize(side * vec2(-ta.y - tb.y, ta.x + tb.x));
+    float dist = hw * sqrt(max((1.0 + dot(ta, tb)) * 0.5, 0.0));
+    return StrokeEdge(dist - dot(d, n), n, dx, dy);
+}
+
+/* Coverage past the normal at p0 of the end of a curve with tangent t */
+float StrokeEnd(vec2 p0, vec2 t, vec2 tj, uint soft, uint bevel, float hw, vec2 dx, vec2 dy)
+{
+    if (bevel != 0U)
+        return StrokeBevel(-p0, t, tj, hw, dx, dy);
+    float side = -StrokeSeam(p0, t);
+    return soft != 0U ? StrokeEdge(side, t, dx, dy) : step(0.0, side);
+}
+
+float StrokeElementCoverage(vec4 t0, vec4 t1, vec4 t2, vec4 t3, vec2 renderCoord, vec2 dx, vec2 dy, float hw)
+{
+    int shape = int(t0.x);
+    uint flags = uint(t0.y);
+    vec2 p0 = t0.zw - renderCoord;
+
+    if (shape == 0) {
+        /*
+         * Curve band, between the normals at its ends; the second difference
+         * comes from the points before their translation rounds them.
+         */
+        vec2 p2 = t1.zw - renderCoord;
+        vec2 q = BezierClosestPoint(p0, t1.xy - renderCoord, p2, t0.zw - 2.0 * t1.xy + t1.zw);
+        float dist = length(q);
+        vec2 n = dist > 0.0 ? -q / dist : vec2(1.0, 0.0);
+        float coverage = StrokeEdge(hw - dist, n, dx, dy);
+        /* The start is the end of the reversed curve */
+        coverage *= StrokeEnd(p0, -t2.xy, -t2.zw, flags & 1U, flags & 4U, hw, dx, dy);
+        coverage *= StrokeEnd(p2, t3.xy, t3.zw, flags & 2U, flags & 8U, hw, dx, dy);
+        return coverage;
+    }
+
+    if (shape == 1) {
+        /* Disk */
+        float dist = length(p0);
+        vec2 n = dist > 0.0 ? -p0 / dist : vec2(1.0, 0.0);
+        return StrokeEdge(hw - dist, n, dx, dy);
+    }
+
+    if (shape == 2) {
+        /*
+         * Miter join: the wedge past the end of the curve before and before
+         * the start of the curve after, within the outer edges of both
+         */
+        vec2 ta = t2.xy;
+        vec2 tb = t3.xy;
+        float coverage = step(0.0, StrokeSeam(p0, ta)) * step(0.0, -StrokeSeam(p0, tb));
+        float side = ta.x * tb.y - ta.y * tb.x > 0.0 ? -1.0 : 1.0;
+        vec2 na = side * vec2(-ta.y, ta.x);
+        vec2 nb = side * vec2(-tb.y, tb.x);
+        return coverage * StrokeEdge(hw - dot(-p0, na), na, dx, dy) * StrokeEdge(hw - dot(-p0, nb), nb, dx, dy);
+    }
+
+    if (shape == 3) {
+        /* Square cap: half a width past the contour end */
+        vec2 t = t2.xy;
+        vec2 nt = vec2(-t.y, t.x);
+        float along = StrokeSeam(p0, t);
+        float across = dot(-p0, nt);
+        float coverage = step(0.0, along) * StrokeEdge(hw - along, t, dx, dy);
+        return coverage * StrokeEdge(hw - abs(across), across >= 0.0 ? nt : -nt, dx, dy);
+    }
+
+    /* Axis aligned square */
+    vec2 d = -p0;
+    return StrokeEdge(hw - abs(d.x), vec2(1.0, 0.0), dx, dy) * StrokeEdge(hw - abs(d.y), vec2(0.0, 1.0), dx, dy);
+}
+
+/*
+ * Whether the element of the first two texels t0 and t1 can cover the
+ * fragment, fringe being its reach: its bounds are those of the elements in
+ * the cells (slug.c), the miter joins aside, their tips depending on the
+ * tangents.
+ */
+bool StrokeElementReaches(vec4 t0, vec4 t1, vec2 renderCoord, vec2 fringe, float hw)
+{
+    int shape = int(t0.x);
+    if (shape == 2)
+        return true;
+    vec2 lo = t0.zw;
+    vec2 hi = t0.zw;
+    float reach = hw;
+    if (shape == 0) {
+        lo = min(lo, min(t1.xy, t1.zw));
+        hi = max(hi, max(t1.xy, t1.zw));
+    } else if (shape > 2) {
+        reach *= 1.41421356; /* the box corners */
+    }
+    return all(greaterThanEqual(renderCoord + fringe, lo - reach)) && all(lessThanEqual(renderCoord - fringe, hi + reach));
+}
+
+float SlugStroke(vec2 renderCoord, vec4 cellTransform, ivec4 glyphData, float hw)
+{
+    vec2 dx = dFdx(renderCoord);
+    vec2 dy = dFdy(renderCoord);
+
+    /* The cells within a pixel of the fragment hold every element reaching it */
+    vec2 fringe = abs(dx) + abs(dy);
+    ivec2 cellMax = glyphData.zw;
+    ivec2 c0 = clamp(ivec2(floor((renderCoord - fringe) * cellTransform.xy + cellTransform.zw)), ivec2(0), cellMax);
+    ivec2 c1 = clamp(ivec2(floor((renderCoord + fringe) * cellTransform.xy + cellTransform.zw)), ivec2(0), cellMax);
+
+    float coverage = 0.0;
+    for (int cy = c0.y; cy <= c1.y; cy++) {
+        for (int cx = c0.x; cx <= c1.x; cx++) {
+            vec4 cell = texelFetch(band_tex, ivec2(glyphData.x + cy * (cellMax.x + 1) + cx, glyphData.y), 0);
+            int count = int(cell.x);
+            ivec2 listLoc = CalcBandLoc(glyphData.xy, int(cell.y));
+            for (int i = 0; i < count; i++) {
+                ivec2 loc = ivec2(texelFetch(band_tex, ivec2(listLoc.x + i, listLoc.y), 0).xy);
+                vec4 t0 = texelFetch(curve_tex, loc, 0);
+                vec4 t1 = texelFetch(curve_tex, ivec2(loc.x + 1, loc.y), 0);
+                if (!StrokeElementReaches(t0, t1, renderCoord, fringe, hw))
+                    continue;
+                vec4 t2 = texelFetch(curve_tex, ivec2(loc.x + 2, loc.y), 0);
+                vec4 t3 = texelFetch(curve_tex, ivec2(loc.x + 3, loc.y), 0);
+                coverage = max(coverage, StrokeElementCoverage(t0, t1, t2, t3, renderCoord, dx, dy, hw));
+            }
+        }
+    }
+    return coverage;
+}

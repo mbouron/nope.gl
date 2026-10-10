@@ -31,20 +31,25 @@
 #include "log.h"
 #include "path.h"
 #include "path2d.h"
+#include "path2d_stroke.h"
 #include "slug.h"
 #include "utils/cubic_to_quad.h"
 
 #define NGLI_SLUG_BAND_TEX_WIDTH 4096
 #define NGLI_SLUG_CUBIC_TO_QUAD_TOLERANCE 0.01f
 #define NGLI_SLUG_MIN_TEX_WIDTH 64
+#define NGLI_SLUG_STROKE_ELEMENT_TEXELS 4
+#define NGLI_SLUG_STROKE_MAX_GRID 64
 
 NGLI_DECLARE_DARRAY_WITH_NAME(slug_texel_darray, struct ngli_vec4);
 
 struct glyph_entry {
     struct slug_glyph_data data;
     struct path2d_quad_darray curves;
-    int32_t curve_start;  /* first curve texel */
-    int32_t header_start; /* first band header texel */
+    struct path2d_stroke_element_darray stroke_elements;
+    float stroke_half_width; /* positive for a stroke */
+    int32_t curve_start;     /* first curve texel */
+    int32_t header_start;    /* first band header texel */
 };
 
 struct band_entry {
@@ -325,10 +330,83 @@ int ngli_slug_add_curves(struct slug *s, const struct path2d_quad *curves, size_
     return (int)s->glyphs.count - 1;
 }
 
+/* Bounds of the points an element covers: within its reach of its points */
+static void get_element_bounds(const struct path2d_stroke_element *e, float hw, float *bounds)
+{
+    float reach = hw;
+    size_t nb_points = 1;
+    switch (e->shape) {
+    case NGLI_PATH2D_STROKE_SHAPE_CURVE:
+        nb_points = 3;
+        break;
+    case NGLI_PATH2D_STROKE_SHAPE_JOIN: {
+        /* Miters: the tip, at hw / cos(turn / 2) from the vertex */
+        const float d = e->t[0].x * e->t[1].x + e->t[0].y * e->t[1].y;
+        reach = hw / sqrtf(NGLI_MAX((1.f + d) / 2.f, 1e-12f));
+        break;
+    }
+    case NGLI_PATH2D_STROKE_SHAPE_CAP:
+    case NGLI_PATH2D_STROKE_SHAPE_SQUARE:
+        reach = hw * 1.41421356f; /* the box corners */
+        break;
+    default:
+        break;
+    }
+    bounds[0] = bounds[2] = e->p[0].x;
+    bounds[1] = bounds[3] = e->p[0].y;
+    for (size_t i = 1; i < nb_points; i++) {
+        bounds[0] = NGLI_MIN(bounds[0], e->p[i].x);
+        bounds[1] = NGLI_MIN(bounds[1], e->p[i].y);
+        bounds[2] = NGLI_MAX(bounds[2], e->p[i].x);
+        bounds[3] = NGLI_MAX(bounds[3], e->p[i].y);
+    }
+    bounds[0] -= reach;
+    bounds[1] -= reach;
+    bounds[2] += reach;
+    bounds[3] += reach;
+}
+
+int ngli_slug_add_stroke(struct slug *s, const struct path2d_stroke_element *elements, size_t nb_elements,
+                         float half_width)
+{
+    if (!(half_width > 0.f))
+        return NGL_ERROR_INVALID_ARG;
+
+    struct glyph_entry entry = {.stroke_half_width = half_width};
+    float *b = entry.data.em_bounds;
+    for (size_t i = 0; i < nb_elements; i++) {
+        float eb[4];
+        get_element_bounds(&elements[i], half_width, eb);
+        if (i == 0)
+            memcpy(b, eb, sizeof(eb));
+        b[0] = NGLI_MIN(b[0], eb[0]);
+        b[1] = NGLI_MIN(b[1], eb[1]);
+        b[2] = NGLI_MAX(b[2], eb[2]);
+        b[3] = NGLI_MAX(b[3], eb[3]);
+    }
+
+    if (nb_elements && ngli_darray_try_reserve(&entry.stroke_elements, nb_elements) < 0)
+        return NGL_ERROR_MEMORY;
+    for (size_t i = 0; i < nb_elements; i++)
+        ngli_darray_push(&entry.stroke_elements, elements[i]);
+
+    if (ngli_darray_try_push(&s->glyphs, entry) < 0) {
+        ngli_darray_reset(&entry.stroke_elements);
+        return NGL_ERROR_MEMORY;
+    }
+    return (int)s->glyphs.count - 1;
+}
+
+static void reset_glyph(struct glyph_entry *glyph)
+{
+    ngli_darray_reset(&glyph->curves);
+    ngli_darray_reset(&glyph->stroke_elements);
+}
+
 void ngli_slug_clear(struct slug *s)
 {
     for (size_t i = 0; i < s->glyphs.count; i++)
-        ngli_darray_reset(&s->glyphs.data[i].curves);
+        reset_glyph(&s->glyphs.data[i]);
     ngli_darray_clear(&s->glyphs);
 }
 
@@ -625,12 +703,150 @@ static int finalize_fill_glyph(struct slug *s, struct glyph_entry *glyph)
     return 0;
 }
 
+/* Range of the grid cells overlapping bounds, along one axis */
+static void get_cell_range(float lo, float hi, float origin, float cells_per_unit, int32_t nb_cells,
+                           int32_t *first, int32_t *last)
+{
+    /* Clamped before the conversion: NaN goes to the first cell */
+    const float max_cell = (float)(nb_cells - 1);
+    *first = (int32_t)NGLI_CLAMP(floorf((lo - origin) * cells_per_unit), 0.f, max_cell);
+    *last  = (int32_t)NGLI_CLAMP(floorf((hi - origin) * cells_per_unit), 0.f, max_cell);
+}
+
+/*
+ * Stroke glyph: the elements in the curve texture, then a grid over the
+ * stroke bounds in the band texture, each cell listing the elements whose
+ * bounds overlap it. The glyph data maps a position to its cell like the
+ * fill bands: band_transform gives the cell coordinates, band_max the last
+ * cell.
+ */
+static int finalize_stroke_glyph(struct slug *s, struct glyph_entry *glyph)
+{
+    const struct path2d_stroke_element *elements = glyph->stroke_elements.data;
+    const size_t nb_elements = glyph->stroke_elements.count;
+    const float hw = glyph->stroke_half_width;
+    int ret;
+
+    /* Elements: a fixed number of texels each, never straddling a row */
+    while (s->curve_texels.count % NGLI_SLUG_STROKE_ELEMENT_TEXELS) {
+        if ((ret = push_texel(&s->curve_texels, 0.f, 0.f, 0.f, 0.f)) < 0)
+            return ret;
+    }
+    glyph->curve_start = (int32_t)s->curve_texels.count;
+    for (size_t i = 0; i < nb_elements; i++) {
+        const struct path2d_stroke_element *e = &elements[i];
+        /* (shape, flags, p0) (p1, p2) (t0, t2) (t1, t3) */
+        if ((ret = push_texel(&s->curve_texels, (float)e->shape, (float)e->flags, e->p[0].x, e->p[0].y)) < 0 ||
+            (ret = push_texel(&s->curve_texels, e->p[1].x, e->p[1].y, e->p[2].x, e->p[2].y)) < 0 ||
+            (ret = push_texel(&s->curve_texels, e->t[0].x, e->t[0].y, e->t[2].x, e->t[2].y)) < 0 ||
+            (ret = push_texel(&s->curve_texels, e->t[1].x, e->t[1].y, e->t[3].x, e->t[3].y)) < 0)
+            return ret;
+    }
+
+    /* About one cell per element, following the bounds aspect ratio */
+    const float *b = glyph->data.em_bounds;
+    const float w = b[2] - b[0];
+    const float h = b[3] - b[1];
+    int32_t nx = 1, ny = 1;
+    if (w > 0.f && h > 0.f && nb_elements > 1) {
+        const float n = (float)nb_elements;
+        nx = (int32_t)NGLI_CLAMP(ceilf(sqrtf(n * w / h)), 1.f, (float)NGLI_SLUG_STROKE_MAX_GRID);
+        ny = (int32_t)NGLI_CLAMP(ceilf(n / (float)nx), 1.f, (float)NGLI_SLUG_STROKE_MAX_GRID);
+    }
+    const float cells_per_unit_x = w > 0.f ? (float)nx / w : 0.f;
+    const float cells_per_unit_y = h > 0.f ? (float)ny / h : 0.f;
+    glyph->data.band_transform[0] = cells_per_unit_x;
+    glyph->data.band_transform[1] = cells_per_unit_y;
+    glyph->data.band_transform[2] = -b[0] * cells_per_unit_x;
+    glyph->data.band_transform[3] = -b[1] * cells_per_unit_y;
+    glyph->data.band_max[0] = nx - 1;
+    glyph->data.band_max[1] = ny - 1;
+
+    /* Bucket the elements by cell: counts, then offsets, then indices */
+    const size_t nb_cells = (size_t)nx * (size_t)ny;
+    int32_t *cell_offsets = ngli_calloc(nb_cells + 1, sizeof(*cell_offsets));
+    int32_t *cell_fill = ngli_calloc(nb_cells, sizeof(*cell_fill));
+    int32_t *cell_elements = NULL;
+    int32_t (*cell_ranges)[4] = ngli_calloc(NGLI_MAX(nb_elements, 1), sizeof(*cell_ranges));
+    if (!cell_offsets || !cell_fill || !cell_ranges) {
+        ret = NGL_ERROR_MEMORY;
+        goto end;
+    }
+
+    /* Elements bounds are dilated a little against rounding at cell edges */
+    const float epsilon = 1e-4f * NGLI_MAX(w, h);
+    for (size_t i = 0; i < nb_elements; i++) {
+        float eb[4];
+        get_element_bounds(&elements[i], hw, eb);
+        int32_t *r = cell_ranges[i];
+        get_cell_range(eb[0] - epsilon, eb[2] + epsilon, b[0], cells_per_unit_x, nx, &r[0], &r[1]);
+        get_cell_range(eb[1] - epsilon, eb[3] + epsilon, b[1], cells_per_unit_y, ny, &r[2], &r[3]);
+        for (int32_t y = r[2]; y <= r[3]; y++)
+            for (int32_t x = r[0]; x <= r[1]; x++)
+                cell_offsets[(size_t)y * (size_t)nx + (size_t)x + 1]++;
+    }
+    for (size_t c = 0; c < nb_cells; c++)
+        cell_offsets[c + 1] += cell_offsets[c];
+    cell_elements = ngli_calloc((size_t)NGLI_MAX(cell_offsets[nb_cells], 1), sizeof(*cell_elements));
+    if (!cell_elements) {
+        ret = NGL_ERROR_MEMORY;
+        goto end;
+    }
+    for (size_t i = 0; i < nb_elements; i++) {
+        const int32_t *r = cell_ranges[i];
+        for (int32_t y = r[2]; y <= r[3]; y++) {
+            for (int32_t x = r[0]; x <= r[1]; x++) {
+                const size_t cell = (size_t)y * (size_t)nx + (size_t)x;
+                cell_elements[cell_offsets[cell] + cell_fill[cell]++] = (int32_t)i;
+            }
+        }
+    }
+
+    /* Cell headers on a single row, then the element lists */
+    if ((ret = ensure_band_texels_in_row(s, (int32_t)nb_cells)) < 0)
+        goto end;
+    glyph->header_start = (int32_t)s->band_texels.count;
+    glyph->data.glyph_loc[0] = glyph->header_start % NGLI_SLUG_BAND_TEX_WIDTH;
+    glyph->data.glyph_loc[1] = glyph->header_start / NGLI_SLUG_BAND_TEX_WIDTH;
+    if ((ret = pad_texels(&s->band_texels, s->band_texels.count + nb_cells)) < 0)
+        goto end;
+
+    for (size_t c = 0; c < nb_cells; c++) {
+        const int32_t count = cell_offsets[c + 1] - cell_offsets[c];
+        if ((ret = ensure_band_texels_in_row(s, count)) < 0)
+            goto end;
+        /* Cell header: (count, offset to the element list) */
+        const int32_t offset = (int32_t)s->band_texels.count - glyph->header_start;
+        s->band_texels.data[glyph->header_start + (int32_t)c] = (struct ngli_vec4){{
+            (float)count, (float)offset, 0.f, 0.f,
+        }};
+        for (int32_t i = 0; i < count; i++) {
+            const int32_t element = cell_elements[cell_offsets[c] + i];
+            const int32_t texel = glyph->curve_start + element * NGLI_SLUG_STROKE_ELEMENT_TEXELS;
+            const float tx = (float)(texel % NGLI_SLUG_BAND_TEX_WIDTH);
+            const float ty = (float)(texel / NGLI_SLUG_BAND_TEX_WIDTH);
+            if ((ret = push_texel(&s->band_texels, tx, ty, 0.f, 0.f)) < 0)
+                goto end;
+        }
+    }
+
+end:
+    ngli_free(cell_offsets);
+    ngli_free(cell_fill);
+    ngli_free(cell_elements);
+    ngli_free(cell_ranges);
+    return ret;
+}
+
 static int finalize_internal(struct slug *s)
 {
     int ret = 0;
     for (size_t g = 0; g < s->glyphs.count && ret >= 0; g++) {
         struct glyph_entry *glyph = &s->glyphs.data[g];
-        ret = finalize_fill_glyph(s, glyph);
+        if (glyph->stroke_half_width > 0.f)
+            ret = finalize_stroke_glyph(s, glyph);
+        else
+            ret = finalize_fill_glyph(s, glyph);
     }
     ngli_darray_reset(&s->band_lists.desc);
     ngli_darray_reset(&s->band_lists.asc);
@@ -680,7 +896,7 @@ void ngli_slug_freep(struct slug **sp)
         return;
 
     for (size_t i = 0; i < s->glyphs.count; i++)
-        ngli_darray_reset(&s->glyphs.data[i].curves);
+        reset_glyph(&s->glyphs.data[i]);
     ngli_darray_reset(&s->glyphs);
     ngli_darray_reset(&s->curve_texels);
     ngli_darray_reset(&s->band_texels);
