@@ -113,9 +113,16 @@ static const struct text2d_style *get_style(const struct text2d_layout_params *p
     return &params->style;
 }
 
-/* The first font of the style covering the code point, the first one otherwise (.notdef) */
-static const struct text2d_font *find_font(const struct text2d_style *style, uint32_t cp)
+/*
+ * The first font of the style covering the code point among the fonts of its
+ * presentation (UTS #51): the color fonts for the emojis, the others for the
+ * text. The first font covering it otherwise, the first one at last (.notdef).
+ */
+static const struct text2d_font *find_font(const struct text2d_style *style, uint32_t cp, int emoji)
 {
+    for (size_t i = 0; i < style->nb_fonts; i++)
+        if (!style->fonts[i]->color == !emoji && ngli_text2d_font_has_codepoint(style->fonts[i], cp))
+            return style->fonts[i];
     for (size_t i = 0; i < style->nb_fonts; i++)
         if (ngli_text2d_font_has_codepoint(style->fonts[i], cp))
             return style->fonts[i];
@@ -207,8 +214,9 @@ static int analyze_text(struct layout_ctx *s)
     }
 
     /*
-     * Fonts: a grapheme takes the font of its first code point, white space and
-     * punctuation keep the font of what precedes them when it covers them.
+     * Fonts: a grapheme takes the font of its first code point and of its
+     * presentation, white space and punctuation keep the text font of what
+     * precedes them when it covers them.
      */
     for (size_t i = 0; i < n; i++) {
         struct cp_info *c = &s->cps[i];
@@ -217,12 +225,16 @@ static int analyze_text(struct layout_ctx *s)
             c->font = s->cps[i - 1].font;
             continue;
         }
+        size_t end = i;
+        while (!s->cps[end].grapheme_end)
+            end++;
+        const int emoji = ngli_unicode_is_emoji_presentation(&s->codepoints[i], end - i + 1);
         const int common = hb_unicode_script(ufuncs, c->cp) == HB_SCRIPT_COMMON;
-        if (common && i > 0 && s->cps[i - 1].style == c->style &&
+        if (!emoji && common && i > 0 && s->cps[i - 1].style == c->style && !s->cps[i - 1].font->color &&
             ngli_text2d_font_has_codepoint(s->cps[i - 1].font, c->cp))
             c->font = s->cps[i - 1].font;
         else
-            c->font = find_font(c->style, c->cp);
+            c->font = find_font(c->style, c->cp, emoji);
     }
 
 end:

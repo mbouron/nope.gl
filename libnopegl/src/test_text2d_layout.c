@@ -250,6 +250,15 @@ static uint32_t get_glyph(const struct text2d_font *font, uint32_t codepoint)
     return glyph;
 }
 
+/* The font of the glyph of the cluster at a byte offset */
+static const struct text2d_font *font_at(const struct text2d_layout *l, uint32_t cluster)
+{
+    for (size_t i = 0; i < l->glyphs.count; i++)
+        if (l->glyphs.data[i].cluster == cluster)
+            return l->glyphs.data[i].font;
+    return NULL;
+}
+
 static void test_emoji(void)
 {
     /* A color bitmap font: the metrics from its tables, the largest bitmaps placed in em */
@@ -266,6 +275,41 @@ static void test_emoji(void)
     /* Text fonts have no bitmap */
     CHECK(ngli_text2d_font_get_glyph_bitmap(&latin, get_glyph(&latin, 'a'), &bitmap) == 0);
     CHECK(!bitmap.width);
+
+    /*
+     * The emojis take the color font, the text around them, the white space
+     * and the digits after them included, the text font
+     */
+    const struct text2d_font *fonts[] = {&latin, &emoji};
+    struct text2d_layout l;
+    ngli_text2d_layout_init(&l);
+    struct text2d_layout_params p = params_for("a \xf0\x9f\x98\x80 1", fonts, 2);
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(font_at(&l, 0) == &latin && font_at(&l, 1) == &latin && font_at(&l, 2) == &emoji);
+    CHECK(font_at(&l, 6) == &latin && font_at(&l, 7) == &latin);
+
+    /* A keycap: the digit presents as an emoji, the sequence in one glyph */
+    p = params_for("1\xef\xb8\x8f\xe2\x83\xa3", fonts, 2);
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(l.glyphs.count == 1 && l.glyphs.data[0].font == &emoji && l.glyphs.data[0].id != 0);
+
+    /* A flag: two regional indicators in one glyph */
+    p = params_for("\xf0\x9f\x87\xab\xf0\x9f\x87\xb7", fonts, 2);
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(l.glyphs.count == 1 && l.glyphs.data[0].font == &emoji && l.glyphs.data[0].id != 0);
+
+    /* The text presentation prefers the text fonts, wherever they are listed */
+    const struct text2d_font *emoji_first[] = {&emoji, &latin};
+    p = params_for("1", emoji_first, 2);
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(font_at(&l, 0) == &latin);
+
+    /* Without text font, the color font covering it */
+    const struct text2d_font *emoji_only[] = {&emoji};
+    p = params_for("1", emoji_only, 1);
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(font_at(&l, 0) == &emoji && l.glyphs.data[0].id != 0);
+    ngli_text2d_layout_reset(&l);
 }
 
 static void test_spans(void)
