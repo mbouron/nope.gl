@@ -237,3 +237,42 @@ def drawpath2d_dense(cfg: ngl.SceneCfg):
         ngl.DrawPath2D(path=ngl.Path2D(svg=spiral + " Z"), fill=_color(_RED), fill_rule="evenodd"),
         ngl.DrawPath2D(path=ngl.Path2D(svg=spiral), stroke=_stroke(_WHITE, width=1.5)),
     )
+
+
+def _stop(position, color, opacity=1.0):
+    return ngl.ColorStop(position=position, color=color[:3], opacity=opacity)
+
+
+@test_render(keyframes=(0.0, 1.0))
+@ngl.scene(width=W, height=H)
+def drawpath2d_gradients(cfg: ngl.SceneCfg):
+    """Gradient paints: linear with a hard stop and an animated color, radial reflected, sweep, linear repeated
+    fading out"""
+    animated = ngl.AnimatedVec3([ngl.AnimKeyFrameVec3(0, _GREEN[:3]), ngl.AnimKeyFrameVec3(1, _WHITE[:3])])
+    paints = [
+        ngl.LinearGradientPaint(
+            start=(0, 0),
+            end=(1, 1),
+            stops=[
+                _stop(0.0, _RED),
+                _stop(0.4, _RED),
+                _stop(0.4, _BLUE),
+                ngl.ColorStop(position=1.0, color=animated),
+            ],
+            linear=False,
+        ),
+        ngl.RadialGradientPaint(
+            radius=(0.25, 0.25), spread="reflect", stops=[_stop(0.0, _RED), _stop(0.5, _WHITE), _stop(1.0, _BLUE)]
+        ),
+        ngl.SweepGradientPaint(
+            start_angle=-90,
+            end_angle=270,
+            stops=[_stop(i / 4, c) for i, c in enumerate((_RED, _GREEN, _BLUE, _WHITE, _RED))],
+        ),
+        ngl.LinearGradientPaint(
+            end=(0.25, 0.5), spread="repeat", stops=[_stop(0.0, _WHITE), _stop(1.0, _BLUE, opacity=0.0)]
+        ),
+    ]
+    rounded = ngl.RectPath2D(rect=(8, 8, 112, 112), corner_radius=(20, 20, 20, 20))
+    draws = [ngl.DrawPath2D(path=rounded, fill=paint, translate=_tile(i)) for i, paint in enumerate(paints)]
+    return _canvas(cfg, *draws)

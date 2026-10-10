@@ -122,6 +122,10 @@
     action(NGL_NODE_FONTFACE,               ngli_fontface_class)                \
     action(NGL_NODE_GRADIENT4PAINT,         ngli_gradient4paint_class)          \
     action(NGL_NODE_GRADIENTPAINT,          ngli_gradientpaint_class)           \
+    action(NGL_NODE_LINEARGRADIENTPAINT,    ngli_lineargradientpaint_class)     \
+    action(NGL_NODE_RADIALGRADIENTPAINT,    ngli_radialgradientpaint_class)     \
+    action(NGL_NODE_SWEEPGRADIENTPAINT,     ngli_sweepgradientpaint_class)      \
+    action(NGL_NODE_COLORSTOP,              ngli_colorstop_class)               \
     action(NGL_NODE_NOISEPAINT,             ngli_noisepaint_class)              \
     action(NGL_NODE_STROKE2D,               ngli_stroke2d_class)                \
     action(NGL_NODE_TEXTUREPAINT,           ngli_texturepaint_class)            \

@@ -121,6 +121,10 @@ fun nodeType(name: String): NGLNodeType? {
         "GaussianBlur" -> NGLNodeType.GAUSSIANBLUR
         "Gradient4Paint" -> NGLNodeType.GRADIENT4PAINT
         "GradientPaint" -> NGLNodeType.GRADIENTPAINT
+        "LinearGradientPaint" -> NGLNodeType.LINEARGRADIENTPAINT
+        "RadialGradientPaint" -> NGLNodeType.RADIALGRADIENTPAINT
+        "SweepGradientPaint" -> NGLNodeType.SWEEPGRADIENTPAINT
+        "ColorStop" -> NGLNodeType.COLORSTOP
         "Geometry" -> NGLNodeType.GEOMETRY
         "GridLayout" -> NGLNodeType.GRIDLAYOUT
         "Group" -> NGLNodeType.GROUP

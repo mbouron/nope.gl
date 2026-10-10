@@ -610,6 +610,7 @@ foreach backend : backends
     'animated',
     'transform_clip',
     'dense',
+    'gradients',
   ]
 
   tests_drawrect2d = [

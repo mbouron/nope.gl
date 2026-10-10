@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "colorconv.h"
 #include "internal.h"
 #include "log.h"
 #include "node_paint.h"
@@ -39,6 +40,9 @@ const uint32_t ngli_paint_node_types[] = {
     NGL_NODE_TEXTUREPAINT,
     NGL_NODE_GRADIENTPAINT,
     NGL_NODE_GRADIENT4PAINT,
+    NGL_NODE_LINEARGRADIENTPAINT,
+    NGL_NODE_RADIALGRADIENTPAINT,
+    NGL_NODE_SWEEPGRADIENTPAINT,
     NGL_NODE_NOISEPAINT,
     NGL_NODE_CUSTOMPAINT,
     NGLI_NODE_NONE,
@@ -523,6 +527,484 @@ const struct node_class ngli_gradientpaint_class = {
     .opts_size = sizeof(struct gradientpaint_opts),
     .priv_size = sizeof(struct gradientpaint_priv),
     .params    = gradientpaint_params,
+    .flags     = NGLI_NODE_FLAG_SHAREABLE,
+    .file      = __FILE__,
+};
+
+/*
+ * ColorStop: a color of the gradient paints at a position
+ */
+
+struct colorstop_opts {
+    struct ngl_node *position_node;
+    float position;
+    struct ngl_node *color_node;
+    float color[3];
+    struct ngl_node *opacity_node;
+    float opacity;
+};
+
+#define OFFSET(x) offsetof(struct colorstop_opts, x)
+static const struct node_param colorstop_params[] = {
+    {
+        .key    = "position",
+        .type   = NGLI_PARAM_TYPE_F32,
+        .offset = OFFSET(position_node),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc   = NGLI_DOCSTRING("position along the gradient within [0, 1], clamped between the positions of the "
+                                 "stops before it and 1"),
+    },
+    {
+        .key       = "color",
+        .type      = NGLI_PARAM_TYPE_VEC3,
+        .offset    = OFFSET(color_node),
+        .def_value = {.vec={1.f, 1.f, 1.f}},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc      = NGLI_DOCSTRING("color"),
+    },
+    {
+        .key       = "opacity",
+        .type      = NGLI_PARAM_TYPE_F32,
+        .offset    = OFFSET(opacity_node),
+        .def_value = {.f32=1.f},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc      = NGLI_DOCSTRING("opacity"),
+    },
+    {NULL}
+};
+#undef OFFSET
+
+const struct node_class ngli_colorstop_class = {
+    .id        = NGL_NODE_COLORSTOP,
+    .name      = "ColorStop",
+    .update    = ngli_node_update_children,
+    .opts_size = sizeof(struct colorstop_opts),
+    .params    = colorstop_params,
+    .flags     = NGLI_NODE_FLAG_SHAREABLE,
+    .file      = __FILE__,
+};
+
+/*
+ * Linear, radial and sweep gradient paints: color stops interpolated in
+ * premultiplied form, in sRGB or in linear light, along a parameter t that
+ * each paint computes, mapped to [0, 1] by the spread mode.
+ */
+
+#define GRADIENT_MAX_STOPS 16
+
+static const uint32_t colorstop_node_types[] = {
+    NGL_NODE_COLORSTOP,
+    NGLI_NODE_NONE,
+};
+
+static const struct param_choices gradient_spread_choices = {
+    .name = "paint_gradient_spread",
+    .consts = {
+        {"pad",     0, .desc = NGLI_DOCSTRING("the end colors extend past the ends")},
+        {"repeat",  1, .desc = NGLI_DOCSTRING("the gradient repeats")},
+        {"reflect", 2, .desc = NGLI_DOCSTRING("the gradient repeats, every other time reversed")},
+        {NULL}
+    }
+};
+
+/* Common to the gradient paints: first in their opts */
+struct gradient_opts {
+    struct paint_base_opts base_opts;
+    struct ngli_node_darray stops;
+    int32_t spread;
+    int32_t linear;
+};
+
+/* The stops as of the last update, for the shader */
+struct gradient_stops {
+    int32_t count;
+    float positions[GRADIENT_MAX_STOPS];
+    float colors[GRADIENT_MAX_STOPS][4]; /* premultiplied, in the interpolation space */
+};
+
+#define GRADIENT_PARAMS(opts_struct)                                                                             \
+    {                                                                                                            \
+        .key       = "opacity",                                                                                  \
+        .type      = NGLI_PARAM_TYPE_F32,                                                                        \
+        .offset    = offsetof(opts_struct, gradient.base_opts.opacity),                                          \
+        .def_value = {.f32=1.f},                                                                                 \
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,                                                          \
+        .desc      = NGLI_DOCSTRING("opacity of the paint content"),                                             \
+    },                                                                                                           \
+    {                                                                                                            \
+        .key       = "premult",                                                                                  \
+        .type      = NGLI_PARAM_TYPE_BOOL,                                                                       \
+        .offset    = offsetof(opts_struct, gradient.base_opts.premult),                                          \
+        .def_value = {.i32 = 1},                                                                                 \
+        .desc      = NGLI_DOCSTRING("premultiply the gradient color by its alpha"),                              \
+    },                                                                                                           \
+    {                                                                                                            \
+        .key        = "stops",                                                                                   \
+        .type       = NGLI_PARAM_TYPE_NODELIST,                                                                  \
+        .offset     = offsetof(opts_struct, gradient.stops),                                                     \
+        .node_types = colorstop_node_types,                                                                      \
+        .flags      = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,                                                         \
+        .desc       = NGLI_DOCSTRING("color stops, at most 16, in increasing position; no stop paints nothing"), \
+    },                                                                                                           \
+    {                                                                                                            \
+        .key       = "spread",                                                                                   \
+        .type      = NGLI_PARAM_TYPE_SELECT,                                                                     \
+        .offset    = offsetof(opts_struct, gradient.spread),                                                     \
+        .choices   = &gradient_spread_choices,                                                                   \
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,                                                          \
+        .desc      = NGLI_DOCSTRING("how the gradient extends past its ends"),                                   \
+    },                                                                                                           \
+    {                                                                                                            \
+        .key       = "linear",                                                                                   \
+        .type      = NGLI_PARAM_TYPE_BOOL,                                                                       \
+        .offset    = offsetof(opts_struct, gradient.linear),                                                     \
+        .def_value = {.i32=1},                                                                                   \
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,                                                          \
+        .desc      = NGLI_DOCSTRING("interpolate the colors in linear light, else in sRGB"),                     \
+    }
+
+/* The color of the stops at t, a straight color in the encoding of the paints */
+#define GRADIENT_GLSL                                                                       \
+    "vec4 $gradient_color(float t) {\n"                                                     \
+    "    int n = $stop_count;\n"                                                            \
+    "    if (n == 0) return vec4(0.0);\n"                                                   \
+    "    if ($spread == 1) t = fract(t);\n"                                                 \
+    "    else if ($spread == 2) t = 1.0 - abs(mod(t, 2.0) - 1.0);\n"                        \
+    "    else t = clamp(t, 0.0, 1.0);\n"                                                    \
+    "    int i = 0;\n"                                                                      \
+    "    while (i < n - 1 && t > $stop_positions[i]) i++;\n"                                \
+    "    vec4 c;\n"                                                                         \
+    "    if (i == 0 || t > $stop_positions[i]) {\n"                                         \
+    "        c = $stop_colors[i];\n"                                                        \
+    "    } else {\n"                                                                        \
+    "        float p0 = $stop_positions[i - 1], p1 = $stop_positions[i];\n"                 \
+    "        c = mix($stop_colors[i - 1], $stop_colors[i], p1 > p0 ? (t - p0) / (p1 - p0) : 1.0);\n" \
+    "    }\n"                                                                               \
+    "    vec3 rgb = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);\n"                                 \
+    "    return vec4($gradient_linear != 0 ? ngli_linear2srgb(rgb) : rgb, c.a);\n"          \
+    "}\n"
+
+#define REGISTER_ARRAY_UNIFORM(info_, name_, type_, count_, data_) do {     \
+    const struct paint_uniform_def _ud = {                                  \
+        .type  = (type_),                                                   \
+        .count = (count_),                                                  \
+        .data  = (const uint8_t *)(data_),                                  \
+    };                                                                      \
+    if (ngli_darray_try_push(&(info_)->uniforms, _ud) < 0)                  \
+        return NGL_ERROR_MEMORY;                                            \
+    struct paint_uniform_def *_p = ngli_darray_tail(&(info_)->uniforms);    \
+    snprintf(_p->name, sizeof(_p->name), "%s", (name_));                    \
+} while (0)
+
+static int gradient_init(struct ngl_node *node, struct paint_info *info, struct gradient_stops *stops,
+                         const struct gradient_opts *o)
+{
+    if (o->stops.count > GRADIENT_MAX_STOPS) {
+        LOG(ERROR, "%s has %zu stops, more than %d", node->label, o->stops.count, GRADIENT_MAX_STOPS);
+        return NGL_ERROR_LIMIT_EXCEEDED;
+    }
+    info->helper_flags = PAINT_HELPER_SRGB;
+    info->opts = o;
+    REGISTER_ARRAY_UNIFORM(info, "stop_count", NGPU_TYPE_I32, 0, &stops->count);
+    REGISTER_ARRAY_UNIFORM(info, "stop_positions", NGPU_TYPE_F32, GRADIENT_MAX_STOPS, stops->positions);
+    REGISTER_ARRAY_UNIFORM(info, "stop_colors", NGPU_TYPE_VEC4, GRADIENT_MAX_STOPS, stops->colors);
+    REGISTER_ARRAY_UNIFORM(info, "spread", NGPU_TYPE_I32, 0, &o->spread);
+    REGISTER_ARRAY_UNIFORM(info, "gradient_linear", NGPU_TYPE_I32, 0, &o->linear);
+    return 0;
+}
+
+/* Gather the stops, their positions clamped between the previous ones and 1 */
+static int gradient_update(struct ngl_node *node, double t, struct gradient_stops *stops, const struct gradient_opts *o)
+{
+    int ret = ngli_node_update_children(node, t);
+    if (ret < 0)
+        return ret;
+    if (o->stops.count > GRADIENT_MAX_STOPS) {
+        LOG(ERROR, "%s has %zu stops, more than %d", node->label, o->stops.count, GRADIENT_MAX_STOPS);
+        return NGL_ERROR_LIMIT_EXCEEDED;
+    }
+    float previous = 0.f;
+    for (size_t i = 0; i < o->stops.count; i++) {
+        const struct colorstop_opts *stop = o->stops.data[i]->opts;
+        const float position = *(const float *)ngli_node_get_data_ptr(stop->position_node, &stop->position);
+        const float *color = ngli_node_get_data_ptr(stop->color_node, stop->color);
+        const float opacity = *(const float *)ngli_node_get_data_ptr(stop->opacity_node, &stop->opacity);
+        previous = NGLI_CLAMP(position, previous, 1.f);
+        stops->positions[i] = previous;
+        float *dst = stops->colors[i];
+        if (o->linear)
+            ngli_colorconv_srgb2linear(dst, color);
+        else
+            memcpy(dst, color, 3 * sizeof(float));
+        const float alpha = NGLI_CLAMP(opacity, 0.f, 1.f);
+        dst[0] *= alpha;
+        dst[1] *= alpha;
+        dst[2] *= alpha;
+        dst[3] = alpha;
+    }
+    stops->count = (int32_t)o->stops.count;
+    return 0;
+}
+
+/*
+ * LinearGradientPaint: from a start point to an end point
+ */
+
+struct lineargradientpaint_opts {
+    struct gradient_opts gradient;
+    float start[2];
+    float end[2];
+};
+
+struct lineargradientpaint_priv {
+    struct paint_info info;
+    struct gradient_stops stops;
+};
+
+static const char lineargradientpaint_glsl[] =
+    GRADIENT_GLSL
+    "vec4 main(const ngl_FragmentInput frag) {\n"
+    "    float aspect = frag.rect_size.x / frag.rect_size.y;\n"
+    "    vec2 pa = frag.content_uv - $start, ba = $end - $start;\n"
+    "    pa.x *= aspect; ba.x *= aspect;\n"
+    "    float l2 = dot(ba, ba);\n"
+    "    return $gradient_color(l2 > 0.0 ? dot(pa, ba) / l2 : 0.0);\n"
+    "}\n";
+
+static int lineargradientpaint_init(struct ngl_node *node)
+{
+    struct lineargradientpaint_priv *s = node->priv_data;
+    const struct lineargradientpaint_opts *o = node->opts;
+    struct paint_info *info = &s->info;
+    int ret = gradient_init(node, info, &s->stops, &o->gradient);
+    if (ret < 0)
+        return ret;
+    info->glsl = lineargradientpaint_glsl;
+    REGISTER_UNIFORM(info, "start", NGPU_TYPE_VEC2, struct lineargradientpaint_opts, start);
+    REGISTER_UNIFORM(info, "end",   NGPU_TYPE_VEC2, struct lineargradientpaint_opts, end);
+    return 0;
+}
+
+static int lineargradientpaint_update(struct ngl_node *node, double t)
+{
+    struct lineargradientpaint_priv *s = node->priv_data;
+    const struct lineargradientpaint_opts *o = node->opts;
+    return gradient_update(node, t, &s->stops, &o->gradient);
+}
+
+NGLI_STATIC_ASSERT(offsetof(struct lineargradientpaint_priv, info) == 0,
+                   "paint_info must be first in lineargradientpaint_priv");
+
+#define OFFSET(x) offsetof(struct lineargradientpaint_opts, x)
+static const struct node_param lineargradientpaint_params[] = {
+    GRADIENT_PARAMS(struct lineargradientpaint_opts),
+    {
+        .key       = "start",
+        .type      = NGLI_PARAM_TYPE_VEC2,
+        .offset    = OFFSET(start),
+        .def_value = {.vec={0.f, 0.5f}},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("point of the position 0 (UV space)"),
+    },
+    {
+        .key       = "end",
+        .type      = NGLI_PARAM_TYPE_VEC2,
+        .offset    = OFFSET(end),
+        .def_value = {.vec={1.f, 0.5f}},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("point of the position 1 (UV space); the gradient is constant along the "
+                                    "perpendiculars of the line between both points, on screen"),
+    },
+    {NULL}
+};
+#undef OFFSET
+
+const struct node_class ngli_lineargradientpaint_class = {
+    .id        = NGL_NODE_LINEARGRADIENTPAINT,
+    .name      = "LinearGradientPaint",
+    .init      = lineargradientpaint_init,
+    .update    = lineargradientpaint_update,
+    .uninit    = paint_uninit,
+    .opts_size = sizeof(struct lineargradientpaint_opts),
+    .priv_size = sizeof(struct lineargradientpaint_priv),
+    .params    = lineargradientpaint_params,
+    .flags     = NGLI_NODE_FLAG_SHAREABLE,
+    .file      = __FILE__,
+};
+
+/*
+ * RadialGradientPaint: from a center to the ellipse of radii around it
+ */
+
+struct radialgradientpaint_opts {
+    struct gradient_opts gradient;
+    float center[2];
+    float radius[2];
+};
+
+struct radialgradientpaint_priv {
+    struct paint_info info;
+    struct gradient_stops stops;
+};
+
+static const char radialgradientpaint_glsl[] =
+    GRADIENT_GLSL
+    "vec4 main(const ngl_FragmentInput frag) {\n"
+    "    vec2 r = max($radius, vec2(1e-20));\n"
+    "    return $gradient_color(length((frag.content_uv - $center) / r));\n"
+    "}\n";
+
+static int radialgradientpaint_init(struct ngl_node *node)
+{
+    struct radialgradientpaint_priv *s = node->priv_data;
+    const struct radialgradientpaint_opts *o = node->opts;
+    struct paint_info *info = &s->info;
+    int ret = gradient_init(node, info, &s->stops, &o->gradient);
+    if (ret < 0)
+        return ret;
+    info->glsl = radialgradientpaint_glsl;
+    REGISTER_UNIFORM(info, "center", NGPU_TYPE_VEC2, struct radialgradientpaint_opts, center);
+    REGISTER_UNIFORM(info, "radius", NGPU_TYPE_VEC2, struct radialgradientpaint_opts, radius);
+    return 0;
+}
+
+static int radialgradientpaint_update(struct ngl_node *node, double t)
+{
+    struct radialgradientpaint_priv *s = node->priv_data;
+    const struct radialgradientpaint_opts *o = node->opts;
+    return gradient_update(node, t, &s->stops, &o->gradient);
+}
+
+NGLI_STATIC_ASSERT(offsetof(struct radialgradientpaint_priv, info) == 0,
+                   "paint_info must be first in radialgradientpaint_priv");
+
+#define OFFSET(x) offsetof(struct radialgradientpaint_opts, x)
+static const struct node_param radialgradientpaint_params[] = {
+    GRADIENT_PARAMS(struct radialgradientpaint_opts),
+    {
+        .key       = "center",
+        .type      = NGLI_PARAM_TYPE_VEC2,
+        .offset    = OFFSET(center),
+        .def_value = {.vec={0.5f, 0.5f}},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("center, the position 0 (UV space)"),
+    },
+    {
+        .key       = "radius",
+        .type      = NGLI_PARAM_TYPE_VEC2,
+        .offset    = OFFSET(radius),
+        .def_value = {.vec={0.5f, 0.5f}},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("radii along each axis of the ellipse of the position 1 (UV space)"),
+    },
+    {NULL}
+};
+#undef OFFSET
+
+const struct node_class ngli_radialgradientpaint_class = {
+    .id        = NGL_NODE_RADIALGRADIENTPAINT,
+    .name      = "RadialGradientPaint",
+    .init      = radialgradientpaint_init,
+    .update    = radialgradientpaint_update,
+    .uninit    = paint_uninit,
+    .opts_size = sizeof(struct radialgradientpaint_opts),
+    .priv_size = sizeof(struct radialgradientpaint_priv),
+    .params    = radialgradientpaint_params,
+    .flags     = NGLI_NODE_FLAG_SHAREABLE,
+    .file      = __FILE__,
+};
+
+/*
+ * SweepGradientPaint: around a center, from a start angle to an end angle
+ */
+
+struct sweepgradientpaint_opts {
+    struct gradient_opts gradient;
+    float center[2];
+    float start_angle;
+    float end_angle;
+};
+
+struct sweepgradientpaint_priv {
+    struct paint_info info;
+    struct gradient_stops stops;
+};
+
+static const char sweepgradientpaint_glsl[] =
+    GRADIENT_GLSL
+    "vec4 main(const ngl_FragmentInput frag) {\n"
+    "    vec2 d = frag.content_uv - $center;\n"
+    "    d.x *= frag.rect_size.x / frag.rect_size.y;\n"
+    "    float angle = degrees(atan(d.y, d.x));\n"
+    "    float span = $end_angle - $start_angle;\n"
+    "    float t = mod(angle - $start_angle, 360.0) / (span != 0.0 ? span : 1e-20);\n"
+    "    return $gradient_color(t);\n"
+    "}\n";
+
+static int sweepgradientpaint_init(struct ngl_node *node)
+{
+    struct sweepgradientpaint_priv *s = node->priv_data;
+    const struct sweepgradientpaint_opts *o = node->opts;
+    struct paint_info *info = &s->info;
+    int ret = gradient_init(node, info, &s->stops, &o->gradient);
+    if (ret < 0)
+        return ret;
+    info->glsl = sweepgradientpaint_glsl;
+    REGISTER_UNIFORM(info, "center",      NGPU_TYPE_VEC2, struct sweepgradientpaint_opts, center);
+    REGISTER_UNIFORM(info, "start_angle", NGPU_TYPE_F32,  struct sweepgradientpaint_opts, start_angle);
+    REGISTER_UNIFORM(info, "end_angle",   NGPU_TYPE_F32,  struct sweepgradientpaint_opts, end_angle);
+    return 0;
+}
+
+static int sweepgradientpaint_update(struct ngl_node *node, double t)
+{
+    struct sweepgradientpaint_priv *s = node->priv_data;
+    const struct sweepgradientpaint_opts *o = node->opts;
+    return gradient_update(node, t, &s->stops, &o->gradient);
+}
+
+NGLI_STATIC_ASSERT(offsetof(struct sweepgradientpaint_priv, info) == 0,
+                   "paint_info must be first in sweepgradientpaint_priv");
+
+#define OFFSET(x) offsetof(struct sweepgradientpaint_opts, x)
+static const struct node_param sweepgradientpaint_params[] = {
+    GRADIENT_PARAMS(struct sweepgradientpaint_opts),
+    {
+        .key       = "center",
+        .type      = NGLI_PARAM_TYPE_VEC2,
+        .offset    = OFFSET(center),
+        .def_value = {.vec={0.5f, 0.5f}},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("center (UV space)"),
+    },
+    {
+        .key       = "start_angle",
+        .type      = NGLI_PARAM_TYPE_F32,
+        .offset    = OFFSET(start_angle),
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("angle of the position 0 in degrees, from the x axis, clockwise on screen"),
+    },
+    {
+        .key       = "end_angle",
+        .type      = NGLI_PARAM_TYPE_F32,
+        .offset    = OFFSET(end_angle),
+        .def_value = {.f32=360.f},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("angle of the position 1 in degrees, past the start angle"),
+    },
+    {NULL}
+};
+#undef OFFSET
+
+const struct node_class ngli_sweepgradientpaint_class = {
+    .id        = NGL_NODE_SWEEPGRADIENTPAINT,
+    .name      = "SweepGradientPaint",
+    .init      = sweepgradientpaint_init,
+    .update    = sweepgradientpaint_update,
+    .uninit    = paint_uninit,
+    .opts_size = sizeof(struct sweepgradientpaint_opts),
+    .priv_size = sizeof(struct sweepgradientpaint_priv),
+    .params    = sweepgradientpaint_params,
     .flags     = NGLI_NODE_FLAG_SHAREABLE,
     .file      = __FILE__,
 };

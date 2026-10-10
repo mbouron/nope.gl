@@ -642,6 +642,20 @@
         "desc": "radial gradient between the two points"
       }
     ],
+    "paint_gradient_spread": [
+      {
+        "name": "pad",
+        "desc": "the end colors extend past the ends"
+      },
+      {
+        "name": "repeat",
+        "desc": "the gradient repeats"
+      },
+      {
+        "name": "reflect",
+        "desc": "the gradient repeats, every other time reversed"
+      }
+    ],
     "paint_noise_type": [
       {
         "name": "blocky",
@@ -3181,7 +3195,7 @@
         {
           "name": "fill",
           "type": "node",
-          "node_types": ["ColorPaint", "TexturePaint", "GradientPaint", "Gradient4Paint", "NoisePaint", "CustomPaint"],
+          "node_types": ["ColorPaint", "TexturePaint", "GradientPaint", "Gradient4Paint", "LinearGradientPaint", "RadialGradientPaint", "SweepGradientPaint", "NoisePaint", "CustomPaint"],
           "flags": ["nonull"],
           "desc": "fill paint applied inside the rect"
         },
@@ -3299,7 +3313,7 @@
         {
           "name": "fill",
           "type": "node",
-          "node_types": ["ColorPaint", "TexturePaint", "GradientPaint", "Gradient4Paint", "NoisePaint", "CustomPaint"],
+          "node_types": ["ColorPaint", "TexturePaint", "GradientPaint", "Gradient4Paint", "LinearGradientPaint", "RadialGradientPaint", "SweepGradientPaint", "NoisePaint", "CustomPaint"],
           "flags": [],
           "desc": "paint filling the path, its open contours implicitly closed"
         },
@@ -4108,6 +4122,204 @@
         }
       ]
     },
+    "LinearGradientPaint": {
+      "file": "src/node_paint.c",
+      "params": [
+        {
+          "name": "opacity",
+          "type": "f32",
+          "default": 1.000000,
+          "flags": ["live"],
+          "desc": "opacity of the paint content"
+        },
+        {
+          "name": "premult",
+          "type": "bool",
+          "default": 1,
+          "flags": [],
+          "desc": "premultiply the gradient color by its alpha"
+        },
+        {
+          "name": "stops",
+          "type": "node_list",
+          "node_types": ["ColorStop"],
+          "flags": ["live"],
+          "desc": "color stops, at most 16, in increasing position; no stop paints nothing"
+        },
+        {
+          "name": "spread",
+          "type": "select",
+          "default": "pad",
+          "choices": "paint_gradient_spread",
+          "flags": ["live"],
+          "desc": "how the gradient extends past its ends"
+        },
+        {
+          "name": "linear",
+          "type": "bool",
+          "default": 1,
+          "flags": ["live"],
+          "desc": "interpolate the colors in linear light, else in sRGB"
+        },
+        {
+          "name": "start",
+          "type": "vec2",
+          "default": [0.000000,0.500000],
+          "flags": ["live"],
+          "desc": "point of the position 0 (UV space)"
+        },
+        {
+          "name": "end",
+          "type": "vec2",
+          "default": [1.000000,0.500000],
+          "flags": ["live"],
+          "desc": "point of the position 1 (UV space); the gradient is constant along the perpendiculars of the line between both points, on screen"
+        }
+      ]
+    },
+    "RadialGradientPaint": {
+      "file": "src/node_paint.c",
+      "params": [
+        {
+          "name": "opacity",
+          "type": "f32",
+          "default": 1.000000,
+          "flags": ["live"],
+          "desc": "opacity of the paint content"
+        },
+        {
+          "name": "premult",
+          "type": "bool",
+          "default": 1,
+          "flags": [],
+          "desc": "premultiply the gradient color by its alpha"
+        },
+        {
+          "name": "stops",
+          "type": "node_list",
+          "node_types": ["ColorStop"],
+          "flags": ["live"],
+          "desc": "color stops, at most 16, in increasing position; no stop paints nothing"
+        },
+        {
+          "name": "spread",
+          "type": "select",
+          "default": "pad",
+          "choices": "paint_gradient_spread",
+          "flags": ["live"],
+          "desc": "how the gradient extends past its ends"
+        },
+        {
+          "name": "linear",
+          "type": "bool",
+          "default": 1,
+          "flags": ["live"],
+          "desc": "interpolate the colors in linear light, else in sRGB"
+        },
+        {
+          "name": "center",
+          "type": "vec2",
+          "default": [0.500000,0.500000],
+          "flags": ["live"],
+          "desc": "center, the position 0 (UV space)"
+        },
+        {
+          "name": "radius",
+          "type": "vec2",
+          "default": [0.500000,0.500000],
+          "flags": ["live"],
+          "desc": "radii along each axis of the ellipse of the position 1 (UV space)"
+        }
+      ]
+    },
+    "SweepGradientPaint": {
+      "file": "src/node_paint.c",
+      "params": [
+        {
+          "name": "opacity",
+          "type": "f32",
+          "default": 1.000000,
+          "flags": ["live"],
+          "desc": "opacity of the paint content"
+        },
+        {
+          "name": "premult",
+          "type": "bool",
+          "default": 1,
+          "flags": [],
+          "desc": "premultiply the gradient color by its alpha"
+        },
+        {
+          "name": "stops",
+          "type": "node_list",
+          "node_types": ["ColorStop"],
+          "flags": ["live"],
+          "desc": "color stops, at most 16, in increasing position; no stop paints nothing"
+        },
+        {
+          "name": "spread",
+          "type": "select",
+          "default": "pad",
+          "choices": "paint_gradient_spread",
+          "flags": ["live"],
+          "desc": "how the gradient extends past its ends"
+        },
+        {
+          "name": "linear",
+          "type": "bool",
+          "default": 1,
+          "flags": ["live"],
+          "desc": "interpolate the colors in linear light, else in sRGB"
+        },
+        {
+          "name": "center",
+          "type": "vec2",
+          "default": [0.500000,0.500000],
+          "flags": ["live"],
+          "desc": "center (UV space)"
+        },
+        {
+          "name": "start_angle",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live"],
+          "desc": "angle of the position 0 in degrees, from the x axis, clockwise on screen"
+        },
+        {
+          "name": "end_angle",
+          "type": "f32",
+          "default": 360.000000,
+          "flags": ["live"],
+          "desc": "angle of the position 1 in degrees, past the start angle"
+        }
+      ]
+    },
+    "ColorStop": {
+      "file": "src/node_paint.c",
+      "params": [
+        {
+          "name": "position",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "position along the gradient within [0, 1], clamped between the positions of the stops before it and 1"
+        },
+        {
+          "name": "color",
+          "type": "vec3",
+          "default": [1.000000,1.000000,1.000000],
+          "flags": ["live", "node"],
+          "desc": "color"
+        },
+        {
+          "name": "opacity",
+          "type": "f32",
+          "default": 1.000000,
+          "flags": ["live", "node"],
+          "desc": "opacity"
+        }
+      ]
+    },
     "NoisePaint": {
       "file": "src/node_paint.c",
       "params": [
@@ -4190,7 +4402,7 @@
         {
           "name": "paint",
           "type": "node",
-          "node_types": ["ColorPaint", "TexturePaint", "GradientPaint", "Gradient4Paint", "NoisePaint", "CustomPaint"],
+          "node_types": ["ColorPaint", "TexturePaint", "GradientPaint", "Gradient4Paint", "LinearGradientPaint", "RadialGradientPaint", "SweepGradientPaint", "NoisePaint", "CustomPaint"],
           "flags": ["nonull"],
           "desc": "paint applied to the stroke geometry"
         },
