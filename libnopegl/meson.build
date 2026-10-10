@@ -215,6 +215,7 @@ lib_src = files(
   'src/node_noise.c',
   'src/node_offscreencanvas2d.c',
   'src/node_path.c',
+  'src/node_path2d.c',
   'src/node_pathkey.c',
   'src/node_program.c',
   'src/node_quad.c',

@@ -552,6 +552,40 @@
         "desc": "scale to fill the target shape bounds preserving aspect ratio (may crop)"
       }
     ],
+    "path2d_arc_mode": [
+      {
+        "name": "open",
+        "desc": "the arc alone"
+      },
+      {
+        "name": "chord",
+        "desc": "the arc closed by its chord"
+      },
+      {
+        "name": "pie",
+        "desc": "the arc closed through the center"
+      }
+    ],
+    "path2d_polystar_type": [
+      {
+        "name": "polygon",
+        "desc": "regular polygon"
+      },
+      {
+        "name": "star",
+        "desc": "star, alternating outer and inner vertices"
+      }
+    ],
+    "path2d_direction": [
+      {
+        "name": "cw",
+        "desc": "clockwise on screen"
+      },
+      {
+        "name": "ccw",
+        "desc": "counter-clockwise on screen"
+      }
+    ],
     "effect2d_bounds": [
       {
         "name": "children",
@@ -3239,6 +3273,156 @@
           "default": 0.000000,
           "flags": ["live"],
           "desc": "rotation angle in degrees applied to the fill content (must be 0, +/-90, +/-180 or +/-270)"
+        }
+      ]
+    },
+    "EllipsePath2D": {
+      "file": "src/node_path2d.c",
+      "params": [
+        {
+          "name": "center",
+          "type": "vec2",
+          "default": [0.000000,0.000000],
+          "flags": ["live", "node"],
+          "desc": "center of the ellipse"
+        },
+        {
+          "name": "radius",
+          "type": "vec2",
+          "default": [0.000000,0.000000],
+          "flags": ["live", "node"],
+          "desc": "horizontal and vertical radii; empty when one is not positive"
+        },
+        {
+          "name": "start_angle",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "angle of the arc start in degrees, from the positive x-axis, clockwise on screen"
+        },
+        {
+          "name": "sweep_angle",
+          "type": "f32",
+          "default": 360.000000,
+          "flags": ["live", "node"],
+          "desc": "arc extent in degrees, positive clockwise on screen; 360 or more gives the whole ellipse"
+        },
+        {
+          "name": "arc_mode",
+          "type": "select",
+          "default": "open",
+          "choices": "path2d_arc_mode",
+          "flags": ["live"],
+          "desc": "how a partial arc is closed"
+        }
+      ]
+    },
+    "Path2D": {
+      "file": "src/node_path2d.c",
+      "params": [
+        {
+          "name": "svg",
+          "type": "str",
+          "default": "",
+          "flags": ["live", "nonull"],
+          "desc": "SVG path data (every command of the SVG 2 path grammar)"
+        }
+      ]
+    },
+    "PolystarPath2D": {
+      "file": "src/node_path2d.c",
+      "params": [
+        {
+          "name": "type",
+          "type": "select",
+          "default": "star",
+          "choices": "path2d_polystar_type",
+          "flags": ["live"],
+          "desc": "polygon or star"
+        },
+        {
+          "name": "center",
+          "type": "vec2",
+          "default": [0.000000,0.000000],
+          "flags": ["live", "node"],
+          "desc": "center of the shape"
+        },
+        {
+          "name": "points",
+          "type": "f32",
+          "default": 5.000000,
+          "flags": ["live", "node"],
+          "desc": "number of points (polygon vertices or star tips), floored; empty below 1, at most 100000"
+        },
+        {
+          "name": "outer_radius",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "distance from the center to the outer vertices"
+        },
+        {
+          "name": "inner_radius",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "distance from the center to the inner vertices of a star"
+        },
+        {
+          "name": "outer_roundness",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "roundness of the outer vertices, 0 for sharp, 1 for the After Effects 100%"
+        },
+        {
+          "name": "inner_roundness",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "roundness of the inner vertices of a star"
+        },
+        {
+          "name": "rotation",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "rotation in degrees of the first outer vertex from the top, clockwise on screen"
+        },
+        {
+          "name": "direction",
+          "type": "select",
+          "default": "cw",
+          "choices": "path2d_direction",
+          "flags": ["live"],
+          "desc": "contour direction, from the first outer vertex"
+        }
+      ]
+    },
+    "RectPath2D": {
+      "file": "src/node_path2d.c",
+      "params": [
+        {
+          "name": "rect",
+          "type": "vec4",
+          "default": [0.000000,0.000000,0.000000,0.000000],
+          "flags": ["live", "node"],
+          "desc": "rectangle (x, y, width, height); empty when width or height is not positive"
+        },
+        {
+          "name": "corner_radius",
+          "type": "vec4",
+          "default": [0.000000,0.000000,0.000000,0.000000],
+          "flags": ["live", "node"],
+          "desc": "radius of the top-left, top-right, bottom-right and bottom-left corners; radii too large for a side are scaled down together, as in CSS"
+        },
+        {
+          "name": "direction",
+          "type": "select",
+          "default": "cw",
+          "choices": "path2d_direction",
+          "flags": ["live"],
+          "desc": "contour direction, starting at the top-left corner"
         }
       ]
     },
