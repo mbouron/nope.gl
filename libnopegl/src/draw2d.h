@@ -77,6 +77,13 @@ struct draw2d_params {
     /* Node vertex buffers, bound with ngli_draw2d_set_vertex_resource() */
     const struct ngpu_pgcraft_vertex_buffer_layout *vertex_buffer_layouts;
     size_t nb_vertex_buffer_layouts;
+    /*
+     * The node draws an image with the fill: frag_base defines vec4
+     * ngli_image(), a premultiplied color the fill paint does not apply to
+     * (color glyphs). It may call vec4 ngli_premultiplied_fill(), the fill paint
+     * color premultiplied (the foreground of the color glyphs).
+     */
+    int image_layer;
 };
 
 /* Transform of the fill paint content */

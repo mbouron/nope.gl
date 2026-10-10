@@ -91,6 +91,14 @@ float ngli_clip_coverage()
     return clip_cov;
 }
 
+/* The fill paint color, premultiplied, with the opacity of the paint */
+vec4 ngli_premultiplied_fill()
+{
+    vec4 color = ngli_color(ngli_fill_fragment_input());
+    float rgb_scale = (ngli_fill_premult != 0 ? color.a : 1.0) * ngli_fill_opacity;
+    return vec4(color.rgb * rgb_scale, color.a * ngli_fill_opacity);
+}
+
 void main()
 {
     /* Coverages first: they use derivatives, undefined next to a discarded fragment */
@@ -106,9 +114,9 @@ void main()
     float ol_alpha = stroke_alpha * stroke_color.a * ngli_stroke_opacity;
 
     /* Evaluate the paint wherever the fill contributes, including its AA edge. */
-    vec4 tex_color = vec4(0.0);
+    vec4 fill = vec4(0.0);
     if (fill_alpha > 0.0) {
-        tex_color = ngli_color(ngli_fill_fragment_input());
+        fill = ngli_premultiplied_fill() * fill_alpha;
     }
 
     /*
@@ -118,12 +126,17 @@ void main()
      * non-zero rgb where alpha==0, causing fill color to bleed into
      * transparent pixels outside the shape.
      */
-    float fill_rgb_scale = (ngli_fill_premult != 0 ? tex_color.a : 1.0)
-                         * fill_alpha * ngli_fill_opacity;
-    float fill_a = tex_color.a * fill_alpha * ngli_fill_opacity;
+    vec3 fill_rgb = fill.rgb;
+    float fill_a = fill.a;
+#ifdef NGLI_IMAGE_LAYER
+    /* The image of the node with the fill, under the stroke */
+    vec4 image = ngli_image();
+    fill_rgb += image.rgb;
+    fill_a += image.a;
+#endif
     float stroke_rgb_scale = (ngli_stroke_premult != 0 ? stroke_color.a : 1.0)
                            * stroke_alpha * ngli_stroke_opacity;
-    ngl_out_color.rgb = stroke_color.rgb * stroke_rgb_scale + tex_color.rgb * fill_rgb_scale * (1.0 - ol_alpha);
+    ngl_out_color.rgb = stroke_color.rgb * stroke_rgb_scale + fill_rgb * (1.0 - ol_alpha);
     ngl_out_color.a   = ol_alpha + fill_a * (1.0 - ol_alpha);
 
     /* Node alpha, global opacity and anti-aliased cascaded clip coverage */
