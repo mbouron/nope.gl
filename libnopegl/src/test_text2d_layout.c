@@ -1,0 +1,291 @@
+/*
+ * Copyright 2026 Matthieu Bouron <matthieu.bouron@gmail.com>
+ *
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "text2d_layout.h"
+
+static int nb_failures;
+
+#define CHECK(cond) do {                                                        \
+    if (!(cond)) {                                                              \
+        fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__, #cond); \
+        nb_failures++;                                                          \
+    }                                                                           \
+} while (0)
+
+#define NEAR(a, b) (fabsf((a) - (b)) < 1e-3f)
+
+static struct text2d_font latin, arabic, japanese;
+
+static struct text2d_layout_params params_for(const char *text, const struct text2d_font *const *fonts, size_t nb_fonts)
+{
+    return (struct text2d_layout_params) {
+        .text        = text,
+        .style       = {.fonts = fonts, .nb_fonts = nb_fonts, .size = 32.f},
+        .align       = NGLI_TEXT2D_ALIGN_START,
+        .valign      = NGLI_TEXT2D_VALIGN_TOP,
+        .wrap        = NGLI_TEXT2D_WRAP_WORD,
+        .line_height = 1.f,
+    };
+}
+
+static void check_lines_fit(const struct text2d_layout *l, float box_width)
+{
+    for (size_t i = 0; i < l->lines.count; i++) {
+        const struct text2d_line *line = &l->lines.data[i];
+        CHECK(line->right - line->left <= box_width + 1e-3f);
+        CHECK(line->left >= -1e-3f);
+    }
+}
+
+static void test_single_line(void)
+{
+    const struct text2d_font *fonts[] = {&latin};
+    struct text2d_layout l;
+    ngli_text2d_layout_init(&l);
+    const struct text2d_layout_params p = params_for("Hello world", fonts, 1);
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(l.lines.count == 1);
+    CHECK(l.glyphs.count == 11);
+    CHECK(l.nb_words == 2 && l.nb_graphemes == 11);
+    CHECK(l.width > 0.f && l.height > 0.f);
+    for (size_t i = 1; i < l.glyphs.count; i++)
+        CHECK(l.glyphs.data[i].x > l.glyphs.data[i - 1].x);
+    const struct text2d_line *line = &l.lines.data[0];
+    CHECK(NEAR(line->top, 0.f) && line->baseline > line->top && line->bottom > line->baseline);
+    CHECK(NEAR(l.glyphs.data[0].y, line->baseline));
+    CHECK(l.glyphs.data[6].word == 1 && l.glyphs.data[5].word == 0); /* the space belongs to "Hello" */
+    CHECK(l.glyphs.data[5].space && !l.glyphs.data[4].space && !l.glyphs.data[6].space);
+    CHECK(line->text_start == 0 && line->text_end == 11);
+
+    /* Letter spacing after each grapheme */
+    struct text2d_layout spaced;
+    ngli_text2d_layout_init(&spaced);
+    struct text2d_layout_params ps = p;
+    ps.style.letter_spacing = 2.f;
+    CHECK(ngli_text2d_layout_build(&spaced, &ps) == 0);
+    CHECK(NEAR(spaced.width, l.width + 2.f * 11.f)); /* to each grapheme, the last one included */
+    CHECK(NEAR(spaced.glyphs.data[0].x, l.glyphs.data[0].x) && NEAR(spaced.glyphs.data[0].dx, 1.f)); /* half before */
+    ngli_text2d_layout_reset(&spaced);
+    ngli_text2d_layout_reset(&l);
+}
+
+static void test_wrapping(void)
+{
+    const struct text2d_font *fonts[] = {&latin};
+    struct text2d_layout l;
+    ngli_text2d_layout_init(&l);
+    struct text2d_layout_params p = params_for("The quick brown fox jumps over the lazy dog", fonts, 1);
+    p.box_width = 200.f;
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(l.lines.count > 2);
+    check_lines_fit(&l, p.box_width);
+    for (size_t i = 1; i < l.lines.count; i++) {
+        CHECK(l.lines.data[i].text_start == l.lines.data[i - 1].text_end);
+        CHECK(NEAR(l.lines.data[i].top, l.lines.data[i - 1].bottom));
+        CHECK(p.text[l.lines.data[i].text_start] != ' ');
+    }
+
+    /* Right and center alignment */
+    p.align = NGLI_TEXT2D_ALIGN_RIGHT;
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    for (size_t i = 0; i < l.lines.count; i++)
+        CHECK(NEAR(l.lines.data[i].right, p.box_width));
+    p.align = NGLI_TEXT2D_ALIGN_CENTER;
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    for (size_t i = 0; i < l.lines.count; i++)
+        CHECK(NEAR(l.lines.data[i].left, p.box_width - l.lines.data[i].right));
+
+    /* Justify: every line but the last fills the box */
+    p.align = NGLI_TEXT2D_ALIGN_JUSTIFY;
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    for (size_t i = 0; i + 1 < l.lines.count; i++)
+        CHECK(NEAR(l.lines.data[i].left, 0.f) && NEAR(l.lines.data[i].right, p.box_width));
+    CHECK(l.lines.data[l.lines.count - 1].right < p.box_width);
+
+    /* Line height doubles the distance between the baselines, the extra height below each line but the last */
+    p.align = NGLI_TEXT2D_ALIGN_START;
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    const float distance = l.lines.data[1].baseline - l.lines.data[0].baseline;
+    const float height = l.height;
+    p.line_height = 2.f;
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(NEAR(l.lines.data[1].baseline - l.lines.data[0].baseline, 2.f * distance));
+    CHECK(NEAR(l.lines.data[0].baseline - l.lines.data[0].top, l.lines.data[1].baseline - l.lines.data[1].top));
+    CHECK(NEAR(l.height, 2.f * height - distance));
+
+    /* A word wider than the box overflows, unless breaking anywhere */
+    p.line_height = 1.f;
+    p.text = "incomprehensibilities";
+    p.box_width = 100.f;
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(l.lines.count == 1 && l.width > p.box_width);
+    p.wrap = NGLI_TEXT2D_WRAP_ANYWHERE;
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(l.lines.count > 2);
+    check_lines_fit(&l, p.box_width);
+
+    /* Vertical alignment */
+    p.text = "Hello";
+    p.box_height = 300.f;
+    p.valign = NGLI_TEXT2D_VALIGN_BOTTOM;
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(NEAR(l.lines.data[0].bottom, 300.f));
+    p.valign = NGLI_TEXT2D_VALIGN_CENTER;
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(NEAR(l.lines.data[0].top, 300.f - l.lines.data[0].bottom));
+    ngli_text2d_layout_reset(&l);
+}
+
+static void test_breaks_and_truncation(void)
+{
+    const struct text2d_font *fonts[] = {&latin};
+    struct text2d_layout l;
+    ngli_text2d_layout_init(&l);
+    struct text2d_layout_params p = params_for("one\ntwo", fonts, 1);
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(l.lines.count == 2 && l.lines.data[0].paragraph_end && l.lines.data[1].paragraph_end);
+    p.text = "one\n";
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(l.lines.count == 2 && l.lines.data[1].nb_glyphs == 0 && l.lines.data[1].bottom > l.lines.data[0].bottom);
+    p.text = "";
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(l.lines.count == 0 && l.glyphs.count == 0 && l.height == 0.f);
+
+    /* Maximum lines with an ellipsis fitting the box */
+    p.text = "The quick brown fox jumps over the lazy dog";
+    p.box_width = 200.f;
+    p.max_lines = 2;
+    p.ellipsis = 1;
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(l.lines.count == 2 && l.truncated);
+    check_lines_fit(&l, p.box_width);
+    const struct text2d_line *last = &l.lines.data[1];
+    const struct text2d_glyph *end = &l.glyphs.data[last->glyph_start + last->nb_glyphs - 1];
+    CHECK(end->codepoint == 0x2026 || end->codepoint == '.');
+    CHECK(l.glyphs.count == last->glyph_start + last->nb_glyphs);
+
+    /* Combining marks join their base in a grapheme */
+    p = params_for("e\xcc\x81t\xc3\xa9", fonts, 1);
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(l.nb_graphemes == 3);
+    ngli_text2d_layout_reset(&l);
+}
+
+static void test_bidi_and_fallback(void)
+{
+    /* Arabic: right-to-left paragraph, aligned to the right at the start */
+    const struct text2d_font *arabic_fonts[] = {&arabic};
+    struct text2d_layout l;
+    ngli_text2d_layout_init(&l);
+    struct text2d_layout_params p = params_for("\xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7 \xd8\xa8\xd9\x83", arabic_fonts, 1);
+    p.box_width = 400.f;
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(l.lines.count == 1 && l.lines.data[0].rtl);
+    CHECK(NEAR(l.lines.data[0].right, p.box_width));
+    /* Visual order: the first word is on the right */
+    CHECK(l.glyphs.data[0].word == 1 && l.glyphs.data[l.glyphs.count - 1].word == 0);
+
+    /* Mixed: left-to-right paragraph with an Arabic word */
+    const struct text2d_font *mixed_fonts[] = {&latin, &arabic};
+    p = params_for("abc \xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7 def", mixed_fonts, 2);
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(l.lines.count == 1 && !l.lines.data[0].rtl);
+    CHECK(l.glyphs.data[0].font == &latin && l.glyphs.data[l.glyphs.count - 1].font == &latin);
+    int has_arabic = 0;
+    for (size_t i = 0; i < l.glyphs.count; i++)
+        has_arabic |= l.glyphs.data[i].font == &arabic;
+    CHECK(has_arabic);
+
+    /* Fallback to the font covering the characters */
+    const struct text2d_font *fonts[] = {&latin, &japanese};
+    p = params_for("Hi \xe3\x81\x93\xe3\x82\x93\xe3\x81\xab\xe3\x81\xa1\xe3\x81\xaf", fonts, 2);
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(l.glyphs.data[0].font == &latin && l.glyphs.data[l.glyphs.count - 1].font == &japanese);
+    CHECK(l.glyphs.data[l.glyphs.count - 1].id != 0);
+
+    /* A right-to-left line cut narrower than its ellipsis keeps the ellipsis alone */
+    p = params_for("\xd9\x85\xd8\xb1\xd8\xad\xd8\xa8\xd8\xa7 \xd8\xa8\xd9\x83", arabic_fonts, 1);
+    p.box_width = 1.f;
+    p.max_lines = 1;
+    p.ellipsis = 1;
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(l.lines.count == 1 && l.truncated && l.lines.data[0].rtl);
+    const struct text2d_line *cut = &l.lines.data[0];
+    CHECK(cut->nb_glyphs > 0 && l.glyphs.count == cut->nb_glyphs);
+    float ellipsis_width = 0.f;
+    for (size_t i = 0; i < l.glyphs.count; i++) {
+        CHECK(l.glyphs.data[i].codepoint == 0x2026 || l.glyphs.data[i].codepoint == '.');
+        ellipsis_width += l.glyphs.data[i].advance;
+    }
+    CHECK(NEAR(cut->right - cut->left, ellipsis_width));
+    ngli_text2d_layout_reset(&l);
+}
+
+static void test_spans(void)
+{
+    const struct text2d_font *fonts[] = {&latin};
+    const struct text2d_span spans[] = {
+        {.start = 6, .end = 11, .style = {.fonts = fonts, .nb_fonts = 1, .size = 64.f, .user = 7}},
+    };
+    struct text2d_layout l;
+    ngli_text2d_layout_init(&l);
+    struct text2d_layout_params p = params_for("Hello world", fonts, 1);
+    p.spans = spans;
+    p.nb_spans = 1;
+    CHECK(ngli_text2d_layout_build(&l, &p) == 0);
+    CHECK(l.glyphs.data[0].size == 32.f && l.glyphs.data[0].user == 0);
+    CHECK(l.glyphs.data[10].size == 64.f && l.glyphs.data[10].user == 7);
+    /* The line box takes the largest size */
+    CHECK(l.lines.data[0].baseline > latin.ascender * 64.f - 1e-3f);
+    ngli_text2d_layout_reset(&l);
+}
+
+int main(int ac, char **av)
+{
+    if (ac != 4) {
+        fprintf(stderr, "usage: %s <latin font> <arabic font> <japanese font>\n", av[0]);
+        return 1;
+    }
+    if (ngli_text2d_font_init(&latin, av[1], 0) < 0 ||
+        ngli_text2d_font_init(&arabic, av[2], 0) < 0 ||
+        ngli_text2d_font_init(&japanese, av[3], 0) < 0)
+        return 1;
+
+    /* The capital letters stand between the baseline and the ascender */
+    CHECK(latin.cap_height > 0.5f && latin.cap_height < latin.ascender);
+
+    test_single_line();
+    test_wrapping();
+    test_breaks_and_truncation();
+    test_bidi_and_fallback();
+    test_spans();
+
+    ngli_text2d_font_reset(&latin);
+    ngli_text2d_font_reset(&arabic);
+    ngli_text2d_font_reset(&japanese);
+    if (nb_failures)
+        fprintf(stderr, "%d failure(s)\n", nb_failures);
+    return nb_failures != 0;
+}

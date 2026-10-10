@@ -1,0 +1,54 @@
+/*
+ * Copyright 2026 Matthieu Bouron <matthieu.bouron@gmail.com>
+ *
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+
+#ifndef TEXT2D_FONT_H
+#define TEXT2D_FONT_H
+
+#include <stdint.h>
+
+#include <hb.h>
+
+#include "path2d.h"
+
+/*
+ * A scalable font face, for resolution independent layout and rendering:
+ * HarfBuzz shapes in font units and the outlines are unhinted, so that
+ * positions and outlines scale linearly with the font size.
+ */
+struct text2d_font {
+    hb_font_t *hb_font; /* scale: the units per em */
+    hb_draw_funcs_t *draw_funcs;
+    float units_per_em;
+    /* Line metrics in em: the ascender above the baseline, the descender below */
+    float ascender;
+    float descender;
+    float cap_height; /* height of the capital letters above the baseline, in em */
+};
+
+int ngli_text2d_font_init(struct text2d_font *s, const char *path, int32_t index);
+void ngli_text2d_font_reset(struct text2d_font *s);
+
+int ngli_text2d_font_has_codepoint(const struct text2d_font *s, uint32_t codepoint);
+
+/* Append the outline of a glyph, in em units, y down */
+int ngli_text2d_font_get_glyph_path(const struct text2d_font *s, uint32_t glyph, struct path2d *dst);
+
+#endif

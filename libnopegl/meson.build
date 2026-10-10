@@ -356,8 +356,13 @@ lib_src += host_cfg.get('src', [])
 opt_text_libs = get_option('text-libraries')
 dep_harfbuzz = dependency('harfbuzz', version: '>= 11.2.0', required: opt_text_libs)
 dep_fribidi  = dependency('fribidi', required: opt_text_libs)
-if dep_harfbuzz.found() and dep_fribidi.found()
+have_text_libs = dep_harfbuzz.found() and dep_fribidi.found()
+if have_text_libs
   lib_deps += [dep_harfbuzz, dep_fribidi]
+  lib_src += files(
+    'src/text2d_font.c',
+    'src/text2d_layout.c',
+  )
   conf_data.set10('HAVE_TEXT_LIBRARIES', true)
 else
   conf_data.set10('HAVE_TEXT_LIBRARIES', false)
@@ -815,6 +820,15 @@ test_progs = {
     'src': files('src/test_unicode.c', 'src/unicode.c'),
     'args': files('src/data/LineBreakTest.txt', 'src/data/GraphemeBreakTest.txt'),
   },
+  'Text 2D layout': {
+    'exe': 'test_text2d_layout',
+    'src': files('src/test_text2d_layout.c'),
+    'objects': libnopegl.extract_all_objects(recursive: true),
+    'c_args': lib_c_args,
+    'args': files('../tests/assets/fonts/Quicksand-Medium.ttf', '../tests/assets/fonts/Cairo-SemiBold.ttf',
+                  '../tests/assets/fonts/TsukimiRounded-Regular.ttf'),
+    'text': true,
+  },
   '2D shader assembly': {
     'exe': 'test_shader2d',
     'src': files('src/test_shader2d.c'),
@@ -841,6 +855,9 @@ test_progs = {
 
 if get_option('tests')
   foreach test_key, test_data : test_progs
+    if test_data.get('text', false) and not have_text_libs
+      continue
+    endif
     exe = executable(
       test_data.get('exe'),
       test_data.get('src'),
