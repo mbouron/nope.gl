@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "internal.h"
+#include "log.h"
 #include "node_path2d.h"
 #include "node_uniform.h"
 #include "path2d.h"
@@ -148,6 +149,30 @@ static int shape_built(struct path2d_info *info, int ret)
 }
 
 /*
+ * Source of the parameter values of the path nodes: the nodes as updated in
+ * their context, or their animations evaluated at a time, without context
+ * (ngl_path2d_get_length())
+ */
+struct values_src {
+    int at_time;
+    double t;
+};
+
+static const struct values_src updated_values = {0};
+
+static int get_value(const struct values_src *src, struct ngl_node *anim, const void *value, size_t size, void *dst)
+{
+    if (!src->at_time || !anim) {
+        memcpy(dst, ngli_node_get_data_ptr(anim, value), size);
+        return 0;
+    }
+    int ret = ngl_anim_evaluate(anim, dst, src->t);
+    if (ret < 0)
+        LOG(ERROR, "the parameters of the paths must be values or animations to measure them without a context");
+    return ret;
+}
+
+/*
  * RectPath2D
  */
 
@@ -177,28 +202,39 @@ static int rectpath2d_init(struct ngl_node *node)
     return 0;
 }
 
+static int get_rect_values(struct ngl_node *node, const struct values_src *src, struct rect_values *dst)
+{
+    const struct rectpath2d_opts *o = node->opts;
+    *dst = (struct rect_values){.direction = o->direction};
+    int ret = get_value(src, o->rect_node, o->rect, sizeof(dst->rect), dst->rect);
+    if (ret < 0)
+        return ret;
+    return get_value(src, o->corner_radius_node, o->corner_radius, sizeof(dst->corner_radius), dst->corner_radius);
+}
+
+static int build_rect(const struct rect_values *v, struct path2d *dst)
+{
+    /* Circular corners: (r, r) for each corner */
+    const float *r = v->corner_radius;
+    const float radii[] = {r[0], r[0], r[1], r[1], r[2], r[2], r[3], r[3]};
+    ngli_path2d_clear(dst);
+    return ngli_path2d_add_rect(dst, v->rect, radii, (enum path2d_direction)v->direction);
+}
+
 static int rectpath2d_update(struct ngl_node *node, double t)
 {
     struct rectpath2d_priv *s = node->priv_data;
-    const struct rectpath2d_opts *o = node->opts;
 
     int ret = ngli_node_update_children(node, t);
     if (ret < 0)
         return ret;
 
-    struct rect_values values = {.direction = o->direction};
-    memcpy(values.rect, ngli_node_get_data_ptr(o->rect_node, o->rect), sizeof(values.rect));
-    memcpy(values.corner_radius, ngli_node_get_data_ptr(o->corner_radius_node, o->corner_radius),
-           sizeof(values.corner_radius));
+    struct rect_values values;
+    if ((ret = get_rect_values(node, &updated_values, &values)) < 0)
+        return ret;
     if (!shape_needs_build(&s->info, &s->values, &values, sizeof(values)))
         return 0;
-
-    /* Circular corners: (r, r) for each corner */
-    const float *r = values.corner_radius;
-    const float radii[] = {r[0], r[0], r[1], r[1], r[2], r[2], r[3], r[3]};
-    ngli_path2d_clear(&s->info.path);
-    ret = ngli_path2d_add_rect(&s->info.path, values.rect, radii, (enum path2d_direction)values.direction);
-    return shape_built(&s->info, ret);
+    return shape_built(&s->info, build_rect(&values, &s->info.path));
 }
 
 static void rectpath2d_uninit(struct ngl_node *node)
@@ -296,29 +332,40 @@ static int ellipsepath2d_init(struct ngl_node *node)
     return 0;
 }
 
+static int get_ellipse_values(struct ngl_node *node, const struct values_src *src, struct ellipse_values *dst)
+{
+    const struct ellipsepath2d_opts *o = node->opts;
+    *dst = (struct ellipse_values){.arc_mode = o->arc_mode};
+    int ret;
+    if ((ret = get_value(src, o->center_node, o->center, sizeof(dst->center), dst->center)) < 0 ||
+        (ret = get_value(src, o->radius_node, o->radius, sizeof(dst->radius), dst->radius)) < 0 ||
+        (ret = get_value(src, o->start_angle_node, &o->start_angle, sizeof(float), &dst->start_angle)) < 0 ||
+        (ret = get_value(src, o->sweep_angle_node, &o->sweep_angle, sizeof(float), &dst->sweep_angle)) < 0)
+        return ret;
+    return 0;
+}
+
+static int build_ellipse(const struct ellipse_values *v, struct path2d *dst)
+{
+    ngli_path2d_clear(dst);
+    return ngli_path2d_add_ellipse(dst, v->center, v->radius, v->start_angle, v->sweep_angle,
+                                   (enum path2d_arc_mode)v->arc_mode);
+}
+
 static int ellipsepath2d_update(struct ngl_node *node, double t)
 {
     struct ellipsepath2d_priv *s = node->priv_data;
-    const struct ellipsepath2d_opts *o = node->opts;
 
     int ret = ngli_node_update_children(node, t);
     if (ret < 0)
         return ret;
 
-    struct ellipse_values values = {
-        .start_angle = *(const float *)ngli_node_get_data_ptr(o->start_angle_node, &o->start_angle),
-        .sweep_angle = *(const float *)ngli_node_get_data_ptr(o->sweep_angle_node, &o->sweep_angle),
-        .arc_mode    = o->arc_mode,
-    };
-    memcpy(values.center, ngli_node_get_data_ptr(o->center_node, o->center), sizeof(values.center));
-    memcpy(values.radius, ngli_node_get_data_ptr(o->radius_node, o->radius), sizeof(values.radius));
+    struct ellipse_values values;
+    if ((ret = get_ellipse_values(node, &updated_values, &values)) < 0)
+        return ret;
     if (!shape_needs_build(&s->info, &s->values, &values, sizeof(values)))
         return 0;
-
-    ngli_path2d_clear(&s->info.path);
-    ret = ngli_path2d_add_ellipse(&s->info.path, values.center, values.radius,
-                                  values.start_angle, values.sweep_angle, (enum path2d_arc_mode)values.arc_mode);
-    return shape_built(&s->info, ret);
+    return shape_built(&s->info, build_ellipse(&values, &s->info.path));
 }
 
 static void ellipsepath2d_uninit(struct ngl_node *node)
@@ -449,50 +496,57 @@ static int polystarpath2d_init(struct ngl_node *node)
     return 0;
 }
 
-static float get_f32(const struct ngl_node *node, const float *value)
+static int get_polystar_values(struct ngl_node *node, const struct values_src *src, struct polystar_values *dst)
 {
-    return *(const float *)ngli_node_get_data_ptr(node, value);
+    const struct polystarpath2d_opts *o = node->opts;
+    *dst = (struct polystar_values){.type = o->type, .direction = o->direction};
+    int ret;
+    if ((ret = get_value(src, o->center_node, o->center, sizeof(dst->center), dst->center)) < 0 ||
+        (ret = get_value(src, o->points_node, &o->points, sizeof(float), &dst->points)) < 0 ||
+        (ret = get_value(src, o->outer_radius_node, &o->outer_radius, sizeof(float), &dst->outer_radius)) < 0 ||
+        (ret = get_value(src, o->inner_radius_node, &o->inner_radius, sizeof(float), &dst->inner_radius)) < 0 ||
+        (ret = get_value(src, o->outer_roundness_node, &o->outer_roundness, sizeof(float),
+                         &dst->outer_roundness)) < 0 ||
+        (ret = get_value(src, o->inner_roundness_node, &o->inner_roundness, sizeof(float),
+                         &dst->inner_roundness)) < 0 ||
+        (ret = get_value(src, o->rotation_node, &o->rotation, sizeof(float), &dst->rotation)) < 0)
+        return ret;
+    return 0;
+}
+
+static int build_polystar(const struct polystar_values *v, struct path2d *dst)
+{
+    /* Fractional point counts are floored, as in After Effects */
+    const float nb_points = floorf(v->points);
+    const struct path2d_polystar polystar = {
+        .center          = {v->center[0], v->center[1]},
+        .star            = v->type == POLYSTAR_TYPE_STAR,
+        .direction       = (enum path2d_direction)v->direction,
+        .nb_points       = nb_points >= 1.f ? (int32_t)NGLI_MIN(nb_points, MAX_POLYSTAR_POINTS) : 0,
+        .outer_radius    = v->outer_radius,
+        .inner_radius    = v->inner_radius,
+        .outer_roundness = v->outer_roundness,
+        .inner_roundness = v->inner_roundness,
+        .rotation        = v->rotation,
+    };
+    ngli_path2d_clear(dst);
+    return ngli_path2d_add_polystar(dst, &polystar);
 }
 
 static int polystarpath2d_update(struct ngl_node *node, double t)
 {
     struct polystarpath2d_priv *s = node->priv_data;
-    const struct polystarpath2d_opts *o = node->opts;
 
     int ret = ngli_node_update_children(node, t);
     if (ret < 0)
         return ret;
 
-    struct polystar_values values = {
-        .type            = o->type,
-        .points          = get_f32(o->points_node, &o->points),
-        .outer_radius    = get_f32(o->outer_radius_node, &o->outer_radius),
-        .inner_radius    = get_f32(o->inner_radius_node, &o->inner_radius),
-        .outer_roundness = get_f32(o->outer_roundness_node, &o->outer_roundness),
-        .inner_roundness = get_f32(o->inner_roundness_node, &o->inner_roundness),
-        .rotation        = get_f32(o->rotation_node, &o->rotation),
-        .direction       = o->direction,
-    };
-    memcpy(values.center, ngli_node_get_data_ptr(o->center_node, o->center), sizeof(values.center));
+    struct polystar_values values;
+    if ((ret = get_polystar_values(node, &updated_values, &values)) < 0)
+        return ret;
     if (!shape_needs_build(&s->info, &s->values, &values, sizeof(values)))
         return 0;
-
-    /* Fractional point counts are floored, as in After Effects */
-    const float nb_points = floorf(values.points);
-    const struct path2d_polystar polystar = {
-        .center          = {values.center[0], values.center[1]},
-        .star            = values.type == POLYSTAR_TYPE_STAR,
-        .direction       = (enum path2d_direction)values.direction,
-        .nb_points       = nb_points >= 1.f ? (int32_t)NGLI_MIN(nb_points, MAX_POLYSTAR_POINTS) : 0,
-        .outer_radius    = values.outer_radius,
-        .inner_radius    = values.inner_radius,
-        .outer_roundness = values.outer_roundness,
-        .inner_roundness = values.inner_roundness,
-        .rotation        = values.rotation,
-    };
-    ngli_path2d_clear(&s->info.path);
-    ret = ngli_path2d_add_polystar(&s->info.path, &polystar);
-    return shape_built(&s->info, ret);
+    return shape_built(&s->info, build_polystar(&values, &s->info.path));
 }
 
 static void polystarpath2d_uninit(struct ngl_node *node)
@@ -637,6 +691,23 @@ static int trimpath2d_init(struct ngl_node *node)
     return 0;
 }
 
+static int get_trim_values(struct ngl_node *node, const struct values_src *src, struct trim_values *dst)
+{
+    const struct trimpath2d_opts *o = node->opts;
+    *dst = (struct trim_values){.mode = o->mode};
+    int ret;
+    if ((ret = get_value(src, o->start_node, &o->start, sizeof(float), &dst->start)) < 0 ||
+        (ret = get_value(src, o->end_node, &o->end, sizeof(float), &dst->end)) < 0 ||
+        (ret = get_value(src, o->offset_node, &o->offset, sizeof(float), &dst->offset)) < 0)
+        return ret;
+    return 0;
+}
+
+static int build_trim(const struct trim_values *v, const struct path2d *source, struct path2d *dst)
+{
+    return ngli_path2d_trim(dst, source, v->start, v->end, v->offset, (enum path2d_trim_mode)v->mode);
+}
+
 static int trimpath2d_update(struct ngl_node *node, double t)
 {
     struct trimpath2d_priv *s = node->priv_data;
@@ -647,18 +718,13 @@ static int trimpath2d_update(struct ngl_node *node, double t)
         return ret;
 
     const struct path2d_info *source = o->path->priv_data;
-    const struct trim_values values = {
-        .path_version = source->version,
-        .start        = *(const float *)ngli_node_get_data_ptr(o->start_node, &o->start),
-        .end          = *(const float *)ngli_node_get_data_ptr(o->end_node, &o->end),
-        .offset       = *(const float *)ngli_node_get_data_ptr(o->offset_node, &o->offset),
-        .mode         = o->mode,
-    };
+    struct trim_values values;
+    if ((ret = get_trim_values(node, &updated_values, &values)) < 0)
+        return ret;
+    values.path_version = source->version;
     if (!shape_needs_build(&s->info, &s->values, &values, sizeof(values)))
         return 0;
-    ret = ngli_path2d_trim(&s->info.path, &source->path, values.start, values.end, values.offset,
-                           (enum path2d_trim_mode)values.mode);
-    return shape_built(&s->info, ret);
+    return shape_built(&s->info, build_trim(&values, &source->path, &s->info.path));
 }
 
 static void trimpath2d_uninit(struct ngl_node *node)
@@ -766,7 +832,9 @@ static int dashpath2d_update(struct ngl_node *node, double t)
         return ret;
 
     const struct path2d_info *source = o->path->priv_data;
-    const float offset = *(const float *)ngli_node_get_data_ptr(o->offset_node, &o->offset);
+    float offset;
+    if ((ret = get_value(&updated_values, o->offset_node, &o->offset, sizeof(float), &offset)) < 0)
+        return ret;
     const struct dash_values values = {.path_version = source->version, .offset = offset};
     const size_t count = o->intervals.count;
     const int same_intervals = count == s->intervals.count &&
@@ -833,3 +901,4 @@ const struct node_class ngli_dashpath2d_class = {
     .flags     = NGLI_NODE_FLAG_SHAREABLE,
     .file      = __FILE__,
 };
+
