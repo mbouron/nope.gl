@@ -27,9 +27,11 @@
 #include "node_path2d.h"
 #include "node_uniform.h"
 #include "path2d.h"
+#include "path2d_dash.h"
 #include "path2d_trim.h"
 
 const uint32_t ngli_path2d_node_types[] = {
+    NGL_NODE_DASHPATH2D,
     NGL_NODE_ELLIPSEPATH2D,
     NGL_NODE_PATH2D,
     NGL_NODE_POLYSTARPATH2D,
@@ -721,6 +723,113 @@ const struct node_class ngli_trimpath2d_class = {
     .opts_size = sizeof(struct trimpath2d_opts),
     .priv_size = sizeof(struct trimpath2d_priv),
     .params    = trimpath2d_params,
+    .flags     = NGLI_NODE_FLAG_SHAREABLE,
+    .file      = __FILE__,
+};
+
+/*
+ * DashPath2D: a path cut into dashes
+ */
+
+struct dashpath2d_opts {
+    struct ngl_node *path;
+    struct ngli_f64_darray intervals;
+    struct ngl_node *offset_node;
+    float offset;
+};
+
+struct dash_values {
+    uint64_t path_version;
+    double offset; /* not a float: no padding */
+};
+
+struct dashpath2d_priv {
+    struct path2d_info info;
+    struct dash_values values;
+    struct ngli_f64_darray intervals; /* as of the last build */
+};
+
+static int dashpath2d_init(struct ngl_node *node)
+{
+    struct dashpath2d_priv *s = node->priv_data;
+    ngli_path2d_init(&s->info.path);
+    return 0;
+}
+
+static int dashpath2d_update(struct ngl_node *node, double t)
+{
+    struct dashpath2d_priv *s = node->priv_data;
+    const struct dashpath2d_opts *o = node->opts;
+
+    int ret = ngli_node_update_children(node, t);
+    if (ret < 0)
+        return ret;
+
+    const struct path2d_info *source = o->path->priv_data;
+    const float offset = *(const float *)ngli_node_get_data_ptr(o->offset_node, &o->offset);
+    const struct dash_values values = {.path_version = source->version, .offset = offset};
+    const size_t count = o->intervals.count;
+    const int same_intervals = count == s->intervals.count &&
+                               (!count || !memcmp(o->intervals.data, s->intervals.data, count * sizeof(double)));
+    if (!shape_needs_build(&s->info, &s->values, &values, sizeof(values)) && same_intervals)
+        return 0;
+
+    ngli_darray_clear(&s->intervals);
+    if (ngli_darray_try_reserve(&s->intervals, count) < 0)
+        return NGL_ERROR_MEMORY;
+    for (size_t i = 0; i < count; i++)
+        ngli_darray_push(&s->intervals, o->intervals.data[i]);
+
+    ret = ngli_path2d_dash(&s->info.path, &source->path, o->intervals.data, count, offset);
+    return shape_built(&s->info, ret);
+}
+
+static void dashpath2d_uninit(struct ngl_node *node)
+{
+    struct dashpath2d_priv *s = node->priv_data;
+    path2d_info_reset(&s->info);
+    ngli_darray_reset(&s->intervals);
+}
+
+#define OFFSET(x) offsetof(struct dashpath2d_opts, x)
+static const struct node_param dashpath2d_params[] = {
+    {
+        .key        = "path",
+        .type       = NGLI_PARAM_TYPE_NODE,
+        .offset     = OFFSET(path),
+        .node_types = ngli_path2d_node_types,
+        .flags      = NGLI_PARAM_FLAG_NON_NULL,
+        .desc       = NGLI_DOCSTRING("path to dash"),
+    },
+    {
+        .key    = "intervals",
+        .type   = NGLI_PARAM_TYPE_F64LIST,
+        .offset = OFFSET(intervals),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc   = NGLI_DOCSTRING("lengths of the dashes and the gaps between them, alternately, in path units; "
+                                 "an odd count is repeated to make it even, a dash of no length is a dot and "
+                                 "intervals of no total length leave the path undashed"),
+    },
+    {
+        .key    = "offset",
+        .type   = NGLI_PARAM_TYPE_F32,
+        .offset = OFFSET(offset_node),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc   = NGLI_DOCSTRING("distance into the intervals at the start of each contour, in path units"),
+    },
+    {NULL},
+};
+#undef OFFSET
+
+const struct node_class ngli_dashpath2d_class = {
+    .id        = NGL_NODE_DASHPATH2D,
+    .name      = "DashPath2D",
+    .init      = dashpath2d_init,
+    .update    = dashpath2d_update,
+    .uninit    = dashpath2d_uninit,
+    .opts_size = sizeof(struct dashpath2d_opts),
+    .priv_size = sizeof(struct dashpath2d_priv),
+    .params    = dashpath2d_params,
     .flags     = NGLI_NODE_FLAG_SHAREABLE,
     .file      = __FILE__,
 };

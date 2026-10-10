@@ -3320,7 +3320,7 @@
         {
           "name": "path",
           "type": "node",
-          "node_types": ["EllipsePath2D", "Path2D", "PolystarPath2D", "RectPath2D", "TrimPath2D"],
+          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PolystarPath2D", "RectPath2D", "TrimPath2D"],
           "flags": ["nonull"],
           "desc": "geometry to draw"
         },
@@ -3582,7 +3582,7 @@
         {
           "name": "path",
           "type": "node",
-          "node_types": ["EllipsePath2D", "Path2D", "PolystarPath2D", "RectPath2D", "TrimPath2D"],
+          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PolystarPath2D", "RectPath2D", "TrimPath2D"],
           "flags": ["nonull"],
           "desc": "path to trim"
         },
@@ -3614,6 +3614,31 @@
           "choices": "path2d_trim_mode",
           "flags": ["live"],
           "desc": "length the fractions refer to"
+        }
+      ]
+    },
+    "DashPath2D": {
+      "file": "src/node_path2d.c",
+      "params": [
+        {
+          "name": "path",
+          "type": "node",
+          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PolystarPath2D", "RectPath2D", "TrimPath2D"],
+          "flags": ["nonull"],
+          "desc": "path to dash"
+        },
+        {
+          "name": "intervals",
+          "type": "f64_list",
+          "flags": ["live"],
+          "desc": "lengths of the dashes and the gaps between them, alternately, in path units; an odd count is repeated to make it even, a dash of no length is a dot and intervals of no total length leave the path undashed"
+        },
+        {
+          "name": "offset",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "distance into the intervals at the start of each contour, in path units"
         }
       ]
     },

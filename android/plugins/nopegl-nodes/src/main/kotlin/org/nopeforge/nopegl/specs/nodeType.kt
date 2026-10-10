@@ -100,6 +100,7 @@ fun nodeType(name: String): NGLNodeType? {
         "DrawRect2D" -> NGLNodeType.DRAWRECT2D
         "DrawPath2D" -> NGLNodeType.DRAWPATH2D
         "EllipsePath2D" -> NGLNodeType.ELLIPSEPATH2D
+        "DashPath2D" -> NGLNodeType.DASHPATH2D
         "Path2D" -> NGLNodeType.PATH2D
         "PolystarPath2D" -> NGLNodeType.POLYSTARPATH2D
         "RectPath2D" -> NGLNodeType.RECTPATH2D

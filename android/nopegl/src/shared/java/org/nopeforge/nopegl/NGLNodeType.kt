@@ -97,6 +97,7 @@ enum class NGLNodeType(val type: Int) {
     DRAWRECT2D(fourCharacters('D', 'R', 'c', 't')),
     DRAWPATH2D(fourCharacters('D', 'P', '2', 'D')),
     ELLIPSEPATH2D(fourCharacters('E', 'P', '2', 'D')),
+    DASHPATH2D(fourCharacters('D', 'a', '2', 'D')),
     PATH2D(fourCharacters('P', 't', '2', 'D')),
     POLYSTARPATH2D(fourCharacters('S', 'P', '2', 'D')),
     RECTPATH2D(fourCharacters('R', 'P', '2', 'D')),

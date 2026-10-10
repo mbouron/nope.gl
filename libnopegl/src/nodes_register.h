@@ -114,6 +114,7 @@
     action(NGL_NODE_POLYSTARPATH2D,         ngli_polystarpath2d_class)          \
     action(NGL_NODE_RECTPATH2D,             ngli_rectpath2d_class)              \
     action(NGL_NODE_TRIMPATH2D,             ngli_trimpath2d_class)              \
+    action(NGL_NODE_DASHPATH2D,             ngli_dashpath2d_class)              \
     action(NGL_NODE_CLIP2D,                 ngli_clip2d_class)                  \
     action(NGL_NODE_EFFECT2D,               ngli_effect2d_class)                \
     action(NGL_NODE_LAYER2D,                ngli_layer2d_class)                 \

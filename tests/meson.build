@@ -613,6 +613,7 @@ foreach backend : backends
     'supersample',
     'gradients',
     'trim',
+    'dash',
   ]
 
   tests_drawrect2d = [

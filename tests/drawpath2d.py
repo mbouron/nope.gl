@@ -339,3 +339,25 @@ def drawpath2d_trim(cfg: ngl.SceneCfg):
         for i, path in enumerate(paths)
     ]
     return _canvas(cfg, *draws)
+
+
+@test_render(keyframes=(0.0, 0.5))
+@ngl.scene(width=W, height=H)
+def drawpath2d_dash(cfg: ngl.SceneCfg):
+    """Dashed paths: a moving pattern on a curve, a closed shape dashed across its start, dots of no length
+    with round caps, and a dashed trim"""
+    flow = ngl.AnimatedFloat([ngl.AnimKeyFrameFloat(0, 0), ngl.AnimKeyFrameFloat(1, 40)])
+    curve = ngl.Path2D(svg="M12 100 C30 10 60 120 80 50 S110 20 116 80")
+    rounded = ngl.RectPath2D(rect=(16, 24, 96, 80), corner_radius=(24, 24, 24, 24))
+    paths = [
+        ngl.DashPath2D(path=curve, intervals=(16, 8, 4, 8), offset=flow),
+        ngl.DashPath2D(path=rounded, intervals=(30, 14), offset=-10),
+        ngl.DashPath2D(path=ngl.Path2D(svg=_ZIGZAG), intervals=(0, 12)),
+        ngl.DashPath2D(path=ngl.TrimPath2D(path=ngl.Path2D(svg=_CONCENTRIC), end=0.8), intervals=(10,)),
+    ]
+    caps = ["butt", "square", "round", "round"]
+    draws = [
+        ngl.DrawPath2D(path=path, stroke=_stroke(width=6, cap=cap, join="round"), translate=_tile(i))
+        for i, (path, cap) in enumerate(zip(paths, caps))
+    ]
+    return _canvas(cfg, *draws)
