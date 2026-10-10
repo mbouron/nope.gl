@@ -31,6 +31,7 @@
 #include "internal.h"
 #include "log.h"
 #include "math_utils.h"
+#include "node_animated.h"
 #include "node_animkeyframe.h"
 #include "node_uniform.h"
 #include "node_velocity.h"
@@ -438,6 +439,23 @@ static int animation_update(struct ngl_node *node, double t)
             return ret;
     }
     return ngli_animation_evaluate(&s->anim, s->var.data, t - o->time_offset);
+}
+
+int ngli_animated_evaluate(struct ngl_node *node, void *dst, double t)
+{
+    ngli_assert(node->cls->id == NGL_NODE_ANIMATEDFLOAT ||
+                node->cls->id == NGL_NODE_ANIMATEDVEC2 ||
+                node->cls->id == NGL_NODE_ANIMATEDVEC3 ||
+                node->cls->id == NGL_NODE_ANIMATEDVEC4);
+
+    struct animated_priv *s = node->priv_data;
+    const struct variable_opts *o = node->opts;
+    if (!s->anim.kfs) {
+        int ret = animation_init(node);
+        if (ret < 0)
+            return ret;
+    }
+    return ngli_animation_evaluate(&s->anim, dst, t - o->time_offset);
 }
 
 #define animatedtime_update  animation_update
