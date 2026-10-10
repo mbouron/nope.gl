@@ -153,6 +153,15 @@ ivec2 CalcBandLoc(ivec2 glyphLoc, int offset)
     return bandLoc;
 }
 
+/*
+ * Even-odd fill rule: the fractional winding number folded into [0, 1], so an
+ * edge between winding 1 and 2 is covered like an edge between 1 and 0.
+ */
+float EvenOddCoverage(float w)
+{
+    return abs(w - 2.0 * round(w * 0.5));
+}
+
 float CalcCoverage(float xcov, float ycov, float xwgt, float ywgt)
 {
     float coverage = max(abs(xcov * xwgt + ycov * ywgt) / max(xwgt + ywgt, 1.0 / 65536.0), min(abs(xcov), abs(ycov)));
@@ -175,7 +184,7 @@ float minDistFromBand(ivec2 glyphLoc, ivec2 bandLoc, vec2 renderCoord)
     return md;
 }
 
-vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool needDist)
+vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool needDist, bool evenOdd)
 {
     vec2 emsPerPixel = fwidth(renderCoord);
     vec2 pixelsPerEm = 1.0 / emsPerPixel;
@@ -282,6 +291,10 @@ vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool need
     if (vstart)
         ycov = -ycov;
 
+    if (evenOdd) {
+        xcov = EvenOddCoverage(xcov);
+        ycov = EvenOddCoverage(ycov);
+    }
     float coverage = CalcCoverage(xcov, ycov, xwgt, ywgt);
 
     float minDist = 1e10;
