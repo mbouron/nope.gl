@@ -165,6 +165,7 @@ lib_src = files(
   'src/hwmap_common.c',
   'src/icc.c',
   'src/image.c',
+  'src/image_atlas.c',
   'src/log.c',
   'src/ngl_config.c',
   'src/node_animatedbuffer.c',
