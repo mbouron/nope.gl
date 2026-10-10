@@ -32,6 +32,7 @@ _FONT_DIR = Path(__file__).resolve().parent / "assets" / "fonts"
 _LATIN = (_FONT_DIR / "Quicksand-Medium.ttf").as_posix()
 _ARABIC = (_FONT_DIR / "Cairo-SemiBold.ttf").as_posix()
 _JAPANESE = (_FONT_DIR / "TsukimiRounded-Regular.ttf").as_posix()
+_EMOJI = (_FONT_DIR / "NotoColorEmoji-Subset.ttf").as_posix()
 
 _RED = (0.85, 0.2, 0.2, 1.0)
 _BLUE = (0.15, 0.3, 0.85, 1.0)
@@ -201,6 +202,32 @@ def text2d_transform_clip(cfg: ngl.SceneCfg):
                    valign="center", fill=_color(_RED), clip_rect=(40, 150, 176, 70), clip_corner_radius=(20, 20),
                    opacity=0.7),
     )
+
+
+def _emoji_canvas(cfg: ngl.SceneCfg, emoji: str):
+    """Color emoji: smaller than their images, among text whose paints and stroke they ignore, sequences (skin
+    tone, flag, variation selector, ZWJ, keycap), larger and turned with an opacity"""
+    stroke = ngl.Stroke2D(paint=_color(_BLUE), width=1)
+    texts = [
+        dict(text="\U0001F600\U0001F389\U0001F680", font_faces=_fonts(emoji), font_size=28),
+        dict(text="Hi \U0001F44D\U0001F3FD 123", font_faces=_fonts(_LATIN, emoji), font_size=26, fill=_color(_RED),
+             stroke=stroke),
+        dict(text="\U0001F1EB\U0001F1F7\u2764\uFE0F\n\U0001F468\u200D\U0001F469\u200D\U0001F467 1\uFE0F\u20E3",
+             font_faces=_fonts(_LATIN, emoji), font_size=30),
+        dict(text="\U0001F389", font_faces=_fonts(emoji), font_size=96, rotation=20, anchor=(192, 192), opacity=0.6),
+    ]
+    draws = [
+        ngl.Text2D(box=_tile_box(i), halign="center", valign="center", **{"fill": _color(_WHITE), **kwargs})
+        for i, kwargs in enumerate(texts)
+    ]
+    return _canvas(cfg, *draws)
+
+
+@test_render(tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_emoji(cfg: ngl.SceneCfg):
+    """Color emoji of a bitmap font (CBDT)"""
+    return _emoji_canvas(cfg, _EMOJI)
 
 
 def _anim_f(*keyframes):

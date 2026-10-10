@@ -627,6 +627,7 @@ foreach backend : backends
     'paints',
     'animated',
     'transform_clip',
+    'emoji',
     'effect_targets',
     'effect_timing',
     'effect_line_height',

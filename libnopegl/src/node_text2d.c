@@ -38,6 +38,7 @@
 #if HAVE_TEXT_LIBRARIES
 #include "aabb.h"
 #include "draw2d.h"
+#include "image_atlas.h"
 #include "math_utils.h"
 #include "path2d.h"
 #include "path2d_stroke.h"
@@ -416,6 +417,7 @@ struct glyph_instance {
     float part_matrix[4]; /* effects transform: position = matrix * position at rest + offset */
     float part_offset[4]; /* offset, opacity, factor of the anti-aliasing fringe */
     float part_clip[4];   /* effects clip window: x0, y0, x1, y1 */
+    float image_rect[4];  /* color glyph image in the atlas: u0, v0, u1, v1, negative without */
 };
 
 #define INSTANCE_ATTRIBUTE(attr_name, attr_type, attr_format, field) { \
@@ -435,6 +437,7 @@ static const struct ngpu_pgcraft_attribute attributes[] = {
     INSTANCE_ATTRIBUTE("ngli_glyph_part_matrix",  NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, part_matrix),
     INSTANCE_ATTRIBUTE("ngli_glyph_part_offset",  NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, part_offset),
     INSTANCE_ATTRIBUTE("ngli_glyph_part_clip",    NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, part_clip),
+    INSTANCE_ATTRIBUTE("ngli_glyph_image_rect",   NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, image_rect),
 };
 
 /* The glyph instances, interleaved in a single buffer */
@@ -457,6 +460,8 @@ static const struct ngpu_pgcraft_iovar varyings[] = {
     {.name = "ngli_v_part_pos",     .type = NGPU_TYPE_VEC2},
     {.name = "ngli_v_part_opacity", .type = NGPU_TYPE_F32},
     {.name = "ngli_v_part_clip",    .type = NGPU_TYPE_VEC4},
+    {.name = "ngli_v_image_uv",     .type = NGPU_TYPE_VEC2},
+    {.name = "ngli_v_image_rect",   .type = NGPU_TYPE_VEC4},
 };
 
 static const struct ngpu_pgcraft_texture textures[] = {
@@ -472,6 +477,12 @@ static const struct ngpu_pgcraft_texture textures[] = {
         .type        = NGPU_PGCRAFT_TEXTURE_TYPE_2D,
         .stage       = NGPU_PROGRAM_STAGE_FRAG,
         .precision   = NGPU_PRECISION_HIGH,
+        .no_metadata = true,
+    },
+    {
+        .name        = "image_tex",
+        .type        = NGPU_PGCRAFT_TEXTURE_TYPE_2D,
+        .stage       = NGPU_PROGRAM_STAGE_FRAG,
         .no_metadata = true,
     },
 };
@@ -562,14 +573,25 @@ struct layout_key {
     int32_t ellipsis;
 };
 
-/* A glyph of the atlas: its fill and stroke in the slug data */
+/* A glyph of the atlas: its fill and stroke in the slug data, or its color image */
 struct atlas_glyph {
     int32_t fill;   /* slug glyph index, -1 without outline */
     int32_t stroke; /* -1 without stroke */
     float bounds[4]; /* em, fill and stroke reach */
+    int32_t image;  /* a color glyph, in the image atlas */
+    uint32_t image_texels[4];
+};
+
+/* The color image of a glyph, whatever its size and stroke */
+struct color_glyph {
+    int32_t image; /* 0 without */
+    uint32_t texels[4];
+    float bounds[4]; /* em */
+    uint64_t layout_id; /* of the last layout drawing it */
 };
 
 NGLI_DECLARE_DARRAY_WITH_NAME(atlas_glyph_darray, struct atlas_glyph);
+NGLI_DECLARE_DARRAY_WITH_NAME(color_glyph_darray, struct color_glyph);
 NGLI_DECLARE_DARRAY_WITH_NAME(u32_darray, uint32_t);
 NGLI_DECLARE_DARRAY_WITH_NAME(glyph_instance_darray, struct glyph_instance);
 NGLI_DECLARE_DARRAY_WITH_NAME(part_state_darray, struct text2d_part_state);
@@ -593,6 +615,17 @@ struct text2d_priv {
     struct slug *slug;
     struct texture_resource *curve_texture;
     struct texture_resource *band_texture;
+    struct image_atlas images; /* color glyphs, kept across the layouts */
+    struct texture_resource *image_texture;
+    struct hmap *color_index; /* font and glyph -> index + 1 in color_glyphs, NULL without images */
+    struct color_glyph_darray color_glyphs;
+    size_t nb_images; /* in the atlas */
+    int images_full;
+    int atlas_full_logged;
+    uint64_t layout_id; /* of the glyphs in the atlases */
+    struct image_atlas_packer layout_images; /* the images of the layout alone, packed */
+    int layout_images_full; /* even alone in the atlas */
+    uint32_t oversized_updates; /* in a row, the images of the layout in a quarter of the texture */
     struct hmap *glyph_index; /* glyph key -> index + 1 in atlas_glyphs */
     struct atlas_glyph_darray atlas_glyphs;
     struct u32_darray glyph_entries; /* atlas_glyphs index of each layout glyph */
@@ -653,11 +686,13 @@ static int text2d_init(struct ngl_node *node)
     s->slug = ngli_slug_create(ctx);
     s->curve_texture = ngli_texture_resource_create();
     s->band_texture = ngli_texture_resource_create();
+    s->image_texture = ngli_texture_resource_create();
+    ngli_image_atlas_init(&s->images, ctx);
     s->instance_buffer = ngli_buffer_resource_create();
     s->background_buffer = ngli_buffer_resource_create();
     s->glyph_index = ngli_hmap_try_create(NGLI_HMAP_TYPE_U64);
-    if (!s->slug || !s->curve_texture || !s->band_texture || !s->instance_buffer || !s->background_buffer ||
-        !s->glyph_index)
+    if (!s->slug || !s->curve_texture || !s->band_texture || !s->image_texture || !s->instance_buffer ||
+        !s->background_buffer || !s->glyph_index)
         return NGL_ERROR_MEMORY;
     int ret = ngli_slug_init(s->slug);
     if (ret < 0)
@@ -680,6 +715,7 @@ static int text2d_init(struct ngl_node *node)
         .nb_varyings              = NGLI_ARRAY_SIZE(varyings),
         .vertex_buffer_layouts    = vertex_buffer_layouts,
         .nb_vertex_buffer_layouts = NGLI_ARRAY_SIZE(vertex_buffer_layouts),
+        .image_layer              = 1,
     };
     if ((ret = ngli_draw2d_craft(&s->draw, node, o->fill_node, o->stroke_node, &params)) < 0)
         return ret;
@@ -714,7 +750,8 @@ static int text2d_prepare(struct ngl_node *node, const struct ngpu_rendertarget_
     if (ret < 0)
         return ret;
     if ((ret = ngli_draw2d_set_texture_resource(&s->draw, "curve_tex", s->curve_texture)) < 0 ||
-        (ret = ngli_draw2d_set_texture_resource(&s->draw, "band_tex", s->band_texture)) < 0)
+        (ret = ngli_draw2d_set_texture_resource(&s->draw, "band_tex", s->band_texture)) < 0 ||
+        (ret = ngli_draw2d_set_texture_resource(&s->draw, "image_tex", s->image_texture)) < 0)
         return ret;
     ret = ngli_draw2d_set_vertex_resource(&s->draw, attributes[0].name, s->instance_buffer);
     if (ret < 0)
@@ -786,16 +823,138 @@ static int add_outline(struct text2d_priv *s, const struct text2d_glyph *glyph, 
     return 0;
 }
 
+/* Forget the color images */
+static int clear_color_glyphs(struct text2d_priv *s)
+{
+    ngli_image_atlas_clear(&s->images);
+    ngli_darray_clear(&s->color_glyphs);
+    s->nb_images = 0;
+    ngli_hmap_freep(&s->color_index);
+    s->color_index = ngli_hmap_try_create(NGLI_HMAP_TYPE_U64);
+    return s->color_index ? 0 : NGL_ERROR_MEMORY;
+}
+
+/* Free the color images and their atlas, the next build starting over */
+static void reset_color_glyphs(struct ngl_node *node)
+{
+    struct text2d_priv *s = node->priv_data;
+    ngli_image_atlas_reset(&s->images);
+    ngli_image_atlas_init(&s->images, node->ctx);
+    ngli_darray_clear(&s->color_glyphs);
+    s->nb_images = 0;
+    ngli_hmap_freep(&s->color_index);
+}
+
+/*
+ * Updates before the texture of the color glyphs shrinks: the frames WebRender
+ * keeps the unused images of its extra atlas textures under budget
+ * (TextureCache::should_continue_evicting()). Skia waits 32 flushes
+ * (kPlotRecentlyUsedCount) but re-adds its glyphs from memory, while the images
+ * here are decoded again.
+ */
+#define COLOR_GLYPHS_SHRINK_UPDATES 400
+
+/*
+ * The texture of the color glyphs keeps the images of the previous layouts. It
+ * starts over with the images of the layout alone when they fit in a quarter
+ * of it for COLOR_GLYPHS_SHRINK_UPDATES updates in a row, like the Skia glyph
+ * atlases empty and free their last page when at most a quarter of it was used
+ * recently (GrDrawOpAtlas::compact()): it shrinks at most once per so many
+ * updates, by at least 4.
+ */
+static void shrink_color_glyphs(struct ngl_node *node)
+{
+    struct text2d_priv *s = node->priv_data;
+    const uint32_t height = ngli_image_atlas_packer_get_texture_height(&s->layout_images);
+    const int oversized = !s->layout_images_full && height * 4 <= s->images.texture_height;
+    s->oversized_updates = oversized ? s->oversized_updates + 1 : 0;
+    if (s->oversized_updates < COLOR_GLYPHS_SHRINK_UPDATES)
+        return;
+    s->oversized_updates = 0;
+    s->built = 0;
+    reset_color_glyphs(node);
+}
+
+/*
+ * The color image of a glyph of a color font, decoded into the image atlas the
+ * first time. NGL_ERROR_LIMIT_EXCEEDED when the atlas is full, or when its
+ * texture would have to grow and grow is false.
+ */
+static int get_color_glyph(struct text2d_priv *s, const struct text2d_glyph *glyph, int grow,
+                           const struct color_glyph **dst)
+{
+    const uint64_t key = (uint64_t)get_font_index(s, glyph->font) << 32 | glyph->id;
+    uintptr_t index = (uintptr_t)ngli_hmap_get_u64(s->color_index, key);
+    if (!index) {
+        struct text2d_bitmap bitmap;
+        int ret = ngli_text2d_font_get_glyph_bitmap(glyph->font, glyph->id, &bitmap);
+        if (ret < 0)
+            return ret;
+        struct color_glyph entry = {.image = bitmap.width > 0};
+        if (entry.image) {
+            memcpy(entry.bounds, bitmap.rect, sizeof(entry.bounds));
+            ret = NGL_ERROR_LIMIT_EXCEEDED;
+            if (grow || ngli_image_atlas_fits(&s->images, bitmap.width, bitmap.height))
+                ret = ngli_image_atlas_add(&s->images, bitmap.pixels, bitmap.width, bitmap.height, entry.texels);
+        }
+        ngli_text2d_bitmap_reset(&bitmap);
+        if (ret < 0)
+            return ret;
+        if (entry.image)
+            s->nb_images++;
+        if (ngli_darray_try_push(&s->color_glyphs, entry) < 0)
+            return NGL_ERROR_MEMORY;
+        index = s->color_glyphs.count;
+        ret = ngli_hmap_try_set_u64(s->color_index, key, (void *)index);
+        if (ret < 0)
+            return ret;
+    }
+    struct color_glyph *entry = &s->color_glyphs.data[index - 1];
+    if (entry->image && entry->layout_id != s->layout_id) {
+        entry->layout_id = s->layout_id;
+        const uint32_t *texels = entry->texels;
+        int ret = ngli_image_atlas_packer_add(&s->layout_images, texels[2] - texels[0], texels[3] - texels[1]);
+        if (ret < 0)
+            s->layout_images_full = 1;
+    }
+    *dst = entry;
+    return 0;
+}
+
+/* The image of a color glyph */
+static int add_image(struct text2d_priv *s, const struct text2d_glyph *glyph, int grow, struct atlas_glyph *entry)
+{
+    if (!glyph->font->color)
+        return 0;
+    const struct color_glyph *color_glyph;
+    int ret = get_color_glyph(s, glyph, grow, &color_glyph);
+    if (ret == NGL_ERROR_LIMIT_EXCEEDED) {
+        s->images_full = 1;
+        return 0;
+    }
+    if (ret < 0 || !color_glyph->image)
+        return ret;
+    entry->image = 1;
+    memcpy(entry->image_texels, color_glyph->texels, sizeof(entry->image_texels));
+    memcpy(entry->bounds, color_glyph->bounds, sizeof(entry->bounds));
+    return 0;
+}
+
 /*
  * Glyphs of the layout in the slug data: the fill in em, and the stroke whose
- * half width in em depends on the size, one per size.
+ * half width in em depends on the size, one per size. The color glyphs refer
+ * to their images in the atlas.
  */
-static int build_atlas(struct text2d_priv *s, float stroke_width)
+static int add_glyphs(struct text2d_priv *s, float stroke_width, int grow_images)
 {
     const struct text2d_layout *layout = &s->layout;
     int ret;
 
     ngli_slug_clear(s->slug);
+    s->images_full = 0;
+    s->layout_id++;
+    s->layout_images = (struct image_atlas_packer){0};
+    s->layout_images_full = 0;
     ngli_darray_clear(&s->atlas_glyphs);
     ngli_darray_clear(&s->glyph_entries);
     ngli_hmap_freep(&s->glyph_index);
@@ -830,8 +989,17 @@ static int build_atlas(struct text2d_priv *s, float stroke_width)
         }
 
         struct atlas_glyph entry = {.fill = -1, .stroke = -1};
-        if ((ret = add_outline(s, glyph, stroke_width, &entry)) < 0)
+        ret = add_image(s, glyph, grow_images, &entry);
+        if (ret < 0)
             return ret;
+        /* The images of the previous layouts fill the atlas: the caller starts over without them */
+        if (s->images_full && !grow_images)
+            return 0;
+        if (!entry.image) {
+            ret = add_outline(s, glyph, stroke_width, &entry);
+            if (ret < 0)
+                return ret;
+        }
         if (ngli_darray_try_push(&s->atlas_glyphs, entry) < 0 ||
             ngli_darray_try_push(&s->glyph_entries, (uint32_t)(s->atlas_glyphs.count - 1)) < 0)
             return NGL_ERROR_MEMORY;
@@ -839,11 +1007,44 @@ static int build_atlas(struct text2d_priv *s, float stroke_width)
         if (ret < 0)
             return ret;
     }
+    return 0;
+}
 
-    if (!ngli_slug_get_glyph_count(s->slug))
-        return 0;
-    if ((ret = ngli_slug_finalize(s->slug)) < 0)
+/*
+ * The glyphs of the layout in the atlases. The images of the color glyphs stay
+ * in theirs for the next layouts while they fit in its texture: it only grows
+ * for the images of a single layout.
+ */
+static int build_atlas(struct text2d_priv *s, float stroke_width)
+{
+    int ret;
+    if (!s->color_index) {
+        ret = clear_color_glyphs(s);
+        if (ret < 0)
+            return ret;
+    }
+    ret = add_glyphs(s, stroke_width, !s->nb_images);
+    if (ret < 0)
         return ret;
+    if (s->images_full) {
+        /* Without the images of the previous layouts */
+        ret = clear_color_glyphs(s);
+        if (ret < 0)
+            return ret;
+        ret = add_glyphs(s, stroke_width, 1);
+        if (ret < 0)
+            return ret;
+        if (s->images_full && !s->atlas_full_logged) {
+            LOG(ERROR, "too many distinct color glyphs in a Text2D, some are not drawn");
+            s->atlas_full_logged = 1;
+        }
+    }
+
+    /* The textures are always bound, empty without glyph of their kind */
+    if ((ret = ngli_image_atlas_finalize(&s->images)) < 0 ||
+        (ret = ngli_slug_finalize(s->slug)) < 0)
+        return ret;
+    ngli_texture_resource_set(s->image_texture, ngli_image_atlas_get_texture(&s->images));
     ngli_texture_resource_set(s->curve_texture, ngli_slug_get_curve_texture(s->slug));
     ngli_texture_resource_set(s->band_texture, ngli_slug_get_band_texture(s->slug));
 
@@ -903,19 +1104,25 @@ static int build_instances(struct text2d_priv *s, float stroke_width, const floa
     for (size_t i = 0; i < layout->glyphs.count; i++) {
         const struct text2d_glyph *glyph = &layout->glyphs.data[i];
         const struct atlas_glyph *entry = &s->atlas_glyphs.data[s->glyph_entries.data[i]];
-        if (entry->fill < 0)
+        if (entry->fill < 0 && !entry->image)
             continue;
 
         struct glyph_instance instance = {
             .rect         = {entry->bounds[0], entry->bounds[1], entry->bounds[2], entry->bounds[3]},
             .origin       = {box[0] + glyph->x + glyph->dx, box[1] + glyph->y, glyph->size, stroke_width / glyph->size / 2.f},
+            .fill_glyph   = {0, 0, -1, -1}, /* no outline */
             .stroke_glyph = {0, 0, -1, -1}, /* no stroke */
+            .image_rect   = {-1.f, -1.f, -1.f, -1.f},
         };
         struct slug_glyph_data data;
-        ngli_slug_get_glyph_data(s->slug, entry->fill, &data);
-        memcpy(instance.fill_band, data.band_transform, sizeof(instance.fill_band));
-        memcpy(instance.fill_glyph, data.glyph_loc, sizeof(data.glyph_loc));
-        memcpy(instance.fill_glyph + 2, data.band_max, sizeof(data.band_max));
+        if (entry->image) {
+            ngli_image_atlas_get_uv(&s->images, entry->image_texels, instance.image_rect);
+        } else {
+            ngli_slug_get_glyph_data(s->slug, entry->fill, &data);
+            memcpy(instance.fill_band, data.band_transform, sizeof(instance.fill_band));
+            memcpy(instance.fill_glyph, data.glyph_loc, sizeof(data.glyph_loc));
+            memcpy(instance.fill_glyph + 2, data.band_max, sizeof(data.band_max));
+        }
         if (entry->stroke >= 0) {
             ngli_slug_get_glyph_data(s->slug, entry->stroke, &data);
             memcpy(instance.stroke_band, data.band_transform, sizeof(instance.stroke_band));
@@ -1136,6 +1343,9 @@ static int text2d_update(struct ngl_node *node, double t)
 {
     struct text2d_priv *s = node->priv_data;
     const struct text2d_opts *o = node->opts;
+
+    if (s->built)
+        shrink_color_glyphs(node);
 
     int ret = ngli_node_update_children(node, t);
     if (ret < 0)
@@ -1380,6 +1590,8 @@ static void text2d_release(struct ngl_node *node)
     ngli_draw2d_release(&s->background_draw);
     ngli_texture_resource_set(s->curve_texture, NULL);
     ngli_texture_resource_set(s->band_texture, NULL);
+    ngli_texture_resource_set(s->image_texture, NULL);
+    reset_color_glyphs(node);
     ngli_buffer_resource_set(s->instance_buffer, NULL);
     ngli_buffer_resource_set(s->background_buffer, NULL);
     s->instance_capacity = 0;
@@ -1402,6 +1614,8 @@ static void text2d_uninit(struct ngl_node *node)
     ngli_draw2d_reset(&s->background_draw);
     ngli_texture_resource_releasep(&s->curve_texture);
     ngli_texture_resource_releasep(&s->band_texture);
+    ngli_texture_resource_releasep(&s->image_texture);
+    ngli_image_atlas_reset(&s->images);
     ngli_buffer_resource_releasep(&s->instance_buffer);
     ngli_buffer_resource_releasep(&s->background_buffer);
     ngli_darray_reset(&s->boxes);
@@ -1411,6 +1625,8 @@ static void text2d_uninit(struct ngl_node *node)
     ngli_slug_freep(&s->slug);
     ngli_hmap_freep(&s->glyph_index);
     ngli_darray_reset(&s->atlas_glyphs);
+    ngli_hmap_freep(&s->color_index);
+    ngli_darray_reset(&s->color_glyphs);
     ngli_darray_reset(&s->glyph_entries);
     ngli_darray_reset(&s->glyph_instances);
     ngli_darray_reset(&s->instance_glyphs);

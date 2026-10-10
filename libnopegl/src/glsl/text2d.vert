@@ -46,5 +46,9 @@ void ngli_vertex()
     ngli_v_part_pos = local_pos;
     ngli_v_part_opacity = ngli_glyph_part_offset.z;
     ngli_v_part_clip = ngli_glyph_part_clip;
+    /* Color glyphs: the image over the glyph quad, the fringe past it */
+    vec2 extent = max(ngli_glyph_rect.zw - ngli_glyph_rect.xy, vec2(1e-20));
+    ngli_v_image_uv = mix(ngli_glyph_image_rect.xy, ngli_glyph_image_rect.zw, (em - ngli_glyph_rect.xy) / extent);
+    ngli_v_image_rect = ngli_glyph_image_rect;
     ngli_emit_vertex(local_pos, (rest_pos - ngli_paint_rect.xy) / ngli_paint_rect.zw);
 }

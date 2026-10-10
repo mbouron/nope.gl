@@ -30,7 +30,10 @@
  */
 ngli_coverage_info ngli_coverage()
 {
-    float fill = SlugRender(ngli_v_em, ngli_v_fill_band, ngli_v_fill_glyph, false, false, false).x;
+    /* The glyph decides: the branches are uniform over its quad */
+    float fill = 0.0;
+    if (ngli_v_fill_glyph.z >= 0)
+        fill = SlugRender(ngli_v_em, ngli_v_fill_band, ngli_v_fill_glyph, false, false, false).x;
 
     float stroke = 0.0;
     if (ngli_has_stroke != 0 && ngli_v_stroke_glyph.z >= 0) {
@@ -43,4 +46,14 @@ ngli_coverage_info ngli_coverage()
 
     float alpha = text2d_part_alpha(ngli_v_part_pos, ngli_v_part_clip, ngli_v_part_opacity);
     return ngli_coverage_info(ngli_fill_visible != 0 ? fill : 0.0, stroke, alpha);
+}
+
+/* Color glyphs keep their colors: the fill paint does not apply to them */
+vec4 ngli_image()
+{
+    if (ngli_v_image_rect.x < 0.0)
+        return vec4(0.0);
+    /* The fringe of the quad past the image is transparent */
+    vec2 inside = step(ngli_v_image_rect.xy, ngli_v_image_uv) * step(ngli_v_image_uv, ngli_v_image_rect.zw);
+    return texture(image_tex, ngli_v_image_uv) * inside.x * inside.y;
 }
