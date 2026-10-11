@@ -87,6 +87,10 @@ static void canvas2d_pre_draw(struct ngl_node *node)
     ctx->canvas_2d_width = w;
     ctx->canvas_2d_height = h;
 
+    /* The bboxes of the children reach their anti-aliased pixels */
+    const struct ngli_mat4 prev_projection_2d = ctx->projection_2d_matrix;
+    ngli_node2d_set_projection(ctx, w, h);
+
     const struct ngli_mat4 prev_transform_2d = ctx->transform_2d_matrix;
     const float prev_opacity_2d = ctx->opacity_2d;
     ngli_node2d_apply_default_transform(ctx);
@@ -102,6 +106,7 @@ static void canvas2d_pre_draw(struct ngl_node *node)
 
     ctx->transform_2d_matrix = prev_transform_2d;
     ctx->opacity_2d = prev_opacity_2d;
+    ctx->projection_2d_matrix = prev_projection_2d;
     ctx->canvas_2d_width = prev_canvas_2d_width;
     ctx->canvas_2d_height = prev_canvas_2d_height;
 }

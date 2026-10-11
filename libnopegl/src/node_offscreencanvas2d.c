@@ -451,6 +451,7 @@ static void offscreencanvas2d_pre_draw(struct ngl_node *node)
     ctx->canvas_2d_width = w;
     ctx->canvas_2d_height = h;
 
+    ngli_node2d_set_projection(ctx, w, h);
     ngli_node2d_apply_default_transform(ctx);
 
     /*
@@ -472,8 +473,6 @@ static void offscreencanvas2d_pre_draw(struct ngl_node *node)
     ctx->scissor = prev_scissor;
 
     ngli_rtt_begin(s->rtt_ctx);
-
-    ngli_node2d_set_projection(ctx, w, h);
 
     /* Draw children */
     for (size_t i = 0; i < o->children.count; i++) {
