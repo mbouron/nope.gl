@@ -109,7 +109,6 @@ static void canvas2d_pre_draw(struct ngl_node *node)
 static void canvas2d_draw(struct ngl_node *node)
 {
     struct ngl_ctx *ctx = node->ctx;
-    struct ngpu_ctx *gpu_ctx = ctx->gpu_ctx;
     struct canvas2d_priv *s = node->priv_data;
     const struct canvas2d_opts *o = node->opts;
 
@@ -124,12 +123,7 @@ static void canvas2d_draw(struct ngl_node *node)
     ctx->canvas_2d_width = w;
     ctx->canvas_2d_height = h;
 
-    /* Build the 2D orthographic projection and store it in ctx */
-    struct ngli_mat4 base_projection_matrix;
-    ngpu_ctx_get_projection_matrix(gpu_ctx, base_projection_matrix.m);
-    /* Pixel i covers [i, i + 1], as in Skia or ThorVG: a (0, 0, w, h) rect covers the canvas exactly */
-    ngli_mat4_orthographic(ctx->projection_2d_matrix.m, 0.f, w, h, 0.f, -1.f, 1.f);
-    ngli_mat4_mul(ctx->projection_2d_matrix.m, base_projection_matrix.m, ctx->projection_2d_matrix.m);
+    ngli_node2d_set_projection(ctx, w, h);
 
     const struct ngli_mat4 prev_transform_2d = ctx->transform_2d_matrix;
     const float prev_opacity_2d = ctx->opacity_2d;

@@ -79,6 +79,11 @@ void ngli_node2d_apply_transform(struct ngl_node *node);
 void ngli_node2d_apply_default_transform(struct ngl_ctx *ctx);
 
 /*
+ * Set the 2D projection of a canvas of the given size in pixels.
+ */
+void ngli_node2d_set_projection(struct ngl_ctx *ctx, float width, float height);
+
+/*
  * Scale the uniform margin added on all four sides of a node's local AABB
  * into a single screen-space margin.
  *

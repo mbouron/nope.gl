@@ -418,7 +418,6 @@ fail:
 static void offscreencanvas2d_pre_draw(struct ngl_node *node)
 {
     struct ngl_ctx *ctx = node->ctx;
-    struct ngpu_ctx *gpu_ctx = ctx->gpu_ctx;
     struct offscreencanvas2d_priv *s = node->priv_data;
     const struct offscreencanvas2d_opts *o = node->opts;
 
@@ -474,11 +473,7 @@ static void offscreencanvas2d_pre_draw(struct ngl_node *node)
 
     ngli_rtt_begin(s->rtt_ctx);
 
-    struct ngli_mat4 base_projection;
-    ngpu_ctx_get_projection_matrix(gpu_ctx, base_projection.m);
-    /* Pixel i covers [i, i + 1], as in Skia or ThorVG: a (0, 0, w, h) rect covers the canvas exactly */
-    ngli_mat4_orthographic(ctx->projection_2d_matrix.m, 0.f, w, h, 0.f, -1.f, 1.f);
-    ngli_mat4_mul(ctx->projection_2d_matrix.m, base_projection.m, ctx->projection_2d_matrix.m);
+    ngli_node2d_set_projection(ctx, w, h);
 
     /* Draw children */
     for (size_t i = 0; i < o->children.count; i++) {
