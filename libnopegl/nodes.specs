@@ -3994,6 +3994,13 @@
           "desc": "stroke of the letters outlines, drawn over the fill"
         },
         {
+          "name": "supersample",
+          "type": "bool",
+          "default": 0,
+          "flags": ["live"],
+          "desc": "anti-alias the fill with four samples in the pixels near two of its edges, for small text, at a higher rendering cost"
+        },
+        {
           "name": "paint_rect",
           "type": "vec4",
           "default": [0.000000,0.000000,0.000000,0.000000],

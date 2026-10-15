@@ -106,6 +106,22 @@ def text2d_layout(cfg: ngl.SceneCfg):
 
 @test_render(tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
+def text2d_supersample(cfg: ngl.SceneCfg):
+    """Small text without (left) and with (right) supersampling"""
+    texts = [
+        dict(text=" ".join([_PANGRAM] * 3), font_faces=_fonts(_LATIN), font_size=9),
+        dict(text="こんにちは、ありがとう。" * 6, font_faces=_fonts(_JAPANESE), font_size=10),
+    ]
+    draws = [
+        ngl.Text2D(box=_tile_box(2 * row + col), fill=_color(_WHITE), supersample=supersample, **kwargs)
+        for row, kwargs in enumerate(texts)
+        for col, supersample in enumerate((False, True))
+    ]
+    return _canvas(cfg, *draws)
+
+
+@test_render(tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
 def text2d_scripts(cfg: ngl.SceneCfg):
     """Right-to-left, bidirectional and font fallback"""
     texts = [

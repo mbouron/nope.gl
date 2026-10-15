@@ -622,6 +622,7 @@ foreach backend : backends
   tests_text2d = [
     'fill_stroke',
     'layout',
+    'supersample',
     'scripts',
     'spacing',
     'paints',

@@ -33,7 +33,7 @@ ngli_coverage_info ngli_coverage()
     /* The glyph decides: the branches are uniform over its quad */
     float fill = 0.0;
     if (ngli_v_fill_glyph.z >= 0)
-        fill = SlugRender(ngli_v_em, ngli_v_fill_band, ngli_v_fill_glyph, false, false, false).x;
+        fill = SlugRender(ngli_v_em, ngli_v_fill_band, ngli_v_fill_glyph, false, false, ngli_supersample != 0).x;
 
     float stroke = 0.0;
     if (ngli_has_stroke != 0 && ngli_v_stroke_glyph.z >= 0) {
