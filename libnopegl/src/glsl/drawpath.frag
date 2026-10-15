@@ -30,7 +30,8 @@ vec2 ngli_coverage()
 {
     float fill = 0.0;
     if (ngli_has_fill != 0)
-        fill = SlugRender(ngli_v_local_pos, ngli_fill_band_transform, ngli_fill_glyph, false, ngli_fill_rule == 1).x;
+        fill = SlugRender(ngli_v_local_pos, ngli_fill_band_transform, ngli_fill_glyph, false, ngli_fill_rule == 1,
+                          false).x;
 
     float stroke = 0.0;
     if (ngli_has_stroke != 0) {

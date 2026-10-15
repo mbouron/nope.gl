@@ -184,11 +184,22 @@ float minDistFromBand(ivec2 glyphLoc, ivec2 bandLoc, vec2 renderCoord)
     return md;
 }
 
-vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool needDist, bool evenOdd)
+/* The two smallest of the distances kept in nearest and of d */
+vec2 KeepNearest(vec2 nearest, float d)
 {
-    vec2 emsPerPixel = fwidth(renderCoord);
-    vec2 pixelsPerEm = 1.0 / emsPerPixel;
+    return d < nearest.x ? vec2(d, nearest.x) : vec2(nearest.x, min(nearest.y, d));
+}
 
+/*
+ * Coverage of the pixel around renderCoord, pixelsPerEm being the pixels per
+ * render unit, and the weight of its supersampling: the coverage of a ray
+ * resolves a single edge, so the weight is 1 when a second edge crosses a ray
+ * within a pixel of the fragment, fading out to 0 at 1.25 pixels for the
+ * coverage to stay continuous. The rays walk the curves up to reach pixels
+ * behind the fragment: past half a pixel, they only count for the weight.
+ */
+vec2 SlugCoverage(vec2 renderCoord, vec2 pixelsPerEm, vec4 bandTransform, ivec4 glyphData, bool evenOdd, float reach)
+{
     ivec2 bandMax = glyphData.zw;
     bandMax.y &= 0x00FF;
 
@@ -197,6 +208,7 @@ vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool need
 
     float xcov = 0.0;
     float xwgt = 0.0;
+    vec2 xnear = vec2(1e10);
 
     /*
      * Cast left below the band split, right otherwise. Each list starts
@@ -216,8 +228,8 @@ vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool need
         vec4 t1 = texelFetch(curve_tex, ivec2(curveLoc.x + 1, curveLoc.y), 0);
         vec2 p3 = t1.xy - renderCoord;
 
-        if (hstart ? min(min(p12.x, p12.z), p3.x) * pixelsPerEm.x > 0.5
-                   : max(max(p12.x, p12.z), p3.x) * pixelsPerEm.x < -0.5)
+        if (hstart ? min(min(p12.x, p12.z), p3.x) * pixelsPerEm.x > reach
+                   : max(max(p12.x, p12.z), p3.x) * pixelsPerEm.x < -reach)
             break;
 
         uint code = CalcRootCode(p12.y, p12.w, p3.y);
@@ -230,12 +242,14 @@ vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool need
             {
                 xcov += cov.x;
                 xwgt = max(xwgt, clamp(1.0 - abs(r.x) * 2.0, 0.0, 1.0));
+                xnear = KeepNearest(xnear, abs(r.x));
             }
 
             if (code > 1U)
             {
                 xcov -= cov.y;
                 xwgt = max(xwgt, clamp(1.0 - abs(r.y) * 2.0, 0.0, 1.0));
+                xnear = KeepNearest(xnear, abs(r.y));
             }
         }
     }
@@ -248,6 +262,7 @@ vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool need
 
     float ycov = 0.0;
     float ywgt = 0.0;
+    vec2 ynear = vec2(1e10);
 
     /* Apply the same choice along the vertical ray */
     vec4 vbandData = texelFetch(band_tex, ivec2(glyphLoc.x + bandMax.y + 1 + bandIndex.x, glyphLoc.y), 0);
@@ -264,8 +279,8 @@ vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool need
         vec4 t1 = texelFetch(curve_tex, ivec2(curveLoc.x + 1, curveLoc.y), 0);
         vec2 p3 = t1.xy - renderCoord;
 
-        if (vstart ? min(min(p12.y, p12.w), p3.y) * pixelsPerEm.y > 0.5
-                   : max(max(p12.y, p12.w), p3.y) * pixelsPerEm.y < -0.5)
+        if (vstart ? min(min(p12.y, p12.w), p3.y) * pixelsPerEm.y > reach
+                   : max(max(p12.y, p12.w), p3.y) * pixelsPerEm.y < -reach)
             break;
 
         uint code = CalcRootCode(p12.x, p12.z, p3.x);
@@ -278,12 +293,14 @@ vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool need
             {
                 ycov -= cov.x;
                 ywgt = max(ywgt, clamp(1.0 - abs(r.x) * 2.0, 0.0, 1.0));
+                ynear = KeepNearest(ynear, abs(r.x));
             }
 
             if (code > 1U)
             {
                 ycov += cov.y;
                 ywgt = max(ywgt, clamp(1.0 - abs(r.y) * 2.0, 0.0, 1.0));
+                ynear = KeepNearest(ynear, abs(r.y));
             }
         }
     }
@@ -295,7 +312,33 @@ vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool need
         xcov = EvenOddCoverage(xcov);
         ycov = EvenOddCoverage(ycov);
     }
-    float coverage = CalcCoverage(xcov, ycov, xwgt, ywgt);
+    return vec2(CalcCoverage(xcov, ycov, xwgt, ywgt), 1.0 - smoothstep(1.0, 1.25, min(xnear.y, ynear.y)));
+}
+
+vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool needDist, bool evenOdd, bool supersample)
+{
+    vec2 emsPerPixel = fwidth(renderCoord);
+    vec2 pixelsPerEm = 1.0 / emsPerPixel;
+
+    ivec2 bandMax = glyphData.zw;
+    bandMax.y &= 0x00FF;
+    ivec2 glyphLoc = glyphData.xy;
+
+    /*
+     * Supersampled, where two edges are near the fragment: the mean coverage
+     * of the quarters of the pixel, half a pixel wide each
+     */
+    vec2 pixel = SlugCoverage(renderCoord, pixelsPerEm, bandTransform, glyphData, evenOdd, supersample ? 1.25 : 0.5);
+    float coverage = pixel.x;
+    if (supersample && pixel.y > 0.0) {
+        const vec2 quarters[] = vec2[](vec2(-0.25, -0.25), vec2(0.25, -0.25), vec2(-0.25, 0.25), vec2(0.25, 0.25));
+        float quarterCoverage = 0.0;
+        for (int i = 0; i < 4; i++) {
+            vec2 quarterCoord = renderCoord + quarters[i] * emsPerPixel;
+            quarterCoverage += SlugCoverage(quarterCoord, 2.0 * pixelsPerEm, bandTransform, glyphData, evenOdd, 0.5).x;
+        }
+        coverage = mix(coverage, 0.25 * quarterCoverage, pixel.y);
+    }
 
     float minDist = 1e10;
     if (needDist) {

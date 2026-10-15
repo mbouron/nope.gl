@@ -25,7 +25,7 @@
 void main()
 {
     bool needDist = outline.a != 0.0 || glow.a != 0.0 || blur != 0.0;
-    vec2 result = SlugRender(texcoord, banding, glyph, needDist, false);
+    vec2 result = SlugRender(texcoord, banding, glyph, needDist, false, false);
     float coverage = result.x;
 
     if (!needDist)
