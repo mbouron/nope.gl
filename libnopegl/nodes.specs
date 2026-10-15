@@ -3337,6 +3337,13 @@
           "desc": "rule deciding which areas the contours enclose"
         },
         {
+          "name": "supersample",
+          "type": "bool",
+          "default": 0,
+          "flags": ["live"],
+          "desc": "anti-alias the fill with four samples in the pixels near two of its edges, for thin features and small shapes, at a higher rendering cost"
+        },
+        {
           "name": "paint_rect",
           "type": "vec4",
           "default": [0.000000,0.000000,0.000000,0.000000],

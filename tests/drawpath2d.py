@@ -244,6 +244,41 @@ def drawpath2d_dense(cfg: ngl.SceneCfg):
     )
 
 
+def _starburst(cx: float, cy: float, inner_radius: float, outer_radius: float, nb_rays: int):
+    """Thin rays narrowing toward the center"""
+    svg = ""
+    for i in range(nb_rays):
+        a0 = 2 * math.pi * i / nb_rays
+        a1 = a0 + math.pi / nb_rays
+        corners = ((inner_radius, a0), (outer_radius, a0), (outer_radius, a1), (inner_radius, a1))
+        points = [(r * math.cos(a), r * math.sin(a)) for r, a in corners]
+        svg += "M" + " L".join(f"{cx + x:.3f} {cy + y:.3f}" for x, y in points) + " Z "
+    return svg
+
+
+@test_render()
+@ngl.scene(width=W, height=H)
+def drawpath2d_supersample(cfg: ngl.SceneCfg):
+    """Fills without (left) and with (right) supersampling: thin rays narrowing toward the center and small shapes"""
+    draws = []
+    for col, supersample in enumerate((False, True)):
+        starburst = ngl.Path2D(svg=_starburst(64, 64, 3, 58, 40))
+        draws.append(ngl.DrawPath2D(path=starburst, fill=_color(_WHITE), supersample=supersample, translate=_tile(col)))
+        x, y = _tile(2 + col)
+        for j in range(4):
+            for i in range(4):
+                scale = 0.08 + 0.03 * j
+                draws.append(
+                    ngl.DrawPath2D(
+                        path=ngl.Path2D(svg=_HEART if (i + j) % 2 == 0 else _PENTAGRAM),
+                        fill=_color(_WHITE),
+                        supersample=supersample,
+                        scale=(scale, scale),
+                        translate=(x + 32 * i - 48, y + 32 * j - 48),
+                    )
+                )
+    return _canvas(cfg, *draws)
+
 def _stop(position, color, opacity=1.0):
     return ngl.ColorStop(position=position, color=color[:3], opacity=opacity)
 

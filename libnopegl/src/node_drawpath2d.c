@@ -74,9 +74,10 @@ struct drawpath2d_frag_data {
     int32_t fill_visible;
     int32_t has_stroke;
     int32_t fill_rule;
+    int32_t supersample;
     int32_t stroke_alignment;
     float stroke_half_width;
-    float _pad[2];
+    float _pad;
 };
 
 static const struct ngpu_block_field vert_fields[] = {
@@ -92,6 +93,7 @@ static const struct ngpu_block_field frag_fields[] = {
     {.name = "ngli_fill_visible",          .type = NGPU_TYPE_I32},
     {.name = "ngli_has_stroke",            .type = NGPU_TYPE_I32},
     {.name = "ngli_fill_rule",             .type = NGPU_TYPE_I32},
+    {.name = "ngli_supersample",           .type = NGPU_TYPE_I32},
     {.name = "ngli_stroke_alignment",      .type = NGPU_TYPE_I32},
     {.name = "ngli_stroke_half_width",     .type = NGPU_TYPE_F32},
 };
@@ -122,6 +124,7 @@ struct drawpath2d_opts {
     struct ngl_node *fill_node;
     struct ngl_node *stroke_node;
     int32_t fill_rule;
+    int32_t supersample;
     struct ngl_node *paint_rect_node;
     float paint_rect[4];
     struct ngli_node2d_opts node2d;
@@ -206,6 +209,14 @@ static const struct node_param drawpath2d_params[] = {
         .choices   = &fill_rule_choices,
         .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
         .desc      = NGLI_DOCSTRING("rule deciding which areas the contours enclose"),
+    },
+    {
+        .key    = "supersample",
+        .type   = NGLI_PARAM_TYPE_BOOL,
+        .offset = OFFSET(supersample),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc   = NGLI_DOCSTRING("anti-alias the fill with four samples in the pixels near two of its edges, "
+                                 "for thin features and small shapes, at a higher rendering cost"),
     },
     {
         .key    = "paint_rect",
@@ -585,6 +596,7 @@ static void drawpath2d_draw(struct ngl_node *node)
         .fill_visible      = o->fill_node != NULL,
         .has_stroke        = s->has_stroke_glyph,
         .fill_rule         = o->fill_rule,
+        .supersample       = o->supersample,
         .stroke_alignment  = stroke ? stroke->alignment : NGLI_STROKE2D_ALIGNMENT_CENTER,
         .stroke_half_width = s->stroke_key.half_width,
     };
