@@ -87,8 +87,11 @@ endif
 if host_system == 'android'
   lib_deps += [
     cc.find_library('android'),
+    cc.find_library('dl'),
     cc.find_library('mediandk'),
   ]
+elif host_system == 'darwin'
+  lib_deps += dependency('appleframeworks', modules: ['Accelerate', 'CoreFoundation', 'CoreGraphics', 'ImageIO'])
 endif
 
 
@@ -127,12 +130,19 @@ endforeach
 libnopeutil_src = files(libnopeutil_dir / 'src/libnopeutil/thread.c')
 lib_src += libnopeutil_src
 
+if host_system in ['android', 'darwin']
+  lib_src += files('src/platform_image.c')
+endif
+
 if host_system == 'android'
   lib_src += files(
     'src/android_asset.c',
     'src/decoder_mediacodec.c',
     'src/mediacodec.c',
+    'src/platform_image_android.c',
   )
+elif host_system == 'darwin'
+  lib_src += files('src/platform_image_apple.c')
 endif
 
 lib_c_args = []

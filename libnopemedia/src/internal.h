@@ -49,6 +49,13 @@ struct media_info {
     AVRational sample_aspect_ratio;
 };
 
+/* Platform image decoder, see platform_image.h */
+#if defined(__ANDROID__) || defined(__APPLE__)
+#define HAVE_PLATFORM_IMAGE 1
+#else
+#define HAVE_PLATFORM_IMAGE 0
+#endif
+
 enum AVPixelFormat nmdi_pix_fmts_nmd2ff(enum nmd_pixel_format pix_fmt);
 enum nmd_pixel_format nmdi_pix_fmts_ff2nmd(enum AVPixelFormat pix_fmt);
 enum nmd_pixel_format nmdi_smp_fmts_ff2nmd(enum AVSampleFormat smp_fmt);
@@ -59,6 +66,11 @@ void nmdi_update_dimensions(int *width, int *height, int max_pixels);
  * identifies a HEIF or AVIF still image.
  */
 int nmdi_is_image_brand(const char *brand);
+
+struct AVDictionary;
+
+/* Input options of the "fd:<fd>" file names (the file name becomes "fd:") */
+int nmdi_set_input_options(const char **filename, struct AVDictionary **opts);
 
 /*
  * Filters applying image orientation from its display matrix, as the ffmpeg

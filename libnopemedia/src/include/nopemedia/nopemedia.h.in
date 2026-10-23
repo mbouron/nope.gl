@@ -212,6 +212,14 @@ struct nmd_frame {
  * Still images are oriented before user filters. Width and height account
  * for the orientation. EXIF orientation in PNG and WebP images requires
  * FFmpeg 8.1 or later.
+ *
+ * Android 11 and later, macOS and iOS use the platform image decoder for
+ * HEIF and AVIF. Supported variants depend on the platform. ImageIO converts
+ * colors to sRGB.
+ * Android preserves the color profile but ignores HEIF alpha planes.
+ *
+ * HEIF and AVIF decoding fails when no platform decoder is available or
+ * the platform decoder does not support the image.
  */
 struct nmd_info {
     int width;

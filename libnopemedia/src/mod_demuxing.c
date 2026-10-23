@@ -129,12 +129,15 @@ int nmdi_demuxing_is_image(const struct demuxing_ctx *ctx)
     return ctx->is_image;
 }
 
-static int is_image(const AVFormatContext *fmt_ctx)
+static int is_image_demuxer(const AVInputFormat *iformat)
 {
-    const char *name = fmt_ctx->iformat->name;
-    if (strstr(name, "image2") || strstr(name, "_pipe"))
-        return 1;
+    return strstr(iformat->name, "image2") || strstr(iformat->name, "_pipe");
+}
 
+static int is_platform_image(const AVFormatContext *fmt_ctx)
+{
+    if (fmt_ctx->iformat != av_find_input_format("mov"))
+        return 0;
     const AVDictionaryEntry *brand = av_dict_get(fmt_ctx->metadata, "major_brand", NULL, 0);
     return brand && strlen(brand->value) == 4 && nmdi_is_image_brand(brand->value);
 }
@@ -179,27 +182,24 @@ int nmdi_demuxing_init(void *log_ctx,
 #endif
 
     AVDictionary *fmt_opts = NULL;
-    if (!strncmp(filename, "fd:", 3)) {
-        int fd;
-        int ret = sscanf(filename, "fd:%d", &fd);
-        if (ret != 1)
-            return AVERROR(EINVAL);
-
-        ret = av_dict_set_int(&fmt_opts, "fd", fd, 0);
-        if (ret < 0)
-            return ret;
-
-        filename = "fd:";
-    }
+    int ret = nmdi_set_input_options(&filename, &fmt_opts);
+    if (ret < 0)
+        return ret;
 
     TRACE(ctx, "opening %s", filename);
-    int ret = avformat_open_input(&ctx->fmt_ctx, filename, NULL, &fmt_opts);
+    ret = avformat_open_input(&ctx->fmt_ctx, filename, NULL, &fmt_opts);
     av_dict_free(&fmt_opts);
 
     if (ret < 0) {
         LOG(ctx, ERROR, "Unable to open input file '%s'", filename);
         return ret;
     }
+
+    if (is_platform_image(ctx->fmt_ctx)) {
+        LOG(ctx, ERROR, "HEIF and AVIF require a supported platform image decoder");
+        return AVERROR_DECODER_NOT_FOUND;
+    }
+    ctx->is_image = is_image_demuxer(ctx->fmt_ctx->iformat);
 
     TRACE(ctx, "find stream info");
     ret = avformat_find_stream_info(ctx->fmt_ctx, NULL);
@@ -217,7 +217,6 @@ int nmdi_demuxing_init(void *log_ctx,
     }
     ctx->stream_idx = ret;
     ctx->stream = ctx->fmt_ctx->streams[ctx->stream_idx];
-    ctx->is_image = is_image(ctx->fmt_ctx);
     LOG(ctx, INFO, "Selected %s stream %d",
         av_get_media_type_string(media_type), ctx->stream_idx);
 

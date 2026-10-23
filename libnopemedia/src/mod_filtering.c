@@ -392,29 +392,15 @@ static char *update_filters_str(char *filters, const char *append)
     return str;
 }
 
-int nmdi_filtering_init(void *log_ctx,
-                        struct filtering_ctx *ctx,
-                        AVThreadMessageQueue *in_queue,
-                        AVThreadMessageQueue *out_queue,
-                        const AVStream *stream,
-                        const AVCodecContext *avctx,
-                        double media_rotation,
-                        struct nmdi_loop *loop,
-                        const struct nmdi_opts *o)
+/* Common to both initializations, the codec parameters being set */
+static int init(struct filtering_ctx *ctx, AVRational time_base, double media_rotation, const struct nmdi_opts *o)
 {
-    ctx->log_ctx = log_ctx;
-    ctx->in_queue  = in_queue;
-    ctx->out_queue = out_queue;
-    ctx->loop = loop;
+    int ret;
+
     ctx->sw_pix_fmt = o->sw_pix_fmt;
     ctx->max_pixels = o->max_pixels;
     ctx->audio_texture = o->audio_texture;
-    ctx->st_timebase = stream->time_base;
-    ctx->sample_aspect_ratio = stream->sample_aspect_ratio;
-
-    int ret = avcodec_parameters_from_context(ctx->codecpar, avctx);
-    if (ret < 0)
-        return ret;
+    ctx->st_timebase = time_base;
 
     if (ctx->codecpar->codec_type == AVMEDIA_TYPE_AUDIO && ctx->audio_texture) {
         /* Pre-calc windowing function */
@@ -463,6 +449,44 @@ int nmdi_filtering_init(void *log_ctx,
     }
 
     return 0;
+}
+
+int nmdi_filtering_init(void *log_ctx,
+                        struct filtering_ctx *ctx,
+                        AVThreadMessageQueue *in_queue,
+                        AVThreadMessageQueue *out_queue,
+                        const AVStream *stream,
+                        const AVCodecContext *avctx,
+                        double media_rotation,
+                        struct nmdi_loop *loop,
+                        const struct nmdi_opts *o)
+{
+    ctx->log_ctx = log_ctx;
+    ctx->in_queue  = in_queue;
+    ctx->out_queue = out_queue;
+    ctx->loop = loop;
+    ctx->sample_aspect_ratio = stream->sample_aspect_ratio;
+
+    int ret = avcodec_parameters_from_context(ctx->codecpar, avctx);
+    if (ret < 0)
+        return ret;
+
+    return init(ctx, stream->time_base, media_rotation, o);
+}
+
+int nmdi_filtering_init_image(void *log_ctx,
+                              struct filtering_ctx *ctx,
+                              const AVCodecParameters *par,
+                              AVRational time_base,
+                              const struct nmdi_opts *o)
+{
+    ctx->log_ctx = log_ctx;
+
+    int ret = avcodec_parameters_copy(ctx->codecpar, par);
+    if (ret < 0)
+        return ret;
+
+    return init(ctx, time_base, 0.0, o);
 }
 
 /* End timestamp in the stream time base, or AV_NOPTS_VALUE if unknown. */
