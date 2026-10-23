@@ -123,14 +123,18 @@ int nmdi_decoding_init(void *log_ctx,
     ctx->loop = loop;
     ctx->seek_request = AV_NOPTS_VALUE;
 
+    /*
+     * Decode still images in software when possible to apply orientation
+     * and user filters
+     */
     const struct decoder *decs[3];
     int nb_decs = 0;
     const enum AVMediaType type = stream->codecpar->codec_type;
     ctx->is_audio = type == AVMEDIA_TYPE_AUDIO;
-    if (type == AVMEDIA_TYPE_VIDEO && opts->auto_hwaccel)
+    if (type == AVMEDIA_TYPE_VIDEO && opts->auto_hwaccel && !is_image)
         decs[nb_decs++] = decoder_def_hwaccel;
     decs[nb_decs++] = decoder_def_software;
-    if (decoder_def_fallback)
+    if (decoder_def_fallback && !is_image)
         decs[nb_decs++] = decoder_def_fallback;
 
     ctx->st_timebase = stream->time_base;

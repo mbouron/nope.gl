@@ -18,7 +18,10 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
  */
 
+#include <math.h>
 #include <string.h>
+
+#include <libavutil/display.h>
 
 #include "nopemedia/nopemedia.h"
 #include "internal.h"
@@ -98,4 +101,23 @@ int nmdi_is_image_brand(const char *brand)
         if (!memcmp(brand, image_brands[i], 4))
             return 1;
     return 0;
+}
+
+const char *nmdi_get_orientation_filters(const int32_t *matrix, int *transpose)
+{
+    double theta = -round(av_display_rotation_get(matrix));
+    theta -= 360. * floor(theta / 360. + 0.9 / 360.);
+    *transpose = fabs(theta - 90.) < 1. || fabs(theta - 270.) < 1.;
+    if (fabs(theta - 90.) < 1.)
+        return matrix[3] > 0 ? "transpose=cclock_flip" : "transpose=clock";
+    if (fabs(theta - 180.) < 1.) {
+        if (matrix[0] < 0)
+            return matrix[4] < 0 ? "hflip,vflip" : "hflip";
+        return matrix[4] < 0 ? "vflip" : NULL;
+    }
+    if (fabs(theta - 270.) < 1.)
+        return matrix[3] < 0 ? "transpose=clock_flip" : "transpose=cclock";
+    if (fabs(theta) < 1. && matrix[4] < 0)
+        return "vflip";
+    return NULL;
 }

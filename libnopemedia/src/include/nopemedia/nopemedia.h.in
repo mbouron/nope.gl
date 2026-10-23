@@ -208,6 +208,11 @@ struct nmd_frame {
     int sample_aspect_ratio[2];     // video sample aspect ratio (0/1 if unknown)
 };
 
+/*
+ * Still images are oriented before user filters. Width and height account
+ * for the orientation. EXIF orientation in PNG and WebP images requires
+ * FFmpeg 8.1 or later.
+ */
 struct nmd_info {
     int width;
     int height;
@@ -297,7 +302,8 @@ NMDAPI int nmd_set_seek_callback(struct nmd_ctx *s, void *arg, nmd_seek_callback
  *                                      based on the intersection between the decoder output pixel format and
  *                                      the list of non-HW accelerated formats supported by nope.media (NMD_PIXFMT_*).
  *                                      If the decoder output format is not supported, nope.media fallbacks to RGBA.
- *   autorotate               integer   automatically insert rotation filters (video software decoding only)
+ *   autorotate               integer   automatically insert rotation filters (video software decoding only;
+ *                                      orientation is always applied to still images)
  *   auto_hwaccel             integer   attempt to enable hardware acceleration
  *   opaque                   binary    pointer to an opaque pointer forwarded to the decoder (for example, a pointer to the VADisplay of the VAAPI decoder)
  *   max_pixels               integer   maximum number of pixels per frame

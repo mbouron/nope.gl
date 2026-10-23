@@ -28,7 +28,7 @@ from pynopegl_utils.tests.cmp_render import test_render
 W, H = 256, 256
 
 _CITY = load_media("city").filename
-_CITY_EXIF8 = load_media("city_exif8").filename
+_CITY_ROTATED90 = load_media("city_rotated90").filename
 
 
 def _make_texture(path: str = _CITY) -> ngl.Texture2D:
@@ -1018,10 +1018,10 @@ def drawrect2d_content_orientation_fill(cfg: ngl.SceneCfg):
 
     stroke = ngl.Stroke2D(paint=ngl.ColorPaint(color=(1.0, 1.0, 1.0, 1.0)), width=1, alignment="outside")
 
-    fill_exif = ngl.TexturePaint(texture=_make_texture(_CITY_EXIF8), scaling="fill")
-    rect_exif = ngl.DrawRect2D(
+    fill_rotated = ngl.TexturePaint(texture=_make_texture(_CITY_ROTATED90), scaling="fill")
+    rect_rotated = ngl.DrawRect2D(
         rect=_rect_with_margin((0, 0, W / 2, H), margin),
-        fill=fill_exif,
+        fill=fill_rotated,
         stroke=stroke,
         content_orientation=90,
         content_zoom=content_zoom_anim,
@@ -1037,7 +1037,7 @@ def drawrect2d_content_orientation_fill(cfg: ngl.SceneCfg):
         content_translate=content_translate_anim,
     )
 
-    return _canvas(cfg, ngl.Group2D(children=[rect_exif, rect]), duration=4.0)
+    return _canvas(cfg, ngl.Group2D(children=[rect_rotated, rect]), duration=4.0)
 
 
 # Fitted image boundaries and scaled edges can fall on sample centers. Allow
@@ -1067,10 +1067,10 @@ def drawrect2d_content_orientation_fit(cfg: ngl.SceneCfg):
 
     stroke = ngl.Stroke2D(paint=ngl.ColorPaint(color=(1.0, 1.0, 1.0, 1.0)), width=1, alignment="outside")
 
-    fill_exif = ngl.TexturePaint(texture=_make_texture(_CITY_EXIF8), scaling="fit")
-    rect_exif = ngl.DrawRect2D(
+    fill_rotated = ngl.TexturePaint(texture=_make_texture(_CITY_ROTATED90), scaling="fit")
+    rect_rotated = ngl.DrawRect2D(
         rect=_rect_with_margin((0, H / 2 - H / 4, W / 2, H / 2), margin),
-        fill=fill_exif,
+        fill=fill_rotated,
         stroke=stroke,
         content_orientation=90,
         content_translate=content_translate_anim,
@@ -1086,4 +1086,4 @@ def drawrect2d_content_orientation_fit(cfg: ngl.SceneCfg):
         scale=scale_anim,
     )
 
-    return _canvas(cfg, ngl.Group2D(children=[rect_exif, rect]), duration=4.0)
+    return _canvas(cfg, ngl.Group2D(children=[rect_rotated, rect]), duration=4.0)
