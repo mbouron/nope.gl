@@ -844,6 +844,53 @@ static int push_audio_frame(struct filtering_ctx *ctx, AVFrame *frame)
     return ret == AVERROR(EAGAIN) ? 0 : ret;
 }
 
+int nmdi_filtering_filter_image(struct filtering_ctx *ctx, AVFrame **framep)
+{
+    AVFrame *frame = *framep;
+    AVFrame *filtered = NULL;
+
+    reset_frame_info(&ctx->frame_info);
+    ctx->frame_info.format = frame->format;
+    ctx->frame_info.width = frame->width;
+    ctx->frame_info.height = frame->height;
+
+    int ret = setup_filtergraph(ctx);
+    if (ret < 0)
+        return ret;
+    if (!ctx->filter_graph)
+        return 0;
+
+    /* Flush the graph so that the filters with a delay output the image */
+    ret = push_frame(ctx, frame);
+    if (ret < 0)
+        goto end;
+    ret = push_frame(ctx, NULL);
+    if (ret < 0)
+        goto end;
+
+    filtered = av_frame_alloc();
+    if (!filtered) {
+        ret = AVERROR(ENOMEM);
+        goto end;
+    }
+    ret = pull_frame(ctx, filtered);
+    if (ret == AVERROR_EOF) {
+        LOG(ctx, ERROR, "the filters did not output the image");
+        ret = AVERROR_INVALIDDATA;
+    }
+    if (ret < 0)
+        goto end;
+
+    av_frame_free(framep);
+    *framep = filtered;
+    filtered = NULL;
+
+end:
+    av_frame_free(&filtered);
+    avfilter_graph_free(&ctx->filter_graph);
+    return ret;
+}
+
 void nmdi_filtering_run(struct filtering_ctx *ctx)
 {
     int ret;

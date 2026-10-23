@@ -129,6 +129,16 @@ int nmdi_demuxing_is_image(const struct demuxing_ctx *ctx)
     return ctx->is_image;
 }
 
+static int is_image(const AVFormatContext *fmt_ctx)
+{
+    const char *name = fmt_ctx->iformat->name;
+    if (strstr(name, "image2") || strstr(name, "_pipe"))
+        return 1;
+
+    const AVDictionaryEntry *brand = av_dict_get(fmt_ctx->metadata, "major_brand", NULL, 0);
+    return brand && strlen(brand->value) == 4 && nmdi_is_image_brand(brand->value);
+}
+
 int nmdi_demuxing_init(void *log_ctx,
                        struct demuxing_ctx *ctx,
                        AVThreadMessageQueue *src_queue,
@@ -207,8 +217,7 @@ int nmdi_demuxing_init(void *log_ctx,
     }
     ctx->stream_idx = ret;
     ctx->stream = ctx->fmt_ctx->streams[ctx->stream_idx];
-    ctx->is_image = strstr(ctx->fmt_ctx->iformat->name, "image2") ||
-                    strstr(ctx->fmt_ctx->iformat->name, "_pipe");
+    ctx->is_image = is_image(ctx->fmt_ctx);
     LOG(ctx, INFO, "Selected %s stream %d",
         av_get_media_type_string(media_type), ctx->stream_idx);
 
@@ -599,6 +608,11 @@ static int read_packet(struct demuxing_ctx *ctx, AVPacket *pkt)
         }
         return 0;
     }
+}
+
+int nmdi_demuxing_read_packet(struct demuxing_ctx *ctx, AVPacket *pkt)
+{
+    return read_stream_packet(ctx, pkt);
 }
 
 void nmdi_demuxing_run(struct demuxing_ctx *ctx)

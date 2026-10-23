@@ -54,6 +54,12 @@ enum nmd_pixel_format nmdi_pix_fmts_ff2nmd(enum AVPixelFormat pix_fmt);
 enum nmd_pixel_format nmdi_smp_fmts_ff2nmd(enum AVSampleFormat smp_fmt);
 void nmdi_update_dimensions(int *width, int *height, int max_pixels);
 
+/*
+ * Return 1 if the 4-byte major_brand field of the MPEG-4/MOV ftyp box
+ * identifies a HEIF or AVIF still image.
+ */
+int nmdi_is_image_brand(const char *brand);
+
 #define TIME2INT64(d) llrint((d) * av_q2d(av_inv_q(AV_TIME_BASE_Q)))
 #define PTS2TIMESTR(t64) av_ts2timestr(t64, &AV_TIME_BASE_Q)
 

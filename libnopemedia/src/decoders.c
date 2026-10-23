@@ -39,6 +39,7 @@ int nmdi_decoder_init(void *log_ctx,
                       struct decoder_ctx *ctx,
                       const struct decoder *dec,
                       const AVStream *stream,
+                      int is_image,
                       struct decoding_ctx *decoding_ctx,
                       const struct nmdi_opts *opts)
 {
@@ -46,6 +47,7 @@ int nmdi_decoder_init(void *log_ctx,
 
     ctx->log_ctx = log_ctx;
     ctx->opaque = opts->opaque ? *(void **)opts->opaque : NULL;
+    ctx->is_image = is_image;
 
     TRACE(ctx, "try to initialize private decoder");
 

@@ -36,6 +36,7 @@ struct decoder_ctx {
     void *priv_data;
     struct decoding_ctx *decoding_ctx;
     void *opaque;
+    int is_image;
 };
 
 struct decoder {
@@ -52,6 +53,7 @@ int nmdi_decoder_init(void *log_ctx,
                       struct decoder_ctx *ctx,
                       const struct decoder *dec,
                       const AVStream *stream,
+                      int is_image,
                       struct decoding_ctx *decoding_ctx,
                       const struct nmdi_opts *opts);
 int nmdi_decoder_push_packet(struct decoder_ctx *ctx, const AVPacket *pkt);

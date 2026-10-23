@@ -56,6 +56,7 @@ struct decoding_ctx {
     int is_audio;
     int draining;
     int frame_count;
+    AVFrame *image;
 
     struct decoder_ctx *decoder;
 
@@ -120,6 +121,7 @@ int nmdi_decoding_init(void *log_ctx,
     ctx->is_image = is_image;
     ctx->timeline = *timeline;
     ctx->loop = loop;
+    ctx->seek_request = AV_NOPTS_VALUE;
 
     const struct decoder *decs[3];
     int nb_decs = 0;
@@ -151,13 +153,13 @@ int nmdi_decoding_init(void *log_ctx,
 
     DUMP_INFO(stream->codecpar, "original");
 
-    ret = nmdi_decoder_init(log_ctx, ctx->decoder, decs[0], stream, ctx, opts);
+    ret = nmdi_decoder_init(log_ctx, ctx->decoder, decs[0], stream, is_image, ctx, opts);
     for (int i = 1; ret < 0 && i < nb_decs; i++) {
         TRACE(ctx, "unable to init %s decoder, fallback on %s decoder",
               decs[i - 1]->name, decs[i]->name);
         if (ret != AVERROR_DECODER_NOT_FOUND)
             LOG(ctx, ERROR, "Decoder fallback due to %s", av_err2str(ret));
-        ret = nmdi_decoder_init(log_ctx, ctx->decoder, decs[i], stream, ctx, opts);
+        ret = nmdi_decoder_init(log_ctx, ctx->decoder, decs[i], stream, is_image, ctx, opts);
     }
     if (ret < 0) {
         avcodec_parameters_free(&par);
@@ -188,8 +190,13 @@ static int queue_frame(struct decoding_ctx *ctx, AVFrame *frame)
         .frame.frame = frame,
     };
 
-    if (ctx->is_image && ctx->frame_count++ > 0)
-        return AVERROR_EOF;
+    /* A still image is its first frame, see nmdi_decoding_decode_image() */
+    if (ctx->is_image) {
+        if (ctx->frame_count++ > 0)
+            return AVERROR_EOF;
+        ctx->image = frame;
+        return 0;
+    }
 
     TRACE(ctx, "queue frame with ts=%s", av_ts2timestr(frame->pts, &ctx->st_timebase));
 
@@ -477,6 +484,26 @@ int nmdi_decoding_queue_frame(struct decoding_ctx *ctx, AVFrame *frame)
     return queue_frame(ctx, frame);
 }
 
+int nmdi_decoding_decode_image(struct decoding_ctx *ctx, const AVPacket *pkt, AVFrame **framep)
+{
+    int ret;
+
+    if (pkt) {
+        ret = nmdi_decoder_push_packet(ctx->decoder, pkt);
+    } else {
+        do {
+            ret = nmdi_decoder_push_packet(ctx->decoder, NULL);
+        } while (ret == 0 || ret == AVERROR(EAGAIN));
+    }
+
+    if (ctx->image) {
+        *framep = ctx->image;
+        ctx->image = NULL;
+        return 0;
+    }
+    return ret;
+}
+
 void nmdi_decoding_run(struct decoding_ctx *ctx)
 {
     int ret;
@@ -601,5 +628,6 @@ void nmdi_decoding_free(struct decoding_ctx **ctxp)
         return;
     nmdi_decoder_free(&ctx->decoder);
     av_freep(&ctx->passes);
+    av_frame_free(&ctx->image);
     av_freep(ctxp);
 }
