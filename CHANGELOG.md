@@ -15,6 +15,7 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
   video pixel aspect ratios before and after filtering
 - `Effect2D.crop` to disable canvas cropping for shaders that sample children
   outside the canvas
+- HEIF and AVIF decoding using platform decoders (Android 11+, macOS, iOS)
 
 ### Changed
 - `libnopemedia` now decodes still images on one thread instead of four

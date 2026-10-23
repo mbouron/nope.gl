@@ -37,6 +37,7 @@
 #include "mod_demuxing.h"
 #include "mod_decoding.h"
 #include "mod_filtering.h"
+#include "platform_image.h"
 
 struct async_context {
     void *log_ctx;
@@ -441,6 +442,19 @@ static int initialize_modules_once(struct async_context *actx,
         return 0;
 
     av_assert0(!actx->demuxer && !actx->decoder && !actx->filterer);
+
+#if HAVE_PLATFORM_IMAGE
+    ret = nmdi_platform_image_decode_file(actx->log_ctx, actx->filename, opts,
+                                         &actx->image, &actx->image_info);
+    if (ret >= 0) {
+        /* Unknown timeline, as without a duration: an image does not loop */
+        actx->image_pass_timeline = (struct nmdi_pass_timeline){0};
+        actx->modules_initialized = 1;
+        return 0;
+    }
+    if (ret != AVERROR(ENOSYS))
+        return ret;
+#endif
 
     TRACE(actx, "alloc modules");
     actx->demuxer  = nmdi_demuxing_alloc();

@@ -21,7 +21,9 @@
 #include <math.h>
 #include <string.h>
 
+#include <libavutil/dict.h>
 #include <libavutil/display.h>
+#include <libavutil/error.h>
 
 #include "nopemedia/nopemedia.h"
 #include "internal.h"
@@ -120,4 +122,19 @@ const char *nmdi_get_orientation_filters(const int32_t *matrix, int *transpose)
     if (fabs(theta) < 1. && matrix[4] < 0)
         return "vflip";
     return NULL;
+}
+
+int nmdi_set_input_options(const char **filename, AVDictionary **opts)
+{
+    if (strncmp(*filename, "fd:", 3))
+        return 0;
+
+    int fd;
+    if (sscanf(*filename, "fd:%d", &fd) != 1)
+        return AVERROR(EINVAL);
+    int ret = av_dict_set_int(opts, "fd", fd, 0);
+    if (ret < 0)
+        return ret;
+    *filename = "fd:";
+    return 0;
 }

@@ -39,6 +39,13 @@ int nmdi_filtering_init(void *log_ctx,
                         struct nmdi_loop *loop,
                         const struct nmdi_opts *o);
 
+/* Initialization for a still image decoded without the demuxer and decoder, see nmdi_filtering_filter_image() */
+int nmdi_filtering_init_image(void *log_ctx,
+                              struct filtering_ctx *ctx,
+                              const AVCodecParameters *par,
+                              AVRational time_base,
+                              const struct nmdi_opts *o);
+
 /*
  * Filter a still image without the module thread, the frame is replaced by
  * the filtered one. The orientation filters (see nmdi_get_orientation_filters())
