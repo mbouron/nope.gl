@@ -77,6 +77,10 @@ struct async_context {
 
     int modules_initialized;
 
+    AVFrame *image;
+    struct media_info image_info;
+    struct nmdi_pass_timeline image_pass_timeline;
+
     int need_sync;
 
     int playing;
@@ -330,6 +334,85 @@ int nmdi_async_stop(struct async_context *actx)
     return 0;
 }
 
+static AVRational get_sample_aspect_ratio(const AVStream *st)
+{
+    const AVRational container = st->sample_aspect_ratio;
+    if (container.num > 0 && container.den > 0)
+        return container;
+    const AVRational codec = st->codecpar->sample_aspect_ratio;
+    if (codec.num > 0 && codec.den > 0)
+        return codec;
+    return av_make_q(0, 1);
+}
+
+static void fill_info(const struct async_context *actx, struct media_info *info)
+{
+    const AVStream *st = nmdi_demuxing_get_stream(actx->demuxer);
+    const int is_image = nmdi_demuxing_is_image(actx->demuxer);
+    *info = (struct media_info){
+        .width    = st->codecpar->width,
+        .height   = st->codecpar->height,
+        .duration = nmdi_demuxing_probe_duration(actx->demuxer),
+        .is_image = is_image,
+        .timebase = st->time_base,
+        .sample_aspect_ratio = is_image ? av_make_q(0, 1) : get_sample_aspect_ratio(st),
+    };
+
+    if (!info->timebase.num || !info->timebase.den) {
+        LOG(actx, WARNING, "Invalid timebase %d/%d, assuming 1/1",
+            info->timebase.num, info->timebase.den);
+        info->timebase = av_make_q(1, 1);
+    }
+}
+
+/*
+ * Decode, filter and keep a still image on the control thread: the modules
+ * are released afterwards, no thread nor decoder remains for an image.
+ */
+static int decode_image(struct async_context *actx)
+{
+    AVFrame *frame = NULL;
+    AVPacket *pkt = av_packet_alloc();
+    if (!pkt)
+        return AVERROR(ENOMEM);
+
+    int ret;
+    for (;;) {
+        ret = nmdi_demuxing_read_packet(actx->demuxer, pkt);
+        if (ret < 0)
+            break;
+        ret = nmdi_decoding_decode_image(actx->decoder, pkt, &frame);
+        av_packet_unref(pkt);
+        if (ret < 0 || frame)
+            break;
+    }
+    av_packet_free(&pkt);
+
+    if (ret == AVERROR_EOF)
+        ret = nmdi_decoding_decode_image(actx->decoder, NULL, &frame);
+    if (ret < 0) {
+        LOG(actx, ERROR, "Unable to decode the image: %s", av_err2str(ret));
+        return ret == AVERROR_EOF ? AVERROR_INVALIDDATA : ret;
+    }
+
+    fill_info(actx, &actx->image_info);
+    actx->image_info.width = frame->width;
+    actx->image_info.height = frame->height;
+    actx->image_pass_timeline = *nmdi_demuxing_get_pass_timeline(actx->demuxer);
+
+    ret = nmdi_filtering_filter_image(actx->filterer, &frame);
+    if (ret < 0) {
+        av_frame_free(&frame);
+        return ret;
+    }
+    actx->image = frame;
+
+    nmdi_demuxing_free(&actx->demuxer);
+    nmdi_decoding_free(&actx->decoder);
+    nmdi_filtering_free(&actx->filterer);
+    return 0;
+}
+
 static int initialize_modules_once(struct async_context *actx,
                                    const struct nmdi_opts *opts)
 {
@@ -349,25 +432,39 @@ static int initialize_modules_once(struct async_context *actx,
 
     TRACE(actx, "initialize modules");
 
-    if ((ret = nmdi_demuxing_init(actx->log_ctx,
-                                  actx->demuxer,
-                                  actx->src_queue, actx->pkt_queue,
-                                  actx->filename, &actx->loop, opts)) < 0 ||
-        (ret = nmdi_decoding_init(actx->log_ctx,
-                                  actx->decoder,
-                                  actx->pkt_queue, actx->frames_queue,
-                                  nmdi_demuxing_is_image(actx->demuxer),
-                                  nmdi_demuxing_get_stream(actx->demuxer),
-                                  nmdi_demuxing_get_pass_timeline(actx->demuxer),
-                                  &actx->loop, opts)) < 0 ||
-        (ret = nmdi_filtering_init(actx->log_ctx,
-                                   actx->filterer,
-                                   actx->frames_queue, actx->sink_queue,
-                                   nmdi_demuxing_get_stream(actx->demuxer),
-                                   nmdi_decoding_get_avctx(actx->decoder),
-                                   nmdi_demuxing_probe_rotation(actx->demuxer),
-                                   &actx->loop, opts)) < 0)
+    ret = nmdi_demuxing_init(actx->log_ctx,
+                             actx->demuxer,
+                             actx->src_queue, actx->pkt_queue,
+                             actx->filename, &actx->loop, opts);
+    if (ret < 0)
         return ret;
+
+    const int is_image = nmdi_demuxing_is_image(actx->demuxer);
+    ret = nmdi_decoding_init(actx->log_ctx,
+                             actx->decoder,
+                             actx->pkt_queue, actx->frames_queue,
+                             is_image,
+                             nmdi_demuxing_get_stream(actx->demuxer),
+                             nmdi_demuxing_get_pass_timeline(actx->demuxer),
+                             &actx->loop, opts);
+    if (ret < 0)
+        return ret;
+
+    ret = nmdi_filtering_init(actx->log_ctx,
+                              actx->filterer,
+                              actx->frames_queue, actx->sink_queue,
+                              nmdi_demuxing_get_stream(actx->demuxer),
+                              nmdi_decoding_get_avctx(actx->decoder),
+                              nmdi_demuxing_probe_rotation(actx->demuxer),
+                              &actx->loop, opts);
+    if (ret < 0)
+        return ret;
+
+    if (is_image) {
+        ret = decode_image(actx);
+        if (ret < 0)
+            return ret;
+    }
 
     actx->modules_initialized = 1;
     return 0;
@@ -465,6 +562,23 @@ static int op_start(struct async_context *actx)
         return ret;
     }
 
+    if (actx->image) {
+        AVFrame *frame = av_frame_clone(actx->image);
+        if (!frame)
+            return AVERROR(ENOMEM);
+        msg = (struct message){.type = MSG_FRAME, .frame.frame = frame};
+        ret = av_thread_message_queue_send(actx->sink_queue, &msg, 0);
+        if (ret < 0) {
+            av_frame_free(&frame);
+            return ret;
+        }
+        av_thread_message_queue_set_err_recv(actx->sink_queue, AVERROR_EOF);
+        actx->request_seek = AV_NOPTS_VALUE;
+        actx->seek_target = AV_NOPTS_VALUE;
+        actx->playing = 1;
+        return 0;
+    }
+
     int64_t playback_start, playback_end;
     nmdi_loop_get_playback_range(&actx->loop, &playback_start, &playback_end);
     if (actx->request_seek != AV_NOPTS_VALUE) {
@@ -526,17 +640,6 @@ static int op_start(struct async_context *actx)
     return 0;
 }
 
-static AVRational get_sample_aspect_ratio(const AVStream *st)
-{
-    const AVRational container = st->sample_aspect_ratio;
-    if (container.num > 0 && container.den > 0)
-        return container;
-    const AVRational codec = st->codecpar->sample_aspect_ratio;
-    if (codec.num > 0 && codec.den > 0)
-        return codec;
-    return av_make_q(0, 1);
-}
-
 static int op_info(struct async_context *actx, struct message *msg)
 {
     const struct nmdi_opts *o = actx->o;
@@ -548,25 +651,13 @@ static int op_info(struct async_context *actx, struct message *msg)
         return ret;
     }
 
-    const int64_t probe_duration = nmdi_demuxing_probe_duration(actx->demuxer);
-    const AVStream *st = nmdi_demuxing_get_stream(actx->demuxer);
-    const int is_image = nmdi_demuxing_is_image(actx->demuxer);
-    struct media_info info = {
-        .width    = st->codecpar->width,
-        .height   = st->codecpar->height,
-        .duration = probe_duration,
-        .is_image = is_image,
-        .timebase = st->time_base,
-        .sample_aspect_ratio = is_image ? av_make_q(0, 1) : get_sample_aspect_ratio(st),
-    };
-
-    if (!info.timebase.num || !info.timebase.den) {
-        LOG(actx, WARNING, "Invalid timebase %d/%d, assuming 1/1",
-            info.timebase.num, info.timebase.den);
-        info.timebase = av_make_q(1, 1);
+    if (actx->image) {
+        msg->info.info = actx->image_info;
+        msg->info.pass_timeline = actx->image_pass_timeline;
+        return 0;
     }
 
-    msg->info.info = info;
+    fill_info(actx, &msg->info.info);
     msg->info.pass_timeline = *nmdi_demuxing_get_pass_timeline(actx->demuxer);
 
     return 0;
@@ -623,7 +714,7 @@ static int op_seek(struct async_context *actx, struct message *seek_msg)
         return ret;
     }
 
-    if (!is_seek_possible(actx)) {
+    if (actx->image || !is_seek_possible(actx)) {
         TRACE(actx, "can not seek into media, ignoring seek");
         return 0;
     }
@@ -670,6 +761,7 @@ static void op_stop(struct async_context *actx)
     nmdi_demuxing_free(&actx->demuxer);
     nmdi_decoding_free(&actx->decoder);
     nmdi_filtering_free(&actx->filterer);
+    av_frame_free(&actx->image);
 
     actx->modules_initialized = 0;
     actx->playing = 0;

@@ -37,6 +37,12 @@ int main(int ac, char **av)
         return -1;
     }
 
+    if (nmd_set_time_range(s, 0., 2.) < 0 || nmd_get_info(s, &info) < 0 || info.duration != 2. ||
+        nmd_set_time_range(s, 0., 5.) < 0 || nmd_get_info(s, &info) < 0 || info.duration != 5.) {
+        fprintf(stderr, "incorrect duration after changing the time range\n");
+        return -1;
+    }
+
     ret = nmd_get_frame(s, 12.3, &f);
     if (ret == NMD_RET_NEWFRAME) {
         nmd_frame_releasep(&f);

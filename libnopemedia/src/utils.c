@@ -18,6 +18,8 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
  */
 
+#include <string.h>
+
 #include "nopemedia/nopemedia.h"
 #include "internal.h"
 
@@ -87,4 +89,13 @@ void nmdi_update_dimensions(int *width, int *height, int max_pixels)
             *height = (int)(h * f) & ~1;
         }
     }
+}
+
+int nmdi_is_image_brand(const char *brand)
+{
+    static const char * const image_brands[] = {"heic", "heix", "heim", "heis", "mif1", "mif2", "avif"};
+    for (size_t i = 0; i < FF_ARRAY_ELEMS(image_brands); i++)
+        if (!memcmp(brand, image_brands[i], 4))
+            return 1;
+    return 0;
 }

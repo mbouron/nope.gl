@@ -45,6 +45,12 @@ const AVCodecContext *nmdi_decoding_get_avctx(struct decoding_ctx *ctx);
 
 int nmdi_decoding_queue_frame(struct decoding_ctx *ctx, AVFrame *frame);
 
+/*
+ * Decode a still image without the module thread: push its packets until the
+ * image (the first frame) is returned, NULL to flush the decoder
+ */
+int nmdi_decoding_decode_image(struct decoding_ctx *ctx, const AVPacket *pkt, AVFrame **framep);
+
 void nmdi_decoding_run(struct decoding_ctx *ctx);
 
 void nmdi_decoding_free(struct decoding_ctx **ctxp);

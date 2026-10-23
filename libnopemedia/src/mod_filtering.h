@@ -39,6 +39,9 @@ int nmdi_filtering_init(void *log_ctx,
                         struct nmdi_loop *loop,
                         const struct nmdi_opts *o);
 
+/* Filter a still image without the module thread, the frame is replaced by the filtered one */
+int nmdi_filtering_filter_image(struct filtering_ctx *ctx, AVFrame **framep);
+
 void nmdi_filtering_run(struct filtering_ctx *ctx);
 
 void nmdi_filtering_free(struct filtering_ctx **ctxp);

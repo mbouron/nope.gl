@@ -67,8 +67,10 @@ struct nmd_ctx {
      */
     int64_t seek_time64;
 
+    int image_returned;                     // the async context has been released
+    struct nmd_info info;                   // fetched with the stream timebase
+
     AVRational st_timebase;                 // stream timebase
-    int is_image;                           // the media is a still image
     struct nmdi_pass_timeline pass_timeline;
 
     double loop_start;                     // loop range requested by the user, in seconds relative to `start_time`
@@ -202,6 +204,7 @@ static void free_temp_context_data(struct nmd_ctx *s)
     TRACE(s, "free temporary context data");
 
     av_frame_free(&s->cached_frame);
+    s->image_returned = 0;
 
     nmdi_async_free(&s->actx);
 
@@ -336,7 +339,9 @@ static void update_loop(struct nmd_ctx *s)
     s->loop_end64 = end;
 
     TRACE(s, "loop range: [%s,%s)", PTS2TIMESTR(s->loop_start64), PTS2TIMESTR(s->loop_end64));
-    s->loop_rev = nmdi_async_set_loop(s->actx, s->loop_start64, s->loop_end64);
+    /* An image does not loop, and its async context is released */
+    if (!s->image_returned)
+        s->loop_rev = nmdi_async_set_loop(s->actx, s->loop_start64, s->loop_end64);
 }
 
 static int set_context_fields(struct nmd_ctx *s)
@@ -617,7 +622,8 @@ static int ret_frame(struct nmd_ctx *s, AVFrame *avframe, int status, struct nmd
 
     s->last_pushed_frame_ts = frame_ts;
     s->last_pushed_frame_pass = get_frame_pass(avframe);
-    nmdi_async_release_pass_history(s->actx, s->last_pushed_frame_pass);
+    if (!s->image_returned)
+        nmdi_async_release_pass_history(s->actx, s->last_pushed_frame_pass);
 
     frame->internal = avframe;
     memcpy(frame->datap, avframe->data, sizeof(frame->datap));
@@ -642,7 +648,7 @@ static int ret_frame(struct nmd_ctx *s, AVFrame *avframe, int status, struct nmd
         frame->height  = avframe->height;
         frame->pix_fmt = nmdi_pix_fmts_ff2nmd(avframe->format);
         const AVRational sar = avframe->sample_aspect_ratio;
-        if (!s->is_image && sar.num > 0 && sar.den > 0) {
+        if (!s->info.is_image && sar.num > 0 && sar.den > 0) {
             frame->sample_aspect_ratio[0] = sar.num;
             frame->sample_aspect_ratio[1] = sar.den;
         }
@@ -715,17 +721,18 @@ static int pop_frame(struct nmd_ctx *s, AVFrame **framep)
         TRACE(s, "we have a cached frame, pop this one");
         frame = s->cached_frame;
         s->cached_frame = NULL;
+    } else if (s->image_returned) {
+        TRACE(s, "the image was returned once decoded, end of stream");
+        ret = AVERROR_EOF;
     } else {
 
         /* Stream time base is required to interpret the frame PTS */
         if (!s->st_timebase.den) {
-            struct nmd_info info;
-            ret = nmdi_async_fetch_info(s->actx, &info);
+            ret = nmdi_async_fetch_info(s->actx, &s->info);
             if (ret < 0) {
                 TRACE(s, "unable to fetch info %s", av_err2str(ret));
             } else {
-                s->st_timebase = av_make_q(info.timebase[0], info.timebase[1]);
-                s->is_image = info.is_image;
+                s->st_timebase = av_make_q(s->info.timebase[0], s->info.timebase[1]);
                 LOG(s, DEBUG, "store stream timebase %d/%d",
                     s->st_timebase.num, s->st_timebase.den);
                 av_assert0(s->st_timebase.den);
@@ -740,6 +747,10 @@ static int pop_frame(struct nmd_ctx *s, AVFrame **framep)
                 return ret;
             if (ret < 0)
                 TRACE(s, "poped a message raising %s", av_err2str(ret));
+            else if (s->info.is_image) {
+                s->image_returned = 1;
+                nmdi_async_free(&s->actx);
+            }
         }
     }
 
@@ -761,6 +772,13 @@ static int pop_frame(struct nmd_ctx *s, AVFrame **framep)
     TRACE(s, "pop frame %p", frame);
     *framep = frame;
     return ret;
+}
+
+static int seek_media(struct nmd_ctx *s, int64_t ts)
+{
+    if (s->image_returned)
+        return 0;
+    return nmdi_async_seek(s->actx, ts);
 }
 
 #define SYNTH_FRAME 0
@@ -803,7 +821,7 @@ int nmd_seek(struct nmd_ctx *s, double reqt)
 
     const struct nmdi_opts *o = &s->opts;
     s->seek_time64 = get_media_time(o, TIME2INT64(reqt));
-    ret = nmdi_async_seek(s->actx, s->seek_time64);
+    ret = seek_media(s, s->seek_time64);
 
 end:
     END_FUNC(MAX_ASYNC_OP_TIME);
@@ -821,6 +839,12 @@ int nmd_stop(struct nmd_ctx *s)
     int ret = configure_context(s);
     if (ret < 0)
         goto end;
+
+    if (s->image_returned) {
+        free_temp_context_data(s);
+        ret = 0;
+        goto end;
+    }
 
     ret = nmdi_async_stop(s->actx);
 
@@ -902,7 +926,8 @@ int nmd_set_time_range(struct nmd_ctx *s, double start, double end)
     TRACE(s, "time range: [%s,%s]", PTS2TIMESTR(start64), PTS2TIMESTR(end64));
     o->start_time64 = start64;
     o->end_time64 = end64;
-    nmdi_async_set_playback_range(s->actx, start64, end64);
+    if (!s->image_returned)
+        nmdi_async_set_playback_range(s->actx, start64, end64);
 
     s->first_ts = AV_NOPTS_VALUE;
     s->last_ts = AV_NOPTS_VALUE;
@@ -920,6 +945,11 @@ int nmd_start(struct nmd_ctx *s)
     int ret = configure_context(s);
     if (ret < 0)
         goto end;
+
+    if (s->image_returned) {
+        ret = 0;
+        goto end;
+    }
 
     ret = nmdi_async_start(s->actx);
 
@@ -1056,6 +1086,9 @@ int nmd_get_frame_ms(struct nmd_ctx *s, int64_t t64, struct nmd_frame **framep)
         return ret_frame(s, NULL, 0, framep);
     }
 
+    if (s->image_returned)
+        return ret_frame(s, NULL, 0, framep);
+
     const int64_t vt = get_media_time(o, t64);
     TRACE(s, "t=%s -> vt=%s", PTS2TIMESTR(t64), PTS2TIMESTR(vt));
 
@@ -1144,6 +1177,10 @@ int nmd_get_frame_ms(struct nmd_ctx *s, int64_t t64, struct nmd_frame **framep)
             return ret_frame(s, NULL, pop_ret, framep);
         }
 
+        /* The image is the only frame, whatever the requested time */
+        if (s->image_returned)
+            return ret_frame(s, candidate, pop_ret, framep);
+
         /* At this point we can assume the stream timebase is known because
          * pop_frame() was called. */
         const int64_t stt = stream_request_time(s, vt);
@@ -1225,7 +1262,7 @@ int nmd_get_frame_ms(struct nmd_ctx *s, int64_t t64, struct nmd_frame **framep)
 
         av_frame_free(&s->cached_frame);
 
-        ret = nmdi_async_seek(s->actx, vt);
+        ret = seek_media(s, vt);
         if (ret < 0) {
             av_frame_free(&candidate);
             return ret_frame(s, NULL, ret, framep);
@@ -1376,7 +1413,7 @@ int nmd_get_next_frame(struct nmd_ctx *s, struct nmd_frame **framep)
         s->last_pushed_frame_ts = AV_NOPTS_VALUE;
 
         const struct nmdi_opts *o = &s->opts;
-        ret = nmdi_async_seek(s->actx, o->start_time64);
+        ret = seek_media(s, o->start_time64);
         if (ret < 0)
             LOG(s, ERROR, "Failed to seek back to beginning of the file");
     }
@@ -1398,6 +1435,13 @@ int nmd_get_info(struct nmd_ctx *s, struct nmd_info *info)
     int ret = configure_context(s);
     if (ret < 0)
         goto end;
+    if (s->image_returned) {
+        *info = s->info;
+        /* Still images have no duration of their own. */
+        info->duration = FFMAX(s->opts.end_time64, 0) * av_q2d(AV_TIME_BASE_Q);
+        ret = 0;
+        goto end;
+    }
     ret = nmdi_async_fetch_info(s->actx, info);
     if (ret < 0)
         goto end;

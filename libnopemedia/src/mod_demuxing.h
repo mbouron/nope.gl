@@ -44,6 +44,9 @@ const AVStream *nmdi_demuxing_get_stream(const struct demuxing_ctx *ctx);
 const struct nmdi_pass_timeline *nmdi_demuxing_get_pass_timeline(const struct demuxing_ctx *ctx);
 int nmdi_demuxing_is_image(const struct demuxing_ctx *ctx);
 
+/* Read the next packet of the stream, without the module thread (still images) */
+int nmdi_demuxing_read_packet(struct demuxing_ctx *ctx, AVPacket *pkt);
+
 void nmdi_demuxing_run(struct demuxing_ctx *ctx);
 
 void nmdi_demuxing_free(struct demuxing_ctx **ctxp);
