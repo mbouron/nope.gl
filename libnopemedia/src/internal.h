@@ -60,6 +60,13 @@ void nmdi_update_dimensions(int *width, int *height, int max_pixels);
  */
 int nmdi_is_image_brand(const char *brand);
 
+/*
+ * Filters applying image orientation from its display matrix, as the ffmpeg
+ * tool does: NULL if no transformation is needed (rotations other than quarter
+ * turns are ignored). transpose is set if the width and height are swapped.
+ */
+const char *nmdi_get_orientation_filters(const int32_t *matrix, int *transpose);
+
 #define TIME2INT64(d) llrint((d) * av_q2d(av_inv_q(AV_TIME_BASE_Q)))
 #define PTS2TIMESTR(t64) av_ts2timestr(t64, &AV_TIME_BASE_Q)
 

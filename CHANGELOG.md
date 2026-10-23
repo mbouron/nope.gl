@@ -18,6 +18,9 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
 
 ### Changed
 - `libnopemedia` now decodes still images on one thread instead of four
+- `libnopemedia` applies the orientation of still images before user
+  filters and reports the oriented dimensions. EXIF orientation in PNG
+  and WebP images requires FFmpeg 8.1 or later
 
 ### Removed
 - `RenderToTexture.forward_transforms` and `Texture2D.forward_transforms`

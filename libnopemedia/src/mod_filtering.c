@@ -844,7 +844,7 @@ static int push_audio_frame(struct filtering_ctx *ctx, AVFrame *frame)
     return ret == AVERROR(EAGAIN) ? 0 : ret;
 }
 
-int nmdi_filtering_filter_image(struct filtering_ctx *ctx, AVFrame **framep)
+int nmdi_filtering_filter_image(struct filtering_ctx *ctx, const char *orientation_filters, int transpose, AVFrame **framep)
 {
     AVFrame *frame = *framep;
     AVFrame *filtered = NULL;
@@ -854,11 +854,25 @@ int nmdi_filtering_filter_image(struct filtering_ctx *ctx, AVFrame **framep)
     ctx->frame_info.width = frame->width;
     ctx->frame_info.height = frame->height;
 
+    /* Apply orientation before the user filters, max_pixels applies to the oriented dimensions */
+    if (orientation_filters) {
+        char *filters = av_asprintf("%s%s%s", orientation_filters, ctx->filters ? "," : "", ctx->filters ? ctx->filters : "");
+        if (!filters)
+            return AVERROR(ENOMEM);
+        av_free(ctx->filters);
+        ctx->filters = filters;
+    }
+    if (transpose)
+        FFSWAP(int, ctx->codecpar->width, ctx->codecpar->height);
+
     int ret = setup_filtergraph(ctx);
     if (ret < 0)
         return ret;
-    if (!ctx->filter_graph)
+    if (!ctx->filter_graph) {
+        if (orientation_filters)
+            return AVERROR(ENOSYS);
         return 0;
+    }
 
     /* Flush the graph so that the filters with a delay output the image */
     ret = push_frame(ctx, frame);
@@ -881,6 +895,30 @@ int nmdi_filtering_filter_image(struct filtering_ctx *ctx, AVFrame **framep)
     if (ret < 0)
         goto end;
 
+    av_frame_remove_side_data(filtered, AV_FRAME_DATA_DISPLAYMATRIX);
+
+    /* vflip can return a bottom-up image. Texture uploads require positive strides. */
+    if (filtered->linesize[0] < 0) {
+        AVFrame *copy = av_frame_alloc();
+        if (!copy) {
+            ret = AVERROR(ENOMEM);
+            goto end;
+        }
+        copy->format = filtered->format;
+        copy->width  = filtered->width;
+        copy->height = filtered->height;
+        ret = av_frame_get_buffer(copy, 0);
+        if (ret >= 0)
+            ret = av_frame_copy(copy, filtered);
+        if (ret >= 0)
+            ret = av_frame_copy_props(copy, filtered);
+        if (ret < 0) {
+            av_frame_free(&copy);
+            goto end;
+        }
+        av_frame_free(&filtered);
+        filtered = copy;
+    }
     av_frame_free(framep);
     *framep = filtered;
     filtered = NULL;

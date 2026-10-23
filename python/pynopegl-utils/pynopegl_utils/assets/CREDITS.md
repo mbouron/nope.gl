@@ -41,7 +41,7 @@ License: [Unsplash](https://unsplash.com/license)
 
 ## `Unsplash-Andreas-Rasmussen-white-and-black-kanji-lantern-rotated90.jpg`
 
-Derived from the above: pixels rotated 90° CW with EXIF orientation 8 to compensate.
+Derived from the above: pixels rotated 90° CW.
 
 License: [Unsplash](https://unsplash.com/license)
 

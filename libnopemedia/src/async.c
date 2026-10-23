@@ -365,9 +365,24 @@ static void fill_info(const struct async_context *actx, struct media_info *info)
     }
 }
 
+/* Orientation of a still image: EXIF orientation (JPEG, PNG, WebP), HEIF transformations */
+static const int32_t *get_display_matrix(const AVFrame *frame, const AVStream *st)
+{
+    const AVFrameSideData *sd = av_frame_get_side_data(frame, AV_FRAME_DATA_DISPLAYMATRIX);
+    if (sd && sd->size >= 9 * sizeof(int32_t))
+        return (const int32_t *)sd->data;
+    const AVPacketSideData *psd = av_packet_side_data_get(st->codecpar->coded_side_data,
+                                                          st->codecpar->nb_coded_side_data,
+                                                          AV_PKT_DATA_DISPLAYMATRIX);
+    if (psd && psd->size >= 9 * sizeof(int32_t))
+        return (const int32_t *)psd->data;
+    return NULL;
+}
+
 /*
- * Decode, filter and keep a still image on the control thread: the modules
- * are released afterwards, no thread nor decoder remains for an image.
+ * Decode, apply orientation, filter and keep a still image on the control
+ * thread: the modules are released afterwards, no thread nor decoder remains
+ * for an image.
  */
 static int decode_image(struct async_context *actx)
 {
@@ -395,12 +410,16 @@ static int decode_image(struct async_context *actx)
         return ret == AVERROR_EOF ? AVERROR_INVALIDDATA : ret;
     }
 
+    /* The media dimensions include orientation, before the user filters */
+    const int32_t *matrix = get_display_matrix(frame, nmdi_demuxing_get_stream(actx->demuxer));
+    int transpose = 0;
+    const char *orientation_filters = matrix ? nmdi_get_orientation_filters(matrix, &transpose) : NULL;
     fill_info(actx, &actx->image_info);
-    actx->image_info.width = frame->width;
-    actx->image_info.height = frame->height;
+    actx->image_info.width = transpose ? frame->height : frame->width;
+    actx->image_info.height = transpose ? frame->width : frame->height;
     actx->image_pass_timeline = *nmdi_demuxing_get_pass_timeline(actx->demuxer);
 
-    ret = nmdi_filtering_filter_image(actx->filterer, &frame);
+    ret = nmdi_filtering_filter_image(actx->filterer, orientation_filters, transpose, &frame);
     if (ret < 0) {
         av_frame_free(&frame);
         return ret;
@@ -450,12 +469,14 @@ static int initialize_modules_once(struct async_context *actx,
     if (ret < 0)
         return ret;
 
+    /* Image orientation is handled by decode_image() */
+    const double rotation = is_image ? 0.0 : nmdi_demuxing_probe_rotation(actx->demuxer);
     ret = nmdi_filtering_init(actx->log_ctx,
                               actx->filterer,
                               actx->frames_queue, actx->sink_queue,
                               nmdi_demuxing_get_stream(actx->demuxer),
                               nmdi_decoding_get_avctx(actx->decoder),
-                              nmdi_demuxing_probe_rotation(actx->demuxer),
+                              rotation,
                               &actx->loop, opts);
     if (ret < 0)
         return ret;

@@ -39,8 +39,12 @@ int nmdi_filtering_init(void *log_ctx,
                         struct nmdi_loop *loop,
                         const struct nmdi_opts *o);
 
-/* Filter a still image without the module thread, the frame is replaced by the filtered one */
-int nmdi_filtering_filter_image(struct filtering_ctx *ctx, AVFrame **framep);
+/*
+ * Filter a still image without the module thread, the frame is replaced by
+ * the filtered one. The orientation filters (see nmdi_get_orientation_filters())
+ * are applied before the user filters.
+ */
+int nmdi_filtering_filter_image(struct filtering_ctx *ctx, const char *orientation_filters, int transpose, AVFrame **framep);
 
 void nmdi_filtering_run(struct filtering_ctx *ctx);
 
