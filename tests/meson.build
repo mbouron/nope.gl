@@ -334,6 +334,7 @@ foreach backend : backends
     'exposed_time',
     'flat_remap',
     'hdr',
+    'image_icc',
     'phases_display',
     'queue',
     'timeranges_rtt',

@@ -20,7 +20,7 @@ jobs:
 
     - name: Install dependencies
       run: |
-        brew install python3 curl pkg-config sdl3 ffmpeg fribidi harfbuzz
+        brew install python3 curl pkg-config sdl3 ffmpeg fribidi harfbuzz little-cms2
 
     - name: Cache external archives
       uses: actions/cache@v6

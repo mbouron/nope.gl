@@ -310,6 +310,7 @@ def _get_external_deps(args):
         deps.append("sdl3")
     elif host == "Windows":
         deps.append("pkgconf")
+        deps.append("lcms2")
         deps.append("ffmpeg_Windows")
         deps.append("sdl3_Windows")
         deps.append("harfbuzz")
@@ -566,7 +567,7 @@ def _boringssl_install(cfg):
     return cmds
 
 
-@_block("lcms2-setup")
+@_block("lcms2-setup", {"Windows": [_pkgconf_install]})
 def _lcms2_setup(cfg):
     builddir = _get_builddir(cfg, "lcms2")
     return ["$(MESON_SETUP) " + _cmd_join(cfg.externals["lcms2"], builddir)]
@@ -1151,6 +1152,7 @@ def _nopegpu_install(cfg):
             _sdl3_install,
             _glslang_install,
             _xxhash_install,
+            _lcms2_install,
             _harfbuzz_install,
             _fribidi_install,
             _nopegpu_install,

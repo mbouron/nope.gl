@@ -25,6 +25,8 @@ option('gbackend-vk', type: 'feature', value: 'auto')
 
 option('text-libraries', type: 'feature', value: 'auto',
        description: 'Text libraries support (harfbuzz, fribidi)')
+option('lcms2', type: 'feature', value: 'auto',
+       description: 'ICC profiles support (lcms2)')
 option('wayland', type: 'feature', value: 'auto',
        description: 'Wayland support')
 option('vaapi-x11', type: 'feature', value: 'auto',

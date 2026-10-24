@@ -31,6 +31,7 @@
 #include "colorconv.h"
 #include "config.h"
 #include "hwmap.h"
+#include "icc.h"
 #include "internal.h"
 #include "libnopeutil/memory.h"
 #include "log.h"
@@ -258,16 +259,42 @@ static int is_hdr(int trc)
     }
 }
 
-/* Colors of a still image converted to sRGB: primaries other than BT.709 (NULL if none) */
-static int get_colormap(const struct color_info *color_info, struct ngli_colormap **colormapp)
+/*
+ * Colors of a still image converted to sRGB: its ICC profile, or primaries
+ * other than BT.709 (NULL if none)
+ */
+static int get_colormap(const struct nmd_frame *frame, const struct color_info *color_info,
+                        struct ngli_colormap **colormapp)
 {
     *colormapp = NULL;
-    if (!ngli_colorconv_has_mapping(color_info, NMD_COL_PRI_BT709))
+    const bool has_mapping = ngli_colorconv_has_mapping(color_info, NMD_COL_PRI_BT709);
+    if (!frame->icc_profile && !has_mapping)
         return 0;
 
     struct ngli_colormap *colormap = ngli_try_malloc(sizeof(*colormap));
     if (!colormap)
         return NGL_ERROR_MEMORY;
+
+    if (frame->icc_profile) {
+        int ret = ngli_icc_get_colormap(frame->icc_profile, frame->icc_profile_size, colormap);
+        if (ret >= 0) {
+            if (ngli_colormap_is_srgb(colormap))
+                ngli_freep(&colormap);
+            *colormapp = colormap;
+            return 0;
+        }
+        if (ret == NGL_ERROR_MEMORY) {
+            ngli_freep(&colormap);
+            return ret;
+        }
+        LOG(WARNING, "unsupported ICC profile, %s", has_mapping ? "only its primaries are converted"
+                                                                : "the colors are not converted");
+    }
+
+    if (!has_mapping) {
+        ngli_freep(&colormap);
+        return 0;
+    }
     ngli_colorconv_get_colormap(color_info, colormap);
     *colormapp = colormap;
     return 0;
@@ -310,7 +337,7 @@ int ngli_hwmap_map_frame(struct hwmap *hwmap, struct nmd_frame *frame, bool is_i
     // Access frame properties prior to map_frame() call as it may take ownership of the frame
     const struct color_info color_info = ngli_color_info_from_nmd_frame(frame);
     struct ngli_colormap *colormap = NULL;
-    int ret = is_image ? get_colormap(&color_info, &colormap) : 0;
+    int ret = is_image ? get_colormap(frame, &color_info, &colormap) : 0;
     if (ret < 0) {
         nmd_frame_releasep(&frame);
         return ret;
