@@ -35,6 +35,16 @@ extern const struct param_choices ngli_colorconv_colorspace_choices;
 struct ngli_mat4 ngli_colorconv_get_ycbcr_to_rgb_color_matrix(const struct color_info *info, int depth, float scale);
 struct ngli_mat4 ngli_colorconv_get_mapping_color_matrix(const struct color_info *info, int dst_primaries);
 struct ngli_mat4 ngli_colorconv_get_primaries_color_matrix(int src_primaries, int dst_primaries);
+bool ngli_colorconv_has_mapping(const struct color_info *info, int dst_primaries);
+
+#define NGLI_COLORMAP_CURVE_SIZE 1024
+
+struct ngli_colormap {
+    struct ngli_mat4 matrix; // linear RGB to linear BT.709
+    float curves[NGLI_COLORMAP_CURVE_SIZE][4]; // decoding curves of R, G and B, A unused
+};
+
+void ngli_colorconv_get_colormap(const struct color_info *info, struct ngli_colormap *colormap);
 
 void ngli_colorconv_srgb2linear(float *dst, const float *srgb);
 void ngli_colorconv_hsl2linear(float *dst, const float *hsl);

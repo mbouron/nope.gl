@@ -28,6 +28,7 @@
 
 #include <nopegpu/nopegpu.h>
 
+#include "colorconv.h"
 #include "config.h"
 #include "hwmap.h"
 #include "internal.h"
@@ -85,7 +86,8 @@ static void get_display_size(const struct hwmap *hwmap,
     *dst_height = (uint32_t)fmax(round(h * scale), 1.0);
 }
 
-static int init_hwconv(struct hwmap *hwmap, const struct ngli_image *mapped_image)
+static int init_hwconv(struct hwmap *hwmap, const struct ngli_image *mapped_image,
+                       const struct ngli_colormap *colormap)
 {
     struct ngl_ctx *ctx = hwmap->ctx;
     struct ngpu_ctx *gpu_ctx = ctx->gpu_ctx;
@@ -145,7 +147,7 @@ static int init_hwconv(struct hwmap *hwmap, const struct ngli_image *mapped_imag
         goto end;
     }
 
-    ret = ngli_hwconv_init(hwconv, ctx, hwmap->hwconv_image, mapped_params);
+    ret = ngli_hwconv_init(hwconv, ctx, hwmap->hwconv_image, mapped_params, colormap);
     if (ret < 0)
         goto end;
 
@@ -256,7 +258,22 @@ static int is_hdr(int trc)
     }
 }
 
-int ngli_hwmap_map_frame(struct hwmap *hwmap, struct nmd_frame *frame, struct ngli_image **imagep)
+/* Colors of a still image converted to sRGB: primaries other than BT.709 (NULL if none) */
+static int get_colormap(const struct color_info *color_info, struct ngli_colormap **colormapp)
+{
+    *colormapp = NULL;
+    if (!ngli_colorconv_has_mapping(color_info, NMD_COL_PRI_BT709))
+        return 0;
+
+    struct ngli_colormap *colormap = ngli_try_malloc(sizeof(*colormap));
+    if (!colormap)
+        return NGL_ERROR_MEMORY;
+    ngli_colorconv_get_colormap(color_info, colormap);
+    *colormapp = colormap;
+    return 0;
+}
+
+int ngli_hwmap_map_frame(struct hwmap *hwmap, struct nmd_frame *frame, bool is_image, struct ngli_image **imagep)
 {
     if (frame->width  != hwmap->width ||
         frame->height != hwmap->height ||
@@ -291,15 +308,21 @@ int ngli_hwmap_map_frame(struct hwmap *hwmap, struct nmd_frame *frame, struct ng
     }
 
     // Access frame properties prior to map_frame() call as it may take ownership of the frame
-    const int color_trc = frame->color_trc;
+    const struct color_info color_info = ngli_color_info_from_nmd_frame(frame);
+    struct ngli_colormap *colormap = NULL;
+    int ret = is_image ? get_colormap(&color_info, &colormap) : 0;
+    if (ret < 0) {
+        nmd_frame_releasep(&frame);
+        return ret;
+    }
 
     struct ngli_image *image = NULL;
-    int ret = hwmap->hwmap_class->map_frame(hwmap, frame, &image);
+    ret = hwmap->hwmap_class->map_frame(hwmap, frame, &image);
     if (ret < 0)
         goto end;
     ngli_assert(image);
 
-    if (is_hdr(color_trc))
+    if (is_hdr(color_info.transfer) || colormap)
         hwmap->require_hwconv = true;
 
     if (!has_square_pixels(hwmap->sample_aspect_ratio)) {
@@ -316,7 +339,7 @@ int ngli_hwmap_map_frame(struct hwmap *hwmap, struct nmd_frame *frame, struct ng
 
     if (hwmap->require_hwconv) {
         if (!hwmap->hwconv_initialized) {
-            ret = init_hwconv(hwmap, image);
+            ret = init_hwconv(hwmap, image, colormap);
             if (ret < 0)
                 goto end;
             hwmap->hwconv_initialized = true;
@@ -340,6 +363,7 @@ int ngli_hwmap_map_frame(struct hwmap *hwmap, struct nmd_frame *frame, struct ng
     image = NULL;
 
 end:
+    ngli_freep(&colormap);
     ngli_image_unrefp(&image);
     if (!(hwmap->hwmap_class->flags &  HWMAP_FLAG_FRAME_OWNER))
         nmd_frame_releasep(&frame);

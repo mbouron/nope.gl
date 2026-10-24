@@ -25,6 +25,7 @@
 #include <stdbool.h>
 #include <nopegpu/nopegpu.h>
 
+#include "colorconv.h"
 #include "image.h"
 #include "pipeline.h"
 
@@ -34,6 +35,7 @@ enum hwconv_type {
     HWCONV_TYPE_DEFAULT,
     HWCONV_TYPE_HLG,
     HWCONV_TYPE_PQ,
+    HWCONV_TYPE_COLORMAP,
 };
 
 struct hwconv {
@@ -46,14 +48,17 @@ struct hwconv {
     struct ngli_pipeline *pipeline;
     struct image_resource *input_image;
     struct ngpu_block_desc block_desc;
-    int32_t block_index; // conversion parameters (HLG, PQ), -1 if none
+    int32_t block_index; // conversion parameters (HLG, PQ, colormap), -1 if none
+    struct ngpu_texture *curves;
+    struct ngli_mat4 colormap_matrix;
 };
 
 bool ngli_hwconv_is_layout_supported(enum ngli_image_layout layout);
 
 int ngli_hwconv_init(struct hwconv *hwconv, struct ngl_ctx *ctx,
                      const struct ngli_image *dst_image,
-                     const struct ngli_image_params *src_params);
+                     const struct ngli_image_params *src_params,
+                     const struct ngli_colormap *colormap);
 
 int ngli_hwconv_convert_image(struct hwconv *hwconv, const struct ngli_image *image);
 void ngli_hwconv_reset(struct hwconv *texconv);

@@ -574,6 +574,7 @@ shaders = {
   'helper_oklab.glsl': 'helper_oklab_glsl.h',
   'helper_srgb.glsl': 'helper_srgb_glsl.h',
   'hwconv.frag': 'hwconv_frag.h',
+  'hwconv_colormap.frag': 'hwconv_colormap_frag.h',
   'hwconv.vert': 'hwconv_vert.h',
   'path.frag': 'path_frag.h',
   'path.vert': 'path_vert.h',
