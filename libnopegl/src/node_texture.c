@@ -536,7 +536,7 @@ static int handle_media_frame(struct ngl_node *node)
     ngli_image_unrefp(&i->image);
     ngli_image_resource_set(i->resource, NULL);
 
-    int ret = ngli_hwmap_map_frame(&s->hwmap, frame, &i->image);
+    int ret = ngli_hwmap_map_frame(&s->hwmap, frame, media->is_image, &i->image);
 
     if (ret < 0) {
         LOG(ERROR, "could not map media frame");

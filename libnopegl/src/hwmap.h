@@ -77,7 +77,7 @@ struct hwmap_class {
 int ngli_hwmap_is_image_layout_supported(enum ngpu_backend_type backend, enum ngli_image_layout image_layout);
 
 int ngli_hwmap_init(struct hwmap *hwmap, struct ngl_ctx *ctx, const struct hwmap_params *params);
-int ngli_hwmap_map_frame(struct hwmap *hwmap, struct nmd_frame *frame, struct ngli_image **imagep);
+int ngli_hwmap_map_frame(struct hwmap *hwmap, struct nmd_frame *frame, bool is_image, struct ngli_image **imagep);
 void ngli_hwmap_uninit(struct hwmap *hwmap);
 
 #endif /* HWUPLOAD_H */

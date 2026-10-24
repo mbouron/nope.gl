@@ -39,6 +39,7 @@
 /* GLSL fragments as string */
 #include "hdr_hlg2sdr_frag.h"
 #include "hdr_pq2sdr_frag.h"
+#include "hwconv_colormap_frag.h"
 #include "hwconv_frag.h"
 #include "hwconv_vert.h"
 
@@ -138,9 +139,38 @@ bool ngli_hwconv_is_layout_supported(enum ngli_image_layout layout)
            layout == NGLI_IMAGE_LAYOUT_MEDIACODEC;
 }
 
+static int init_curves(struct hwconv *hwconv, const struct ngli_colormap *colormap)
+{
+    struct ngpu_ctx *gpu_ctx = hwconv->ctx->gpu_ctx;
+    hwconv->curves = ngpu_texture_create(gpu_ctx);
+    if (!hwconv->curves)
+        return NGL_ERROR_MEMORY;
+
+    const struct ngpu_texture_params params = {
+        .type       = NGPU_TEXTURE_TYPE_2D,
+        .format     = NGPU_FORMAT_R32G32B32A32_SFLOAT,
+        .width      = NGLI_COLORMAP_CURVE_SIZE,
+        .height     = 1,
+        .min_filter = NGPU_FILTER_NEAREST,
+        .mag_filter = NGPU_FILTER_NEAREST,
+        .usage      = NGPU_TEXTURE_USAGE_SAMPLED_BIT | NGPU_TEXTURE_USAGE_TRANSFER_DST_BIT,
+    };
+    int ret = ngpu_texture_init(hwconv->curves, &params);
+    if (ret < 0)
+        return ret;
+
+    ret = ngpu_texture_upload(hwconv->curves, (const uint8_t *)colormap->curves, 0);
+    if (ret < 0)
+        return ret;
+
+    hwconv->colormap_matrix = colormap->matrix;
+    return 0;
+}
+
 int ngli_hwconv_init(struct hwconv *hwconv, struct ngl_ctx *ctx,
                      const struct ngli_image *dst_image,
-                     const struct ngli_image_params *src_params)
+                     const struct ngli_image_params *src_params,
+                     const struct ngli_colormap *colormap)
 {
     struct ngpu_ctx *gpu_ctx = ctx->gpu_ctx;
     hwconv->ctx = ctx;
@@ -186,15 +216,22 @@ int ngli_hwconv_init(struct hwconv *hwconv, struct ngl_ctx *ctx,
         return NGL_ERROR_UNSUPPORTED;
     }
 
-    /* Integer planes are filtered like the converted texture */
+    /*
+     * Integer planes are filtered like the converted texture. The curves
+     * texture is only used by the colormap conversion.
+     */
     struct ngpu_pgcraft_texture textures[] = {
         {
             .name               = "tex",
             .type               = NGPU_PGCRAFT_TEXTURE_TYPE_VIDEO,
             .stage              = NGPU_PROGRAM_STAGE_FRAG,
+            /* The colormap curves amplify the error of a low precision input near black. */
+            .precision          = colormap ? NGPU_PRECISION_HIGH : NGPU_PRECISION_AUTO,
             .uint_planes        = has_uint_planes(src_params),
             .uint_planes_filter = texture_params->mag_filter,
         },
+        {.name = "curves", .type = NGPU_PGCRAFT_TEXTURE_TYPE_2D, .stage = NGPU_PROGRAM_STAGE_FRAG,
+         .precision = NGPU_PRECISION_HIGH, .no_metadata = true},
     };
 
     const int transfer = src_params->color_info.transfer;
@@ -207,6 +244,9 @@ int ngli_hwconv_init(struct hwconv *hwconv, struct ngl_ctx *ctx,
     } else if (transfer == NMD_COL_TRC_SMPTE2084) {
         frag_base = hdr_pq2sdr_frag;
         hwconv->type = HWCONV_TYPE_PQ;
+    } else if (colormap) {
+        frag_base = hwconv_colormap_frag;
+        hwconv->type = HWCONV_TYPE_COLORMAP;
     }
 
     const char *block_name = NULL;
@@ -228,6 +268,14 @@ int ngli_hwconv_init(struct hwconv *hwconv, struct ngl_ctx *ctx,
         }
         ngli_assert(ngpu_block_desc_get_size(&hwconv->block_desc, 0) == get_hdr_params_size(hwconv));
         block_name = "hdr_params";
+    } else if (hwconv->type == HWCONV_TYPE_COLORMAP) {
+        ret = ngpu_block_desc_add_field(&hwconv->block_desc, "matrix", NGPU_TYPE_MAT4, 0);
+        if (ret < 0)
+            return ret;
+        block_name = "colormap";
+        ret = init_curves(hwconv, colormap);
+        if (ret < 0)
+            return ret;
     }
 
     struct ngpu_pgcraft_block block = {
@@ -243,7 +291,7 @@ int ngli_hwconv_init(struct hwconv *hwconv, struct ngl_ctx *ctx,
         .vert_base        = vert_base,
         .frag_base        = frag_base,
         .textures         = textures,
-        .nb_textures      = NGLI_ARRAY_SIZE(textures),
+        .nb_textures      = hwconv->type == HWCONV_TYPE_COLORMAP ? 2 : 1,
         .blocks           = &block,
         .nb_blocks        = block_name ? 1 : 0,
         .vert_out_vars    = vert_out_vars,
@@ -285,15 +333,31 @@ int ngli_hwconv_init(struct hwconv *hwconv, struct ngl_ctx *ctx,
     ret = ngli_pipeline_set_image_source(hwconv->pipeline, 0, hwconv->input_image);
     if (ret < 0 && ret != NGL_ERROR_NOT_FOUND)
         return ret;
+
+    if (hwconv->type == HWCONV_TYPE_COLORMAP) {
+        const int32_t index = ngpu_pgcraft_get_image_index(hwconv->crafter, "curves");
+        if (index < 0)
+            return NGL_ERROR_NOT_FOUND;
+        const struct ngpu_pgcraft_texture_infos infos = ngpu_pgcraft_get_texture_infos(hwconv->crafter);
+        ret = ngli_pipeline_update_texture(hwconv->pipeline, infos.infos[index].sampler_index, hwconv->curves);
+        if (ret < 0)
+            return ret;
+    }
     return 0;
 }
 
 static void push_params(struct hwconv *hwconv, const struct ngli_image *image)
 {
     struct ngl_ctx *ctx = hwconv->ctx;
-    const struct hdr_block params = get_hdr_params(hwconv, &ngli_image_get_params(image)->color_info);
-    const size_t size = get_hdr_params_size(hwconv);
-    const size_t offset = ngpu_staging_buffer_push(ctx->current_staging_buffer, &params, size);
+    size_t offset, size;
+    if (hwconv->type == HWCONV_TYPE_COLORMAP) {
+        size = sizeof(hwconv->colormap_matrix);
+        offset = ngpu_staging_buffer_push(ctx->current_staging_buffer, &hwconv->colormap_matrix, size);
+    } else {
+        const struct hdr_block params = get_hdr_params(hwconv, &ngli_image_get_params(image)->color_info);
+        size = get_hdr_params_size(hwconv);
+        offset = ngpu_staging_buffer_push(ctx->current_staging_buffer, &params, size);
+    }
     struct ngpu_buffer *buffer = ngpu_staging_buffer_get_buffer(ctx->current_staging_buffer);
     ngli_pipeline_update_buffer(hwconv->pipeline, hwconv->block_index, buffer, offset, size);
 }
@@ -312,14 +376,25 @@ int ngli_hwconv_convert_image(struct hwconv *hwconv, const struct ngli_image *im
     if (hwconv->block_index >= 0)
         push_params(hwconv, image);
 
+    /* The colormap includes the primaries mapping */
+    struct ngli_image *input = NULL;
+    if (hwconv->type == HWCONV_TYPE_COLORMAP) {
+        struct ngli_image_params params = *ngli_image_get_params(image);
+        params.mapping_color_matrix = (struct ngli_mat4){.m = NGLI_MAT4_IDENTITY};
+        input = ngli_image_create(&params);
+        if (!input)
+            return NGL_ERROR_MEMORY;
+    }
+
     ngpu_ctx_begin_render_pass(gpu_ctx, rt);
 
-    ngli_image_resource_set(hwconv->input_image, image);
+    ngli_image_resource_set(hwconv->input_image, input ? input : image);
     int ret = ngli_pipeline_draw(pipeline, &execution, 3, 1, 0);
     ngli_image_resource_set(hwconv->input_image, NULL);
 
     ngpu_ctx_end_render_pass(gpu_ctx);
 
+    ngli_image_unrefp(&input);
     return ret;
 }
 
@@ -333,6 +408,7 @@ void ngli_hwconv_reset(struct hwconv *hwconv)
     ngpu_pgcraft_freep(&hwconv->crafter);
     ngpu_rendertarget_freep(&hwconv->rt);
     ngpu_block_desc_reset(&hwconv->block_desc);
+    ngpu_texture_freep(&hwconv->curves);
 
     ngli_image_resource_unrefp(&hwconv->input_image);
     memset(hwconv, 0, sizeof(*hwconv));

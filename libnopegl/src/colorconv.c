@@ -372,17 +372,44 @@ struct ngli_mat4 ngli_colorconv_get_primaries_color_matrix(int src_primaries, in
     return get_mapping_color_matrix(src_primaries, dst_primaries);
 }
 
+/* Only map the primaries if the transfer function is unspecified, BT709 or sRGB */
+static bool is_mapped_transfer(int transfer)
+{
+    return transfer == NMD_COL_TRC_UNSPECIFIED ||
+           transfer == NMD_COL_TRC_BT709 ||
+           transfer == NMD_COL_TRC_IEC61966_2_1;
+}
+
 struct ngli_mat4 ngli_colorconv_get_mapping_color_matrix(const struct color_info *info, int dst_primaries)
 {
     static const struct ngli_mat4 identity = {.m = NGLI_MAT4_IDENTITY};
 
-    // Only set the mapping color matrix if the transfer function is unspecified, BT709 or sRGB
-    if (info->transfer != NMD_COL_TRC_UNSPECIFIED &&
-        info->transfer != NMD_COL_TRC_BT709 &&
-        info->transfer != NMD_COL_TRC_IEC61966_2_1)
+    if (!is_mapped_transfer(info->transfer))
         return identity;
 
     return get_mapping_color_matrix(info->primaries, dst_primaries);
+}
+
+bool ngli_colorconv_has_mapping(const struct color_info *info, int dst_primaries)
+{
+    return is_mapped_transfer(info->transfer) &&
+           memcmp(get_primaries(info->primaries), get_primaries(dst_primaries), sizeof(struct raw_primaries));
+}
+
+static float srgb_decode(float v)
+{
+    return v <= 0.04045f ? v / 12.92f : powf((v + 0.055f) / 1.055f, 2.4f);
+}
+
+void ngli_colorconv_get_colormap(const struct color_info *info, struct ngli_colormap *colormap)
+{
+    colormap->matrix = ngli_colorconv_get_mapping_color_matrix(info, NMD_COL_PRI_BT709);
+
+    for (int i = 0; i < NGLI_COLORMAP_CURVE_SIZE; i++) {
+        const float v = srgb_decode((float)i / (NGLI_COLORMAP_CURVE_SIZE - 1));
+        colormap->curves[i][0] = colormap->curves[i][1] = colormap->curves[i][2] = v;
+        colormap->curves[i][3] = 1.f;
+    }
 }
 
 const struct param_choices ngli_colorconv_colorspace_choices = {

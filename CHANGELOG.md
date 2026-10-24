@@ -22,6 +22,8 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
 - `libnopemedia` applies the orientation of still images before user
   filters and reports the oriented dimensions. EXIF orientation in PNG
   and WebP images requires FFmpeg 8.1 or later
+- `libnopegl` converts wide-gamut still images to sRGB in linear light
+  when uploading the texture
 
 ### Removed
 - `RenderToTexture.forward_transforms` and `Texture2D.forward_transforms`

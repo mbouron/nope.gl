@@ -106,6 +106,14 @@ def media_clamp(cfg: ngl.SceneCfg):
     return ngl.DrawTexture(texture)
 
 
+@test_render(keyframes=1, tolerance=1)
+@ngl.scene(width=16, height=16)
+def media_image_p3(cfg: ngl.SceneCfg):
+    """White stays white when mapping Display P3 primaries without an ICC profile."""
+    media = ngl.Media((_ASSETS_DIR / "white-p3.png").as_posix())
+    return ngl.DrawTexture(ngl.Texture2D(data_src=media))
+
+
 # HDR to SDR conversion: PQ with the mastering display and content light level
 # of a 1000 cd/m² content (top-left), PQ without metadata of a 4000 cd/m²
 # content (top-right), HLG (bottom-left)

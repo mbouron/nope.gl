@@ -437,6 +437,8 @@ static int media_prefetch(struct ngl_node *node)
     if (!s->player)
         return NGL_ERROR_MEMORY;
     s->last_frame_ret = 0;
+    s->has_info = false;
+    s->is_image = false;
 
     nmd_set_log_callback(s->player, node->opts, callback_nmd_log);
 
@@ -543,6 +545,12 @@ static const char *get_nmd_ret_name(int nmd_err)
     }
 }
 
+static bool is_image(struct nmd_ctx *player)
+{
+    struct nmd_info info;
+    int ret = nmd_get_info(player, &info);
+    return ret >= 0 && info.is_image;
+}
 
 static int media_update(struct ngl_node *node, double t)
 {
@@ -595,6 +603,11 @@ static int media_update(struct ngl_node *node, double t)
         } else if (!pix_fmt_str) {
             LOG(ERROR, "invalid pixel format %d in nope.media frame", frame->pix_fmt);
             return NGL_ERROR_BUG;
+        }
+        /* The media information is ready once a frame is decoded */
+        if (!s->has_info) {
+            s->is_image = is_image(s->player);
+            s->has_info = true;
         }
         TRACE("got frame %dx%d %s with ts=%f", frame->width, frame->height,
               pix_fmt_str, frame->ts);

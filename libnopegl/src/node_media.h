@@ -24,6 +24,7 @@
 
 #include "config.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
 #include <nopemedia/nopemedia.h>
@@ -45,6 +46,8 @@ struct media_priv {
     struct nmd_ctx *player;
     struct nmd_frame *frame;
     int last_frame_ret;
+    bool has_info;
+    bool is_image;
     double start_time;
     double end_time;
     double duration;
