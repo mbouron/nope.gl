@@ -27,7 +27,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pacman -S --noconfirm --needed git make mingw-w64-ucrt-x86_64-{toolchain,ffmpeg,python,python-pillow,python-numpy,python-jinja,meson,cmake,sdl3}
+          pacman -S --noconfirm --needed git make mingw-w64-ucrt-x86_64-{toolchain,ffmpeg,python,python-pillow,python-numpy,python-jinja,meson,cmake,sdl3,lcms2}
           # Install vulkan-devel packages explicitely to workaround a conflict between vulkan-utility-libraries and vulkan-validation-layers
           pacman -S --noconfirm --needed  mingw-w64-ucrt-x86_64-{spirv-headers,spirv-tools,vulkan-headers,vulkan-loader,vulkan-validation-layers}
           # Install Mesa which provides a Vulkan software driver (lavapipe)

@@ -401,6 +401,11 @@ static float srgb_decode(float v)
     return v <= 0.04045f ? v / 12.92f : powf((v + 0.055f) / 1.055f, 2.4f);
 }
 
+static float srgb_encode(float v)
+{
+    return v <= 0.0031308f ? v * 12.92f : 1.055f * powf(v, 1.f / 2.4f) - 0.055f;
+}
+
 void ngli_colorconv_get_colormap(const struct color_info *info, struct ngli_colormap *colormap)
 {
     colormap->matrix = ngli_colorconv_get_mapping_color_matrix(info, NMD_COL_PRI_BT709);
@@ -410,6 +415,23 @@ void ngli_colorconv_get_colormap(const struct color_info *info, struct ngli_colo
         colormap->curves[i][0] = colormap->curves[i][1] = colormap->curves[i][2] = v;
         colormap->curves[i][3] = 1.f;
     }
+}
+
+/* Same colors as sRGB at 8-bit precision */
+bool ngli_colormap_is_srgb(const struct ngli_colormap *colormap)
+{
+    static const struct ngli_mat4 identity = {.m = NGLI_MAT4_IDENTITY};
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(identity.m); i++)
+        if (fabsf(colormap->matrix.m[i] - identity.m[i]) > 1e-3f)
+            return false;
+
+    for (int i = 0; i < NGLI_COLORMAP_CURVE_SIZE; i++) {
+        const float v = (float)i / (NGLI_COLORMAP_CURVE_SIZE - 1);
+        for (int c = 0; c < 3; c++)
+            if (fabsf(srgb_encode(colormap->curves[i][c]) - v) > .5f / 255.f)
+                return false;
+    }
+    return true;
 }
 
 const struct param_choices ngli_colorconv_colorspace_choices = {

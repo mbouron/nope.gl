@@ -106,6 +106,21 @@ def media_clamp(cfg: ngl.SceneCfg):
     return ngl.DrawTexture(texture)
 
 
+# Hue sweeps and ramps of still images with an ICC profile, converted to sRGB
+# in linear light: Display P3 (top-left), Display P3 without chromatic
+# adaptation tag (top-right, same colors), Adobe RGB (bottom-left), ProPhoto RGB
+# with a sampled curve (bottom-right), the saturated colors being clipped
+@test_render(keyframes=1, tolerance=1)
+@ngl.scene(width=256, height=256)
+def media_image_icc(cfg: ngl.SceneCfg):
+    draws = []
+    for name in ("display-p3", "display-p3-d50", "adobe-rgb", "prophoto-rgb"):
+        media = ngl.Media((_ASSETS_DIR / f"icc-{name}.png").as_posix())
+        texture = ngl.Texture2D(data_src=media, min_filter="nearest", mag_filter="nearest")
+        draws.append(ngl.DrawTexture(texture))
+    return autogrid_simple(draws)
+
+
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=16, height=16)
 def media_image_p3(cfg: ngl.SceneCfg):

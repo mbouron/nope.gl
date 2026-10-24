@@ -45,6 +45,7 @@ struct ngli_colormap {
 };
 
 void ngli_colorconv_get_colormap(const struct color_info *info, struct ngli_colormap *colormap);
+bool ngli_colormap_is_srgb(const struct ngli_colormap *colormap);
 
 void ngli_colorconv_srgb2linear(float *dst, const float *srgb);
 void ngli_colorconv_hsl2linear(float *dst, const float *hsl);

@@ -162,6 +162,7 @@ lib_src = files(
   'src/hwconv.c',
   'src/hwmap.c',
   'src/hwmap_common.c',
+  'src/icc.c',
   'src/image.c',
   'src/log.c',
   'src/ngl_config.c',
@@ -352,6 +353,16 @@ if dep_harfbuzz.found() and dep_fribidi.found()
 else
   conf_data.set10('HAVE_TEXT_LIBRARIES', false)
 endif
+
+#
+# ICC profiles dependency
+#
+
+dep_lcms2 = dependency('lcms2', required: get_option('lcms2'))
+if dep_lcms2.found()
+  lib_deps += dep_lcms2
+endif
+conf_data.set10('HAVE_LCMS2', dep_lcms2.found())
 
 #
 # VAAPI dependency
