@@ -1,0 +1,6 @@
+If:
+  PathMatch: libnope(gl|gpu|media|audio|util)/.*
+CompileFlags:
+  # Index the shared sources under their original names.
+  Add: [--config=./nopeutil_prefix.cfg]
+  CompilationDatabase: builddir/libnopegl

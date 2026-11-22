@@ -26,7 +26,7 @@
 #include <vulkan/vulkan.h>
 
 #include "bindgroup.h"
-#include "utils/darray.h"
+#include "libnopeutil/darray.h"
 
 struct ngpu_ctx;
 struct ngpu_ycbcr_sampler_vk;

@@ -26,10 +26,10 @@
 #include <nopegpu/nopegpu.h>
 
 #include "box.h"
+#include "libnopeutil/darray.h"
 #include "nopegl/nopegl.h"
 #include "resource.h"
 #include "slug.h"
-#include "utils/darray.h"
 
 enum writing_mode {
     NGLI_TEXT_WRITING_MODE_HORIZONTAL_TB,

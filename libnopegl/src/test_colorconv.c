@@ -24,8 +24,8 @@
 
 #include "colorconv.h"
 #include "image.h"
+#include "libnopeutil/utils.h"
 #include "math_utils.h"
-#include "utils/utils.h"
 
 static const struct {
     int val;

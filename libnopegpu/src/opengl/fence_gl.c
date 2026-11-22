@@ -26,8 +26,8 @@
 #include "opengl/fence_gl.h"
 #include "nopegpu/nopegpu_opengl.h"
 #include "opengl/priv_gl.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 #if defined(TARGET_ANDROID)
 #include "opengl/egl.h"

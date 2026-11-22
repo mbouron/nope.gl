@@ -36,9 +36,9 @@
 #include "node_block.h"
 #include "node_buffer.h"
 #include "nopegl/nopegl.h"
-#include "utils/memory.h"
+#include "libnopeutil/memory.h"
 #include "utils/file.h"
-#include "utils/utils.h"
+#include "libnopeutil/utils.h"
 
 struct buffer_opts {
     uint32_t count;

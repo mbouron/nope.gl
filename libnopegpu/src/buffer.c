@@ -23,8 +23,8 @@
 
 #include "buffer.h"
 #include "ctx.h"
+#include "libnopeutil/utils.h"
 #include "utils/log.h"
-#include "utils/utils.h"
 
 static void buffer_freep(void **bufferp)
 {

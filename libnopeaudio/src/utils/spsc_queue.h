@@ -27,7 +27,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "utils.h"
+#include "libnopeutil/utils.h"
 
 /*
  * Lock-free queue for one producer thread and one consumer thread.

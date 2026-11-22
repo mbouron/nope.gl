@@ -26,13 +26,13 @@
 #include <nopegpu/nopegpu.h>
 
 #include "internal.h"
+#include "libnopeutil/utils.h"
 #include "log.h"
 #include "node_texture.h"
 #include "node_textureview.h"
 #include "nopegl/nopegl.h"
 #include "renderpass.h"
 #include "rtt.h"
-#include "utils/utils.h"
 
 struct rtt_opts {
     struct ngl_node *child;

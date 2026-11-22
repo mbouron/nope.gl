@@ -2,6 +2,8 @@
 /appimage
 builddir
 external
+nopeutil_prefix.h
+nopeutil_prefix.cfg
 venv/
 __pycache__/
 *.py[cod]

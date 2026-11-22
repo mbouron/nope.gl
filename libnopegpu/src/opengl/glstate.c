@@ -27,7 +27,7 @@
 #include "opengl/glstate.h"
 #include "opengl/glcontext.h"
 #include "nopegpu/nopegpu.h"
-#include "utils/utils.h"
+#include "libnopeutil/utils.h"
 
 static const GLenum gl_blend_factor_map[NGPU_BLEND_FACTOR_NB] = {
     [NGPU_BLEND_FACTOR_ZERO]                     = GL_ZERO,

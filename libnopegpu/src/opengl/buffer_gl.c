@@ -28,8 +28,8 @@
 #include "opengl/glcontext.h"
 #include "opengl/priv_gl.h"
 #include "opengl/glincludes.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
 
 static GLbitfield get_gl_barriers(uint32_t usage)
 {

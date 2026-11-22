@@ -27,7 +27,7 @@
 #include "log.h"
 #include "colorconv.h"
 #include "math_utils.h"
-#include "utils/utils.h"
+#include "libnopeutil/utils.h"
 
 enum {
     COLORMATRIX_UNDEFINED,

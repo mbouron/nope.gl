@@ -32,14 +32,14 @@
 #include "distmap_frag.h"
 #include "distmap_vert.h"
 #include "internal.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 #include "log.h"
 #include "math_utils.h"
 #include "nopegl/nopegl.h"
 #include "path.h"
 #include "pipeline.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
 
 /*
  * Padding percent is arbitrary: it represents how far an effect such as glowing

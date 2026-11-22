@@ -25,7 +25,7 @@
 #include <float.h>
 #include <stdint.h>
 
-#include "utils/utils.h"
+#include "libnopeutil/utils.h"
 
 #define NGLI_AABB_EMPTY (struct aabb){ \
     .center = {0.f, 0.f, 0.f, 1.f},  \

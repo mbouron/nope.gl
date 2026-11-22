@@ -26,7 +26,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-#include "utils/refcount.h"
+#include "libnopeutil/refcount.h"
 
 struct ngpu_ctx;
 

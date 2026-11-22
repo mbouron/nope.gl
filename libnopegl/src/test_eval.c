@@ -24,8 +24,8 @@
 #include <stdlib.h>
 
 #include "eval.h"
-#include "utils/hmap.h"
-#include "utils/utils.h"
+#include "libnopeutil/hmap.h"
+#include "libnopeutil/utils.h"
 
 struct test_expr {
     int is_valid;

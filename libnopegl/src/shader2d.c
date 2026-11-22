@@ -23,11 +23,11 @@
 #include <string.h>
 
 #include "glsl_lexer.h"
+#include "libnopeutil/bstr.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/string.h"
 #include "log.h"
 #include "shader2d.h"
-#include "utils/bstr.h"
-#include "utils/memory.h"
-#include "utils/string.h"
 
 static bool is_glsl_ident(char c)
 {

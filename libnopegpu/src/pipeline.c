@@ -23,9 +23,9 @@
 
 #include "buffer.h"
 #include "ctx.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 #include "pipeline.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
 
 int ngpu_pipeline_graphics_copy(struct ngpu_pipeline_graphics *dst, const struct ngpu_pipeline_graphics *src)
 {

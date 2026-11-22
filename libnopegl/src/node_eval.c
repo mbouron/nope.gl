@@ -27,10 +27,10 @@
 
 #include "eval.h"
 #include "internal.h"
+#include "libnopeutil/hmap.h"
 #include "log.h"
 #include "node_uniform.h"
 #include "nopegl/nopegl.h"
-#include "utils/hmap.h"
 
 struct eval_opts {
     char *expr[4];

@@ -1322,6 +1322,10 @@ def _rd(d):
     return f"(if exist {d} rd /s /q {d})" if _SYSTEM == "Windows" else f"$(RM) -r {d}"
 
 
+def _md(d):
+    return f"(if not exist {d} md {d})" if _SYSTEM == "Windows" else f"mkdir -p {d}"
+
+
 @_block("clean-py")
 def _clean_py(cfg):
     return [
@@ -1347,9 +1351,15 @@ def _clean(cfg):
 
 
 def _coverage(cfg, output):
-    # We don't use `meson coverage` here because of
-    # https://github.com/mesonbuild/meson/issues/7895
-    return [_cmd_join("ninja", "-C", _get_builddir(cfg, "libnopegl"), f"coverage-{output}")]
+    # gcovr runs from the root to also report the libnopeutil sources built into libnopegl
+    builddir = _get_builddir(cfg, "libnopegl")
+    logdir = op.join(builddir, "meson-logs")
+    gcovr = ["gcovr", "-r", ".", "-f", "libnopegl/", "-f", "libnopeutil/"]
+    if output == "html":
+        htmldir = op.join(logdir, "coveragereport")
+        report = ["--html", "--html-nested", "--print-summary", "-o", op.join(htmldir, "index.html")]
+        return [_md(htmldir), _cmd_join(*gcovr, *report, builddir)]
+    return [_cmd_join(*gcovr, "--xml", "-o", op.join(logdir, "coverage.xml"), builddir)]
 
 
 @_block("coverage-html")

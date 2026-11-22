@@ -44,8 +44,8 @@
 #include "engine_internal.h"
 #include "internal.h"
 #include "ramp.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 static const struct nau_effect_class *const classes[] = {
     [NAU_EFFECT_PASSTHROUGH] = &nau_effect_passthrough,
@@ -53,7 +53,7 @@ static const struct nau_effect_class *const classes[] = {
 
 static const struct nau_effect_class *get_class(enum nau_effect_type type)
 {
-    return (size_t)type < NAU_ARRAY_COUNT(classes) ? classes[type] : NULL;
+    return (size_t)type < NAU_ARRAY_NB(classes) ? classes[type] : NULL;
 }
 
 const struct nau_effect_info *nau_effect_get_info(enum nau_effect_type type)

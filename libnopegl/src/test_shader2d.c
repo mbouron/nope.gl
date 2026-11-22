@@ -24,8 +24,8 @@
 #include <string.h>
 
 #include "image.h"
+#include "libnopeutil/bstr.h"
 #include "shader2d.h"
-#include "utils/bstr.h"
 
 #define CHECK(expr) do { \
     if (!(expr)) { \

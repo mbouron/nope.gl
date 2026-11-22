@@ -35,11 +35,11 @@
 #include "nopegl/nopegl.h"
 #include "path.h"
 #include "slug.h"
-#include "utils/darray.h"
-#include "utils/hmap.h"
-#include "utils/memory.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/hmap.h"
+#include "libnopeutil/memory.h"
 #include "text.h"
-#include "utils/utils.h"
+#include "libnopeutil/utils.h"
 
 #if HAVE_TEXT_LIBRARIES
 NGLI_DECLARE_DARRAY_WITH_NAME(hb_font_darray, hb_font_t *);

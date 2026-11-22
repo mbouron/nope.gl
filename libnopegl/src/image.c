@@ -27,10 +27,10 @@
 
 #include "colorconv.h"
 #include "image.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/refcount.h"
+#include "libnopeutil/utils.h"
 #include "math_utils.h"
-#include "utils/memory.h"
-#include "utils/refcount.h"
-#include "utils/utils.h"
 
 /*
  * Assume BT.601 for the frames without color space information up to the

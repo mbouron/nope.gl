@@ -23,8 +23,8 @@
 #include <stdlib.h>
 #include <math.h>
 
+#include "libnopeutil/utils.h"
 #include "noise.h"
-#include "utils/utils.h"
 
 static const struct noise_test {
     struct noise_params p;

@@ -29,10 +29,10 @@
 #include <android/api-level.h>
 #include <oboe/Oboe.h>
 
+#include "libnopeutil/time.h"
 #include "nopeaudio/nopeaudio.h"
 #include "oboe_stream.h"
 #include "sink/sink_internal.h"
-#include "utils/time.h"
 
 namespace {
 

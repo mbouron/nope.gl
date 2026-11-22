@@ -28,9 +28,9 @@
 #include <time.h>
 #endif
 
+#include "libnopeutil/time.h"
 #include "nopeaudio/nopeaudio.h"
 #include "semaphore.h"
-#include "time.h"
 
 #if defined(_WIN32)
 

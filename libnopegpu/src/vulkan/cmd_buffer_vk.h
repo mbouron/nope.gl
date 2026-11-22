@@ -27,11 +27,12 @@
 
 #include <vulkan/vulkan.h>
 
-#include "utils/darray.h"
-#include "utils/refcount.h"
-#include "utils/utils.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/refcount.h"
+#include "libnopeutil/utils.h"
 
 struct ngpu_buffer;
+struct ngpu_fence;
 struct ngpu_texture;
 
 struct ngpu_cmd_buffer_vk {

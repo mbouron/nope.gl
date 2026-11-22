@@ -27,12 +27,12 @@
 #include <nopegpu/nopegpu.h>
 
 #include "internal.h"
+#include "libnopeutil/hmap.h"
+#include "libnopeutil/utils.h"
 #include "log.h"
 #include "node_program.h"
 #include "nopegl/nopegl.h"
 #include "pass.h"
-#include "utils/hmap.h"
-#include "utils/utils.h"
 
 struct compute_opts {
     uint32_t workgroup_count[3];

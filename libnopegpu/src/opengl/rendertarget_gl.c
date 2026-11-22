@@ -31,8 +31,8 @@
 #include "opengl/priv_gl.h"
 #include "opengl/rendertarget_gl.h"
 #include "opengl/texture_gl.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 static GLenum get_gl_attachment_index(GLenum format)
 {

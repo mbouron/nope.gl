@@ -31,8 +31,8 @@
 #include "opengl/pipeline_gl.h"
 #include "opengl/priv_gl.h"
 #include "opengl/program_gl.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
 
 struct attribute_binding_gl {
     size_t binding;

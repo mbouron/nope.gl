@@ -25,8 +25,8 @@
 #include "opengl/ctx_gl.h"
 #include "opengl/priv_gl.h"
 #include "opengl/texture_gl.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
 
 struct ngpu_bindgroup_layout *ngpu_bindgroup_layout_gl_create(struct ngpu_ctx *gpu_ctx)
 {

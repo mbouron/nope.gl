@@ -25,11 +25,11 @@
 
 #include "geometry.h"
 #include "internal.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 #include "log.h"
 #include "math_utils.h"
 #include "nopegl/nopegl.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
 
 struct circle_opts {
     float radius;

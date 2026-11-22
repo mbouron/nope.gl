@@ -31,9 +31,9 @@
 #include <sched.h>
 #endif
 
+#include "libnopeutil/time.h"
 #include "nopeaudio/nopeaudio.h"
 #include "transport/transport_clock.h"
-#include "utils/time.h"
 #include "utils/utils.h"
 
 /*

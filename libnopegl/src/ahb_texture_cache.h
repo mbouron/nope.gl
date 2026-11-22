@@ -25,7 +25,7 @@
 #include <android/hardware_buffer.h>
 #include <stdint.h>
 
-#include "utils/darray.h"
+#include "libnopeutil/darray.h"
 
 struct android_ctx;
 struct ngpu_texture;

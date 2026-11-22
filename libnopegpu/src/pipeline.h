@@ -29,7 +29,7 @@
 #include "program.h"
 #include "texture.h"
 
-#include "utils/refcount.h"
+#include "libnopeutil/refcount.h"
 
 struct ngpu_ctx;
 

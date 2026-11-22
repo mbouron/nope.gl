@@ -27,9 +27,9 @@
 #include <unistd.h>
 #endif
 
+#include "libnopeutil/memory.h"
+#include "libnopeutil/refcount.h"
 #include "utils/log.h"
-#include "utils/memory.h"
-#include "utils/refcount.h"
 #include "vulkan/ctx_vk.h"
 #include "vulkan/priv_vk.h"
 #include "vulkan/semaphore_vk.h"

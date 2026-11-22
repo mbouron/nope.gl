@@ -67,12 +67,12 @@ struct ngli_ahardware_buffer {
 #include "nopegl/nopegl.h"
 #include "params.h"
 #include "timerange.h"
-#include "utils/darray.h"
-#include "utils/hmap.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/hmap.h"
 #include "utils/job_queue.h"
-#include "utils/pthread_compat.h"
-#include "utils/refcount.h"
-#include "utils/utils.h"
+#include "libnopeutil/pthread_compat.h"
+#include "libnopeutil/refcount.h"
+#include "libnopeutil/utils.h"
 
 struct node_class;
 

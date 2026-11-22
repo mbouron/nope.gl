@@ -30,6 +30,11 @@ project(
    version: files('VERSION'),
 )
 
+# Source archives bundle the private utilities inside the project directory.
+fs = import('fs')
+libnopeutil_dir = fs.is_dir('libnopeutil') ? 'libnopeutil' : '../libnopeutil'
+meson.add_dist_script(find_program('python3', 'python'), files(libnopeutil_dir / 'scripts/dist.py'))
+
 conf_data = configuration_data()
 version_array = meson.project_version().split('.')
 conf_data.set('version_major', version_array[0])
@@ -129,6 +134,7 @@ add_project_arguments(project_args, language: 'c', native: true)
 inc_dir = include_directories(
   'src',
   'src/include',
+  libnopeutil_dir / 'src',
 )
 
 #
@@ -151,17 +157,19 @@ lib_src = files(
   'src/staging_buffer.c',
   'src/texture.c',
   'src/type.c',
-  'src/utils/bstr.c',
-  'src/utils/crc32.c',
-  'src/utils/darray.c',
-  'src/utils/hmap.c',
   'src/utils/log.c',
-  'src/utils/memory.c',
-  'src/utils/refcount.c',
-  'src/utils/string.c',
-  'src/utils/thread.c',
-  'src/utils/time.c',
 )
+
+libnopeutil_src = files(
+  libnopeutil_dir / 'src/libnopeutil/bstr.c',
+  libnopeutil_dir / 'src/libnopeutil/darray.c',
+  libnopeutil_dir / 'src/libnopeutil/hmap.c',
+  libnopeutil_dir / 'src/libnopeutil/memory.c',
+  libnopeutil_dir / 'src/libnopeutil/refcount.c',
+  libnopeutil_dir / 'src/libnopeutil/string.c',
+  libnopeutil_dir / 'src/libnopeutil/time.c',
+)
+lib_src += libnopeutil_src
 
 hosts_cfg = {
   'linux': {
@@ -508,6 +516,14 @@ endforeach
 # Library
 #
 
+foreach output : ['nopeutil_prefix.h', 'nopeutil_prefix.cfg']
+  configure_file(
+    input: libnopeutil_dir / 'scripts/prefix.py',
+    output: output,
+    command: [find_program('python3'), '@INPUT@', 'ngpu', '@OUTPUT@'],
+  )
+endforeach
+
 configure_file(output: 'config.h', configuration: conf_data)
 
 lib_c_args = []
@@ -570,20 +586,12 @@ pkg.generate(
 #
 
 if get_option('tests')
-  test_utils_src = files(
-    'src/utils/darray.c',
-    'src/utils/memory.c',
-  )
   test_progs = {
     'Shader interface limits': {
       'exe': 'test_pgcraft',
       'src': files('src/test_pgcraft.c'),
       'objects': libnopegpu.extract_all_objects(recursive: true),
       'c_args': lib_c_args,
-    },
-    'Dynamic array': {
-      'exe': 'test_darray',
-      'src': files('src/test_darray.c') + test_utils_src,
     },
   }
   foreach test_key, test_data : test_progs

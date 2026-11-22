@@ -24,7 +24,7 @@
 
 #include <nopegpu/nopegpu.h>
 
-#include "utils/darray.h"
+#include "libnopeutil/darray.h"
 
 #define NGLI_SHADER2D_NAME_LEN 64
 

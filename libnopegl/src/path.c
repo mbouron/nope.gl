@@ -22,11 +22,11 @@
 
 #include <string.h>
 
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
 #include "log.h"
 #include "math_utils.h"
 #include "path.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
 
 #define STEP_FLAG_DISCONTINUITY (1U << 0) /* a discontinuity happens after this step */
 

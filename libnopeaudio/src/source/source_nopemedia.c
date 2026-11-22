@@ -29,12 +29,13 @@
 
 #include <nopemedia/nopemedia.h>
 
+#include "libnopeutil/memory.h"
+#include "libnopeutil/pthread_compat.h"
+#include "libnopeutil/thread.h"
+#include "libnopeutil/utils.h"
 #include "nopeaudio/nopeaudio.h"
-#include "utils/memory.h"
-#include "utils/pthread_compat.h"
 #include "utils/semaphore.h"
 #include "utils/spsc_queue.h"
-#include "utils/thread.h"
 #include "utils/utils.h"
 
 /*

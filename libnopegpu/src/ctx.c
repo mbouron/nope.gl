@@ -21,16 +21,25 @@
 
 #include <string.h>
 
+#include "config.h"
+
 #include "ctx.h"
 #include "fence.h"
 #include "rendertarget.h"
-#include "utils/memory.h"
+#include "libnopeutil/error.h"
+#include "libnopeutil/memory.h"
 #include "utils/log.h"
-#include "utils/refcount.h"
+#include "libnopeutil/refcount.h"
+#include "libnopeutil/utils.h"
 
 #if defined(BACKEND_GL) || defined(BACKEND_GLES)
 #include "opengl/ctx_gl.h"
 #endif
+
+// Ensure libnopeutil errors can be returned as is
+NGPU_STATIC_ASSERT(NGPU_ERROR_INVALID_ARG    == NPRIV_ERROR_INVALID_ARG,    "invalid argument error");
+NGPU_STATIC_ASSERT(NGPU_ERROR_LIMIT_EXCEEDED == NPRIV_ERROR_LIMIT_EXCEEDED, "limit exceeded error");
+NGPU_STATIC_ASSERT(NGPU_ERROR_MEMORY         == NPRIV_ERROR_MEMORY,         "memory error");
 
 const char *ngpu_backend_get_string_id(enum ngpu_backend_type backend)
 {

@@ -31,9 +31,9 @@
 #include "renderdoc_app.h"
 
 #include "capture.h"
+#include "libnopeutil/memory.h"
 #include "nopegpu/nopegpu.h"
 #include "utils/log.h"
-#include "utils/memory.h"
 
 struct ngpu_capture_ctx {
     RENDERDOC_API_1_4_0 *rdoc_api;

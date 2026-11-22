@@ -7,6 +7,11 @@ project(
   version: files('VERSION'),
 )
 
+# Source archives bundle the private utilities inside the project directory.
+fs = import('fs')
+libnopeutil_dir = fs.is_dir('libnopeutil') ? 'libnopeutil' : '../libnopeutil'
+meson.add_dist_script(find_program('python3', 'python'), files(libnopeutil_dir / 'scripts/dist.py'))
+
 conf_data = configuration_data()
 version_array = meson.project_version().split('.')
 conf_data.set('version_major', version_array[0])
@@ -94,6 +99,7 @@ endif
 inc_dir = include_directories(
   'src',
   'src/include',
+  libnopeutil_dir / 'src',
 )
 
 lib_src = files(
@@ -109,6 +115,17 @@ lib_src = files(
   'src/msg.c',
   'src/utils.c',
 )
+
+foreach output : ['nopeutil_prefix.h', 'nopeutil_prefix.cfg']
+  configure_file(
+    input: libnopeutil_dir / 'scripts/prefix.py',
+    output: output,
+    command: [find_program('python3'), '@INPUT@', 'nmdi', '@OUTPUT@'],
+  )
+endforeach
+
+libnopeutil_src = files(libnopeutil_dir / 'src/libnopeutil/thread.c')
+lib_src += libnopeutil_src
 
 if host_system == 'android'
   lib_src += files(

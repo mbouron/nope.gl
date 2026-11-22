@@ -30,8 +30,8 @@
 #include "vulkan/vkcontext.h"
 #include "vulkan/vkutils.h"
 #include "vulkan/ycbcr_sampler_vk.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
 
 #define INITIAL_MAX_DESC_SETS 32
 

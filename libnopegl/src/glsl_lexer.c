@@ -708,7 +708,7 @@ static const flex_int16_t yy_chk[95] =
  * DEALINGS IN THE SOFTWARE.
  */
 #include "glsl_lexer.h"
-#include "utils/memory.h"
+#include "libnopeutil/memory.h"
 
 struct ngli_glsl_lexer {
     yyscan_t scanner;

@@ -23,14 +23,14 @@
 #include <string.h>
 
 #include "internal.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/hmap.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/string.h"
+#include "libnopeutil/utils.h"
 #include "log.h"
 #include "node_graph.h"
 #include "params.h"
-#include "utils/darray.h"
-#include "utils/hmap.h"
-#include "utils/memory.h"
-#include "utils/string.h"
-#include "utils/utils.h"
 
 NGLI_RC_CHECK_STRUCT(ngl_scene);
 

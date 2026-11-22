@@ -30,9 +30,9 @@
 #include "config.h"
 #include "hwmap.h"
 #include "internal.h"
+#include "libnopeutil/memory.h"
 #include "log.h"
 #include "nopegl/nopegl.h"
-#include "utils/memory.h"
 
 extern const struct hwmap_class ngli_hwmap_common_class;
 extern const struct hwmap_class *ngli_hwmap_gl_classes[];

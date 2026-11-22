@@ -26,8 +26,8 @@
 
 #include <nopegpu/nopegpu.h>
 
+#include "libnopeutil/darray.h"
 #include "params.h"
-#include "utils/darray.h"
 
 #define MASK_BLUR_NORMAL 0
 #define MASK_BLUR_SOLID  1

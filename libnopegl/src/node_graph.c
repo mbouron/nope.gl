@@ -25,12 +25,12 @@
 #include <stdint.h>
 
 #include "internal.h"
+#include "libnopeutil/hmap.h"
+#include "libnopeutil/utils.h"
 #include "log.h"
 #include "node_graph.h"
 #include "nopegl/nopegl.h"
 #include "params.h"
-#include "utils/hmap.h"
-#include "utils/utils.h"
 
 static atomic_uint_fast64_t traversal_id_counter;
 

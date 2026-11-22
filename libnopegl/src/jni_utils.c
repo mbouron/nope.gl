@@ -24,14 +24,14 @@
 #include <stdint.h>
 
 #include "jni_utils.h"
+#include "libnopeutil/bstr.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/pthread_compat.h"
+#include "libnopeutil/string.h"
+#include "libnopeutil/utils.h"
 #include "log.h"
 #include "nopegl/nopegl.h"
 #include "nopegl/nopegl_android.h"
-#include "utils/bstr.h"
-#include "utils/memory.h"
-#include "utils/pthread_compat.h"
-#include "utils/string.h"
-#include "utils/utils.h"
 
 static JavaVM *java_vm;
 static pthread_key_t current_env;

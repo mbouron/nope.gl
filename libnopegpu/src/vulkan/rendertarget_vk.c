@@ -32,7 +32,7 @@
 #include "vulkan/rendertarget_vk.h"
 #include "vulkan/texture_vk.h"
 #include "vulkan/vkutils.h"
-#include "utils/memory.h"
+#include "libnopeutil/memory.h"
 
 static const VkAttachmentLoadOp load_op_map[] = {
     [NGPU_LOAD_OP_LOAD]      = VK_ATTACHMENT_LOAD_OP_LOAD,

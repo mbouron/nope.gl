@@ -22,7 +22,7 @@
 #ifndef NGPU_PROGRAM_H
 #define NGPU_PROGRAM_H
 
-#include "utils/refcount.h"
+#include "libnopeutil/refcount.h"
 
 struct ngpu_ctx;
 

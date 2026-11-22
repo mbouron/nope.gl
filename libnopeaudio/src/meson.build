@@ -19,5 +19,11 @@
 # under the License.
 #
 
-# Generate config.h under src/, which is on the include path (see inc_dir).
+# Generate private headers under src/, which is on the include path (see inc_dir).
+configure_file(
+  input: nopeutil_prefix,
+  output: 'nopeutil_prefix.h',
+  command: nopeutil_prefix_command,
+)
+
 configure_file(output: 'config.h', configuration: conf_data)

@@ -23,9 +23,9 @@
 #include <stddef.h>
 
 #include "internal.h"
+#include "libnopeutil/bstr.h"
 #include "node_pathkey.h"
 #include "nopegl/nopegl.h"
-#include "utils/bstr.h"
 
 #define OFFSET_MOVE(x) offsetof(struct pathkey_move_opts, x)
 static const struct node_param pathkey_move_params[] = {

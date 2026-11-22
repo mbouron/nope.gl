@@ -33,11 +33,11 @@
 #include "node_text.h"
 #include "node_texteffect.h"
 #include "node_uniform.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
 #include "text.h"
 #include "transforms.h"
-#include "utils/utils.h"
+#include "libnopeutil/utils.h"
 
 extern const struct text_cls ngli_text_builtin;
 extern const struct text_cls ngli_text_external;

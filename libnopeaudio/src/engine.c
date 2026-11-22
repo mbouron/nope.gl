@@ -66,8 +66,8 @@
 #include "nopeaudio/nopeaudio.h"
 #include "engine_internal.h"
 #include "internal.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 #define MAX_NODES 4096U
 #define MAX_INPUTS 64U

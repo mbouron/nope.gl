@@ -27,8 +27,8 @@
 #include "nopeaudio/nopeaudio.h"
 #include "engine_internal.h"
 #include "transport/transport_clock.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 /*
  * The control thread publishes playback controls through atomics. The render

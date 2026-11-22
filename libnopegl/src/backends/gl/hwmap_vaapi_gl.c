@@ -35,9 +35,9 @@
 #include "hwmap.h"
 #include "image.h"
 #include "internal.h"
+#include "libnopeutil/utils.h"
 #include "log.h"
 #include "nopegl/nopegl.h"
-#include "utils/utils.h"
 #include "vaapi_ctx.h"
 
 struct hwmap_vaapi {

@@ -23,8 +23,8 @@
 #ifndef NGPU_LOG_H
 #define NGPU_LOG_H
 
+#include "libnopeutil/utils.h"
 #include "nopegpu/nopegpu.h"
-#include "utils/utils.h"
 
 #ifndef __PRETTY_FUNCTION__
 #define __PRETTY_FUNCTION__ __func__

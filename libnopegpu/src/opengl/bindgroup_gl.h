@@ -26,7 +26,7 @@
 
 #include "opengl/glincludes.h"
 #include "bindgroup.h"
-#include "utils/darray.h"
+#include "libnopeutil/darray.h"
 
 struct ngpu_ctx;
 

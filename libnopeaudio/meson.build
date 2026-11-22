@@ -29,6 +29,11 @@ project(
   version: files('VERSION'),
 )
 
+# Source archives bundle the private utilities inside the project directory.
+fs = import('fs')
+libnopeutil_dir = fs.is_dir('libnopeutil') ? 'libnopeutil' : '../libnopeutil'
+meson.add_dist_script(find_program('python3', 'python'), files(libnopeutil_dir / 'scripts/dist.py'))
+
 conf_data = configuration_data()
 version_array = meson.project_version().split('.')
 conf_data.set('version_major', version_array[0])
@@ -88,6 +93,7 @@ add_project_arguments(project_args, language: 'c')
 inc_dir = include_directories(
   'src',
   'src/include',
+  libnopeutil_dir / 'src',
 )
 
 
@@ -162,14 +168,17 @@ core_src = files(
   'src/ramp.c',
   'src/transport/transport.c',
   'src/transport/transport_clock.c',
-  'src/utils/memory.c',
   'src/utils/semaphore.c',
   'src/utils/spsc_queue.c',
-  'src/utils/thread.c',
-  'src/utils/time.c',
 )
 
-lib_src = core_src
+libnopeutil_src = files(
+  libnopeutil_dir / 'src/libnopeutil/memory.c',
+  libnopeutil_dir / 'src/libnopeutil/thread.c',
+  libnopeutil_dir / 'src/libnopeutil/time.c',
+)
+
+lib_src = core_src + libnopeutil_src
 if nmd_dep.found()
   lib_src += files('src/source/source_nopemedia.c')
 endif
@@ -199,6 +208,14 @@ if sink == 'oboe'
   lib_cpp_args += lib_c_args + cpp.get_supported_arguments(['-Wshadow', '-Wconversion', '-Wno-unused-parameter'])
   lib_override_options += 'cpp_std=c++17'
 endif
+
+nopeutil_prefix = files(libnopeutil_dir / 'scripts/prefix.py')
+nopeutil_prefix_command = [find_program('python3'), '@INPUT@', 'nau', '@OUTPUT@']
+configure_file(
+  input: nopeutil_prefix,
+  output: 'nopeutil_prefix.cfg',
+  command: nopeutil_prefix_command,
+)
 
 subdir('src')
 

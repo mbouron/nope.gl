@@ -30,11 +30,11 @@
 
 #include "bindgroup.h"
 #include "buffer.h"
+#include "libnopeutil/refcount.h"
 #include "pgcache.h"
 #include "pipeline.h"
 #include "rendertarget.h"
 #include "texture.h"
-#include "utils/refcount.h"
 
 struct ngpu_ctx_class {
     enum ngpu_backend_type id;

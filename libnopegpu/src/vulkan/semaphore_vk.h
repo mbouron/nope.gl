@@ -24,7 +24,7 @@
 
 #include <vulkan/vulkan.h>
 
-#include "utils/refcount.h"
+#include "libnopeutil/refcount.h"
 
 struct ngpu_ctx;
 

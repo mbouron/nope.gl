@@ -24,14 +24,14 @@
 #include <string.h>
 #include <stdint.h>
 
-#include "utils/darray.h"
+#include "libnopeutil/darray.h"
 #include "utils/log.h"
 #include "vulkan/buffer_vk.h"
 #include "vulkan/ctx_vk.h"
 #include "vulkan/priv_vk.h"
 #include "vulkan/vkcontext.h"
 #include "vulkan/vkutils.h"
-#include "utils/memory.h"
+#include "libnopeutil/memory.h"
 
 static VkResult create_vk_buffer(struct vkcontext *vk,
                                  VkDeviceSize size,

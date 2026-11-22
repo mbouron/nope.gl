@@ -27,9 +27,9 @@
 #include "vulkan/priv_vk.h"
 #include "vulkan/texture_vk.h"
 #include "vulkan/vkutils.h"
-#include "utils/darray.h"
+#include "libnopeutil/darray.h"
 #include "utils/log.h"
-#include "utils/memory.h"
+#include "libnopeutil/memory.h"
 
 static void cmd_buffer_vk_freep(void **sp)
 {

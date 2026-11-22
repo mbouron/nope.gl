@@ -22,8 +22,8 @@
 #include <math.h>
 
 #include "aabb.h"
+#include "libnopeutil/utils.h"
 #include "math_utils.h"
-#include "utils/utils.h"
 
 void ngli_aabb_get_min_max(const struct aabb *aabb, float *min, float *max)
 {

@@ -30,10 +30,10 @@
 #include "effect/effect.h"
 #include "export/export.h"
 #include "ramp.h"
-#include "utils/memory.h"
-#include "utils/pthread_compat.h"
-#include "utils/time.h"
-#include "utils/utils.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/pthread_compat.h"
+#include "libnopeutil/time.h"
+#include "libnopeutil/utils.h"
 
 /*
  * The player assembles an engine and a transport, with a sink for device output.

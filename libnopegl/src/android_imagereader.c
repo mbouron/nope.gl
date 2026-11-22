@@ -32,11 +32,11 @@
 #include <media/NdkImageReader.h>
 
 #include "android_imagereader.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/pthread_compat.h"
 #include "log.h"
 #include "math_utils.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
-#include "utils/pthread_compat.h"
 
 /*
  * Each image holds a reference to its `reader`, as deleting the reader also

@@ -31,8 +31,8 @@
 #include "utils/log.h"
 #include "nopegpu/nopegpu.h"
 #include "vulkan/glslang_utils.h"
-#include "utils/memory.h"
-#include "utils/pthread_compat.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/pthread_compat.h"
 
 static pthread_once_t init_once = PTHREAD_ONCE_INIT;
 static int init_ret;

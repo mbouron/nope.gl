@@ -26,8 +26,8 @@
 #include <nopegpu/nopegpu.h>
 
 #include "internal.h"
+#include "libnopeutil/memory.h"
 #include "rtt.h"
-#include "utils/memory.h"
 
 struct rtt_ctx {
     struct ngl_ctx *ctx;

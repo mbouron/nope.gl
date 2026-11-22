@@ -20,7 +20,7 @@
  */
 
 #include "bindgroup.h"
-#include "utils/memory.h"
+#include "libnopeutil/memory.h"
 
 struct cache_entry {
     struct ngpu_bindgroup *bindgroup;

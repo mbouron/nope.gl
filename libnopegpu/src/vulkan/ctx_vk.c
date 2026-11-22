@@ -28,10 +28,10 @@
 
 #include <vulkan/vulkan.h>
 
-#include "utils/darray.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/time.h"
 #include "utils/log.h"
-#include "utils/memory.h"
-#include "utils/time.h"
 
 #include "nopegpu/nopegpu_vulkan.h"
 #include "vulkan/bindgroup_vk.h"

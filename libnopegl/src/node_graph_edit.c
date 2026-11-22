@@ -26,13 +26,13 @@
 #include <nopegpu/nopegpu.h>
 
 #include "internal.h"
+#include "libnopeutil/utils.h"
 #include "log.h"
 #include "node_graph.h"
 #include "node_graph_edit.h"
 #include "nopegl/nopegl.h"
 #include "params.h"
 #include "renderpass.h"
-#include "utils/utils.h"
 
 static struct ngli_node_darray *get_node_list(const struct ngl_node *node, const struct node_param *par)
 {

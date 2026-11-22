@@ -20,9 +20,9 @@
  */
 
 #include "ctx.h"
+#include "libnopeutil/bits.h"
+#include "libnopeutil/utils.h"
 #include "texture.h"
-#include "utils/bits.h"
-#include "utils/utils.h"
 
 static void texture_freep(void **texturep)
 {

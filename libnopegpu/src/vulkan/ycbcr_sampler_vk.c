@@ -35,8 +35,8 @@
 #include "vulkan/vkutils.h"
 #include "vulkan/texture_vk.h"
 #include "vulkan/ycbcr_sampler_vk.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 int ngpu_ycbcr_sampler_vk_params_from_ahb(struct ngpu_ctx *gpu_ctx, struct AHardwareBuffer *ahb, enum ngpu_filter filter, struct ngpu_ycbcr_sampler_vk_params *params)
 {

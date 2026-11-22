@@ -25,12 +25,12 @@
 #include <string.h>
 
 #include "internal.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/string.h"
 #include "log.h"
 #include "nopegl/nopegl.h"
 #include "params.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
-#include "utils/string.h"
 
 static int parse_i32(const char *s, int32_t *valp)
 {

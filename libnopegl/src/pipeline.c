@@ -24,11 +24,11 @@
 #include <nopegpu/nopegpu.h>
 
 #include "image.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 #include "log.h"
 #include "nopegl/nopegl.h"
 #include "pipeline.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
 
 /* Two entries cover the observed recurring staging-buffer binding sets. */
 #define BINDGROUP_CACHE_CAPACITY 2
