@@ -20,7 +20,10 @@
  * under the License.
  */
 
+#include <inttypes.h>
+#include <limits.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -85,6 +88,45 @@ static int count_digits(int x)
     return n;
 }
 
+static const char *skip_blanks(const char *s)
+{
+    while (*s == ' ' || *s == '\t')
+        s++;
+    return s;
+}
+
+/* Parse a decimal number in [0, INT_MAX] */
+static const char *parse_number(const char *s, int *value)
+{
+    if (*s < '0' || *s > '9')
+        return NULL;
+    int v = 0;
+    while (*s >= '0' && *s <= '9') {
+        const int digit = *s++ - '0';
+        if (v > (INT_MAX - digit) / 10)
+            return NULL;
+        v = v * 10 + digit;
+    }
+    *value = v;
+    return s;
+}
+
+/* Parse a "#line line [source]" directive, which numbers the next line */
+static void parse_line_directive(const char *s, int64_t *line, int *source)
+{
+    s = skip_blanks(s);
+    if (strncmp(s, "#line", 5))
+        return;
+    int value;
+    s = parse_number(skip_blanks(s + 5), &value);
+    if (!s)
+        return;
+    *line = value;
+    s = parse_number(skip_blanks(s), &value);
+    if (s)
+        *source = value;
+}
+
 char *ngli_numbered_lines(const char *s)
 {
     struct bstr *b = ngli_bstr_create();
@@ -93,10 +135,12 @@ char *ngli_numbered_lines(const char *s)
 
     const int nb_lines = count_lines(s);
     const int nb_digits = count_digits(nb_lines);
-    int line = 1;
+    int64_t line = 1;
+    int source = 0;
     while (*s) {
         const size_t len = strcspn(s, "\n");
-        ngli_bstr_printf(b, "%*d %.*s\n", nb_digits, line++, (int)len, s);
+        ngli_bstr_printf(b, "%d:%*" PRId64 " %.*s\n", source, nb_digits, line++, (int)len, s);
+        parse_line_directive(s, &line, &source);
         if (!s[len])
             break;
         s += len + 1;
