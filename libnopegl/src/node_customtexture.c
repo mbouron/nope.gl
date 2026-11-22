@@ -192,7 +192,7 @@ static void customtexture_release(struct ngl_node *node)
         ngli_image_unrefp(&s->texture_info.image);
         ngpu_texture_freep(&s->texture_info.texture);
     }
-    ngli_darray_clear(&s->ahb_cache.entries);
+    npriv_darray_clear(&s->ahb_cache.entries);
 #endif
     if (funcs->release)
         funcs->release(NULL, o->user_data);
@@ -218,7 +218,7 @@ static void customtexture_uninit(struct ngl_node *node)
 
 #if defined(TARGET_ANDROID)
     release_ahardware_buffer(node);
-    ngli_darray_reset(&s->ahb_cache.entries);
+    npriv_darray_reset(&s->ahb_cache.entries);
     struct customtexture_priv **p = &node->ctx->custom_textures;
     while (*p != s)
         p = &(*p)->next;
@@ -276,7 +276,7 @@ static enum ngli_image_layout target_to_layout(uint32_t target)
         case GL_TEXTURE_EXTERNAL_OES:
             return NGLI_IMAGE_LAYOUT_MEDIACODEC;
         default:
-            ngli_assert(0);
+            npriv_assert(0);
     }
 }
 
@@ -365,7 +365,7 @@ int ngl_custom_texture_set_texture_info_gl(struct ngl_node *node, const struct n
     /* Clean up the previous AHB, texture and image */
 #if defined(TARGET_ANDROID)
     release_ahardware_buffer(node);
-    ngli_darray_clear(&s->ahb_cache.entries);
+    npriv_darray_clear(&s->ahb_cache.entries);
 #endif
     ngli_image_resource_set(s->texture_info.resource, NULL);
     ngli_image_unrefp(&s->texture_info.image);
@@ -463,13 +463,13 @@ static int get_ahb_texture(struct ngl_node *node, const struct ngl_custom_textur
     struct customtexture_priv *s = node->priv_data;
 
     /* After a resize, clear the cache as the buffer producer allocates new buffers */
-    ngli_darray_remove_if(&s->ahb_cache.entries, buffer_size_not_eq, info);
+    npriv_darray_remove_if(&s->ahb_cache.entries, buffer_size_not_eq, info);
 
     const struct ahb_texture *entry = ngli_ahb_texture_cache_get(&s->ahb_cache, info->hardware_buffer);
     if (entry) {
         int ret = acquire_ahb_texture(node, entry->texture, info->acquire_fence_fd);
         if (ret < 0) {
-            ngli_darray_remove_if(&s->ahb_cache.entries, buffer_eq, info->hardware_buffer);
+            npriv_darray_remove_if(&s->ahb_cache.entries, buffer_eq, info->hardware_buffer);
             return ret;
         }
         *texturep = ngpu_texture_ref(entry->texture);
@@ -506,7 +506,7 @@ static int import_texture_ahb(struct ngl_node *node, const struct ngl_custom_tex
          * later submission cannot reacquire this texture. Drop old imports
          * as well in case the producer has switched buffer queues.
          */
-        ngli_darray_clear(&s->ahb_cache.entries);
+        npriv_darray_clear(&s->ahb_cache.entries);
         ret = create_ahb_texture(node, info, &s->texture_info.texture);
     } else {
         ret = get_ahb_texture(node, info, &s->texture_info.texture);
@@ -531,7 +531,7 @@ static int import_texture_ahb(struct ngl_node *node, const struct ngl_custom_tex
     };
     struct ngli_image *image = ngli_image_create(&image_params);
     if (!image) {
-        ngli_darray_remove_if(&s->ahb_cache.entries, buffer_eq, info->hardware_buffer);
+        npriv_darray_remove_if(&s->ahb_cache.entries, buffer_eq, info->hardware_buffer);
         ngpu_texture_freep(&s->texture_info.texture);
         return NGL_ERROR_MEMORY;
     }
@@ -553,7 +553,7 @@ static bool buffer_is_busy(const struct ngl_node *node, const struct ngl_custom_
         if (buffer->custom_texture.release || (info->release && s != node->priv_data))
             return true;
     }
-    ngli_darray_foreach(buffer, &ctx->ahardware_buffers) {
+    npriv_darray_foreach(buffer, &ctx->ahardware_buffers) {
         if (buffer->type == NGLI_AHARDWARE_BUFFER_TYPE_CUSTOM_TEXTURE &&
             buffer->custom_texture.hardware_buffer == info->hardware_buffer)
             return true;
@@ -591,7 +591,7 @@ static int custom_texture_set_texture_info_ahb(struct ngl_node *node, const stru
     ngpu_texture_freep(&s->texture_info.texture);
 
     if (!info || !info->hardware_buffer) {
-        ngli_darray_clear(&s->ahb_cache.entries);
+        npriv_darray_clear(&s->ahb_cache.entries);
         ngli_node_invalidate_branch(node);
         return 0;
     }
