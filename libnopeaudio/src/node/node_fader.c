@@ -24,8 +24,8 @@
 #include "nopeaudio/nopeaudio.h"
 #include "engine_internal.h"
 #include "ramp.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 /* Ramps of a fader: those set on the node, or their copy in a plan */
 struct volume_ramps {

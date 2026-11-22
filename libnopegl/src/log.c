@@ -31,9 +31,9 @@
 
 #include <nopegpu/nopegpu.h>
 
+#include "libnopeutil/memory.h"
 #include "log.h"
 #include "utils/error.h"
-#include "utils/memory.h"
 
 ngli_printf_format(6, 0)
 static void default_callback(void *arg, enum ngl_log_level level, const char *filename, int ln,

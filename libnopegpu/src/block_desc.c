@@ -26,8 +26,8 @@
 
 #include "nopegpu/nopegpu.h"
 
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 #define BLOCK_DESC_INITIAL_CAPACITY 8
 

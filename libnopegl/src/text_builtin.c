@@ -23,10 +23,10 @@
 #include "internal.h"
 #include "path.h"
 #include "slug.h"
-#include "utils/hmap.h"
-#include "utils/memory.h"
+#include "libnopeutil/hmap.h"
+#include "libnopeutil/memory.h"
 #include "text.h"
-#include "utils/utils.h"
+#include "libnopeutil/utils.h"
 
 struct text_builtin {
     int32_t chr_w, chr_h;

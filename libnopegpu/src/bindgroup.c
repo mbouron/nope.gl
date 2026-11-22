@@ -22,8 +22,8 @@
 #include "utils/log.h"
 #include "bindgroup.h"
 #include "ctx.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 static int layout_entry_is_compatible(const struct ngpu_bindgroup_layout_entry *a,
                                       const struct ngpu_bindgroup_layout_entry *b)

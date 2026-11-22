@@ -25,8 +25,8 @@
 #include "nopeaudio/nopeaudio.h"
 #include "engine_internal.h"
 #include "internal.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 /*
  * A gain following a target which can be set from any thread: the render

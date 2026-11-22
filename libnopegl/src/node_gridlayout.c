@@ -28,9 +28,9 @@
 #include "log.h"
 #include "node_transform.h"
 #include "nopegl/nopegl.h"
-#include "utils/darray.h"
+#include "libnopeutil/darray.h"
 #include "transforms.h"
-#include "utils/utils.h"
+#include "libnopeutil/utils.h"
 
 struct gridlayout_opts {
     struct ngli_node_darray children;

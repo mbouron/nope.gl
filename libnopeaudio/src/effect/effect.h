@@ -31,8 +31,8 @@
 
 /*
  * Exchange the node's automation with *ramps and *ramp_count without copying.
- * The array must be allocated with utils/memory.h. The caller owns the previous
- * array and can swap it back without allocation if the commit fails.
+ * The array must be allocated with libnopeutil/memory.h. The caller owns the
+ * previous array and can swap it back without allocation if the commit fails.
  */
 int nau_effect_swap_automation(struct nau_node *node, uint32_t param, struct nau_ramp **ramps, uint32_t *ramp_count);
 

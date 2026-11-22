@@ -24,7 +24,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "utils/darray.h"
+#include "libnopeutil/darray.h"
 #include "utils/log.h"
 #include "vulkan/bindgroup_vk.h"
 #include "vulkan/ctx_vk.h"
@@ -35,8 +35,8 @@
 #include "vulkan/rendertarget_vk.h"
 #include "vulkan/vkcontext.h"
 #include "vulkan/vkutils.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 static const VkPrimitiveTopology vk_primitive_topology_map[NGPU_PRIMITIVE_TOPOLOGY_NB] = {
     [NGPU_PRIMITIVE_TOPOLOGY_POINT_LIST]     = VK_PRIMITIVE_TOPOLOGY_POINT_LIST,

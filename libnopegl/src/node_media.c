@@ -31,12 +31,12 @@
 
 #include "animation.h"
 #include "internal.h"
+#include "libnopeutil/memory.h"
 #include "log.h"
 #include "node_animkeyframe.h"
 #include "node_media.h"
 #include "node_uniform.h"
 #include "nopegl/nopegl.h"
-#include "utils/memory.h"
 
 struct media_opts {
     const char *filename;

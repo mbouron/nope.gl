@@ -22,8 +22,8 @@
 #ifndef LOG_H
 #define LOG_H
 
+#include "libnopeutil/utils.h"
 #include "nopegl/nopegl.h"
-#include "utils/utils.h"
 
 #ifndef __PRETTY_FUNCTION__
 #define __PRETTY_FUNCTION__ __func__

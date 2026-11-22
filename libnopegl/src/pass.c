@@ -32,6 +32,9 @@
 #include "graphics_state.h"
 #include "image.h"
 #include "internal.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/hmap.h"
+#include "libnopeutil/utils.h"
 #include "log.h"
 #include "math_utils.h"
 #include "node_block.h"
@@ -42,9 +45,6 @@
 #include "nopegl/nopegl.h"
 #include "pass.h"
 #include "pipeline.h"
-#include "utils/darray.h"
-#include "utils/hmap.h"
-#include "utils/utils.h"
 
 static int register_uniform(struct pass *s, const char *name, struct ngl_node *uniform, enum ngpu_program_stage stage)
 {

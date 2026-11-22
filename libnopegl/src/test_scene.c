@@ -25,9 +25,9 @@
 #include "node_texture.h"
 #include "params.h"
 #include "renderpass.h"
-#include "utils/hmap.h"
+#include "libnopeutil/hmap.h"
 #include "resource.h"
-#include "utils/memory.h"
+#include "libnopeutil/memory.h"
 
 static struct ngl_scene *create_scene(struct ngl_node *root)
 {

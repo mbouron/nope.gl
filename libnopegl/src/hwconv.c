@@ -32,9 +32,9 @@
 #include "hwconv.h"
 #include "image.h"
 #include "internal.h"
+#include "libnopeutil/utils.h"
 #include "log.h"
 #include "pipeline.h"
-#include "utils/utils.h"
 
 /* GLSL fragments as string */
 #include "hdr_hlg2sdr_frag.h"

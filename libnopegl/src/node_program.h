@@ -24,7 +24,7 @@
 
 #include <stdint.h>
 
-#include "utils/darray.h"
+#include "libnopeutil/darray.h"
 
 struct program_opts {
     const char *vertex;

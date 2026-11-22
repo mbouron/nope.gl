@@ -22,7 +22,7 @@
 #include <math.h>
 
 #include "internal.h"
-#include "utils/memory.h"
+#include "libnopeutil/memory.h"
 
 struct prefetch_probe {
     double time;

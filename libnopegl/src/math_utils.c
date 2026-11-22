@@ -23,8 +23,8 @@
 #include <string.h>
 #include <math.h>
 
+#include "libnopeutil/utils.h"
 #include "math_utils.h"
-#include "utils/utils.h"
 
 static const float zero_vec[4];
 

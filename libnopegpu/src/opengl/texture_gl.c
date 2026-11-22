@@ -56,8 +56,8 @@
 #include "opengl/priv_gl.h"
 #include "opengl/texture_gl.h"
 #include "nopegpu/nopegpu_opengl.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 static const GLint gl_filter_map[NGPU_NB_FILTER][NGPU_NB_MIPMAP] = {
     [NGPU_FILTER_NEAREST] = {

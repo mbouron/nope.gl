@@ -24,8 +24,8 @@
 
 #include <vulkan/vulkan.h>
 
+#include "libnopeutil/darray.h"
 #include "pipeline.h"
-#include "utils/darray.h"
 
 struct ngpu_ctx;
 

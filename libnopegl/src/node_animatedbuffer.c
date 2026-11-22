@@ -28,12 +28,12 @@
 
 #include "animation.h"
 #include "internal.h"
+#include "libnopeutil/memory.h"
 #include "log.h"
 #include "math_utils.h"
 #include "node_animkeyframe.h"
 #include "node_buffer.h"
 #include "nopegl/nopegl.h"
-#include "utils/memory.h"
 
 struct animatedbuffer_opts {
     struct ngli_node_darray animkf;

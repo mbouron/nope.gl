@@ -31,8 +31,8 @@
 
 #include "android_ctx.h"
 #include "internal.h"
+#include "libnopeutil/utils.h"
 #include "log.h"
-#include "utils/utils.h"
 
 
 #define NDK_LOAD_FUNC(handle, name) do {       \

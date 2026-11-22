@@ -22,9 +22,9 @@
 
 #include <math.h>
 
+#include "libnopeutil/utils.h"
 #include "math_utils.h"
 #include "noise.h"
-#include "utils/utils.h"
 
 static float curve_linear(float t)
 {

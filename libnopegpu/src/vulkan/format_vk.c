@@ -22,7 +22,7 @@
  */
 
 #include "vulkan/format_vk.h"
-#include "utils/utils.h"
+#include "libnopeutil/utils.h"
 
 VkFormat ngpu_format_ngl_to_vk(enum ngpu_format format)
 {

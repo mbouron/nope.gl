@@ -42,12 +42,12 @@
 #include "node_block.h"
 #include "node_mask.h"
 #include "node_texture.h"
-#include "utils/bstr.h"
-#include "utils/darray.h"
-#include "utils/hmap.h"
-#include "utils/memory.h"
-#include "utils/string.h"
-#include "utils/utils.h"
+#include "libnopeutil/bstr.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/hmap.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/string.h"
+#include "libnopeutil/utils.h"
 
 /* GLSL fragments as string */
 #include "effect2d_composite_vert.h"

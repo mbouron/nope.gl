@@ -43,9 +43,9 @@
 #include "nopeaudio/nopeaudio.h"
 #include "sdl3.h"
 #include "sink/sink_internal.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
-#include "utils/time.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
+#include "libnopeutil/time.h"
 
 /*
  * SDL exposes neither presentation timestamps nor backend buffering.

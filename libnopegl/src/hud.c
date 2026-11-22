@@ -44,12 +44,12 @@
 #include "drawutils.h"
 #include "hud.h"
 #include "internal.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/time.h"
 #include "log.h"
 #include "math_utils.h"
 #include "nopegl/nopegl.h"
 #include "pipeline.h"
-#include "utils/memory.h"
-#include "utils/time.h"
 
 struct transforms_block {
     struct ngli_mat4 modelview_matrix;

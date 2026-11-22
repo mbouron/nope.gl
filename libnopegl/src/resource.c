@@ -20,10 +20,10 @@
  */
 
 #include "image.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/refcount.h"
+#include "libnopeutil/utils.h"
 #include "resource.h"
-#include "utils/memory.h"
-#include "utils/refcount.h"
-#include "utils/utils.h"
 
 struct buffer_resource {
     struct ngli_rc rc;

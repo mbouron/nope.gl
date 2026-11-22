@@ -25,10 +25,10 @@
 #include "nopegl/nopegl.h"
 
 #include "job_queue.h"
-#include "memory.h"
-#include "thread.h"
-#include "time.h"
-#include "utils.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/thread.h"
+#include "libnopeutil/time.h"
+#include "libnopeutil/utils.h"
 
 void ngli_fence_init(struct ngli_fence *fence)
 {

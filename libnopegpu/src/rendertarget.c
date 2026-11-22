@@ -22,7 +22,7 @@
 #include "ctx.h"
 #include "rendertarget.h"
 
-#include "utils/utils.h"
+#include "libnopeutil/utils.h"
 
 static void rendertarget_freep(void **rendertargetp)
 {

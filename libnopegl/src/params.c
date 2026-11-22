@@ -29,12 +29,12 @@
 #include "node_uniform.h"
 #include "nopegl/nopegl.h"
 #include "params.h"
-#include "utils/bstr.h"
-#include "utils/hmap.h"
-#include "utils/memory.h"
-#include "utils/crc32.h"
-#include "utils/string.h"
-#include "utils/utils.h"
+#include "libnopeutil/bstr.h"
+#include "libnopeutil/hmap.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/crc32.h"
+#include "libnopeutil/string.h"
+#include "libnopeutil/utils.h"
 
 /* We depend on the monotonically incrementing by 1 property of these fields */
 NGLI_STATIC_ASSERT(NGLI_PARAM_TYPE_VEC4  - NGLI_PARAM_TYPE_VEC2 == 2, "param vec");

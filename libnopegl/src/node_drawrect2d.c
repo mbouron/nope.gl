@@ -38,10 +38,10 @@
 #include "node_texture.h"
 #include "pipeline.h"
 #include "shader2d.h"
-#include "utils/bstr.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/bstr.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 /* GLSL shaders as strings */
 #include "drawrect_vert.h"

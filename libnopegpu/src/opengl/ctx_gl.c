@@ -38,9 +38,9 @@
 #include "opengl/program_gl.h"
 #include "opengl/rendertarget_gl.h"
 #include "opengl/texture_gl.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 #if DEBUG_GPU_CAPTURE
 #include "capture.h"

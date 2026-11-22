@@ -24,7 +24,7 @@
 #define MATH_UTILS_H
 
 #include "config.h"
-#include "utils/utils.h"
+#include "libnopeutil/utils.h"
 
 #define PI_F32 3.14159265358979323846f
 #define PI_F64 3.14159265358979323846

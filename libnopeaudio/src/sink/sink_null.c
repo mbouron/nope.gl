@@ -24,13 +24,13 @@
 #include <stdint.h>
 
 #include "config.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/pthread_compat.h"
+#include "libnopeutil/thread.h"
+#include "libnopeutil/time.h"
 #include "nopeaudio/nopeaudio.h"
 #include "sink/sink_internal.h"
-#include "utils/memory.h"
-#include "utils/pthread_compat.h"
 #include "utils/semaphore.h"
-#include "utils/thread.h"
-#include "utils/time.h"
 
 /* A null device renders in real time without audio output. Available in every build. */
 struct nau_sink_null {

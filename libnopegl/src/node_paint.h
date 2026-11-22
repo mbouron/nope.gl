@@ -27,7 +27,7 @@
 
 #include <nopegpu/nopegpu.h>
 
-#include "utils/darray.h"
+#include "libnopeutil/darray.h"
 
 struct bstr;
 struct ngl_node;

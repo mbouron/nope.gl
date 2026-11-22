@@ -28,9 +28,9 @@
 #include <unistd.h>
 #endif
 
+#include "libnopeutil/memory.h"
 #include "nopegpu/nopegpu.h"
 #include "utils/log.h"
-#include "utils/memory.h"
 
 ngpu_printf_format(6, 0)
 static void default_callback(void *arg, enum ngpu_log_level level, const char *filename, int ln,

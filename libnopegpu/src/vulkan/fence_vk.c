@@ -22,15 +22,15 @@
 #include <vulkan/vulkan.h>
 
 #include "utils/log.h"
-#include "utils/utils.h"
+#include "libnopeutil/utils.h"
 #include "vulkan/cmd_buffer_vk.h"
 #include "vulkan/ctx_vk.h"
 #include "vulkan/fence_vk.h"
 #include "vulkan/priv_vk.h"
 #include "vulkan/vkcontext.h"
 #include "vulkan/vkutils.h"
-#include "utils/memory.h"
-#include "utils/refcount.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/refcount.h"
 
 #if defined(TARGET_ANDROID)
 #include <fcntl.h>

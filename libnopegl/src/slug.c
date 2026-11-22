@@ -25,13 +25,13 @@
 #include <nopegpu/nopegpu.h>
 
 #include "internal.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 #include "log.h"
 #include "path.h"
 #include "slug.h"
 #include "utils/cubic_to_quad.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
 
 #define NGLI_SLUG_BAND_TEX_WIDTH 4096
 #define NGLI_SLUG_CUBIC_TO_QUAD_TOLERANCE 0.01f

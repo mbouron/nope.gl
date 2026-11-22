@@ -34,9 +34,9 @@
 #include "opengl/rendertarget_gl.h"
 #include "opengl/texture_gl.h"
 
-#include "utils/darray.h"
-#include "utils/memory.h"
-#include "utils/refcount.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/refcount.h"
 
 struct ngpu_cmd_buffer_gl {
     struct ngpu_rc rc;

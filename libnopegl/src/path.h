@@ -25,7 +25,7 @@
 
 #include <stdint.h>
 
-#include "utils/darray.h"
+#include "libnopeutil/darray.h"
 
 struct path;
 

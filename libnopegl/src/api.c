@@ -30,9 +30,10 @@
 #include <nopegpu/nopegpu.h>
 
 #include "config.h"
+#include "libnopeutil/error.h"
+#include "libnopeutil/time.h"
 #include "ngl_config.h"
 #include "utils/error.h"
-#include "utils/time.h"
 
 #include "distmap.h"
 #include "internal.h"
@@ -41,10 +42,10 @@
 #include "math_utils.h"
 #include "nopegl/nopegl.h"
 #include "nopegl/nopegl_opengl.h"
-#include "utils/darray.h"
-#include "utils/hmap.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/hmap.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 #if defined(TARGET_ANDROID)
 #include <fcntl.h>
@@ -70,6 +71,11 @@ NGLI_STATIC_ASSERT(sizeof(enum ngl_log_level)           == sizeof(int32_t), "32-
 NGLI_STATIC_ASSERT(sizeof(enum ngl_platform_type)       == sizeof(int32_t), "32-bit platform enum");
 NGLI_STATIC_ASSERT(sizeof(enum ngl_backend_type)        == sizeof(int32_t), "32-bit backend enum");
 NGLI_STATIC_ASSERT(sizeof(enum ngl_capture_buffer_type) == sizeof(int32_t), "32-bit capture enum");
+
+// Ensure libnopeutil errors can be returned as is
+NGLI_STATIC_ASSERT(NGL_ERROR_INVALID_ARG    == NPRIV_ERROR_INVALID_ARG,    "invalid argument error");
+NGLI_STATIC_ASSERT(NGL_ERROR_LIMIT_EXCEEDED == NPRIV_ERROR_LIMIT_EXCEEDED, "limit exceeded error");
+NGLI_STATIC_ASSERT(NGL_ERROR_MEMORY         == NPRIV_ERROR_MEMORY,         "memory error");
 
 #if defined(TARGET_ANDROID)
 # define DEFAULT_BACKEND NGL_BACKEND_OPENGLES

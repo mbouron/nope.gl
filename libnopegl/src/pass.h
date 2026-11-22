@@ -28,7 +28,7 @@
 #include <nopegpu/nopegpu.h>
 
 #include "graphics_state.h"
-#include "utils/darray.h"
+#include "libnopeutil/darray.h"
 
 struct ngl_ctx;
 struct ngli_pipeline;

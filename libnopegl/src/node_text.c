@@ -28,12 +28,12 @@
 
 #include "box.h"
 #include "internal.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 #include "params.h"
 #include "pipeline.h"
 #include "text.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
 
 /* GLSL fragments as string */
 #include "text_bg_frag.h"

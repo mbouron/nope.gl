@@ -25,9 +25,9 @@
 #include <stdint.h>
 #include <vulkan/vulkan.h>
 
+#include "libnopeutil/refcount.h"
 #include "nopegpu/nopegpu.h"
 #include "nopegpu/nopegpu_vulkan.h"
-#include "utils/refcount.h"
 
 struct AHardwareBuffer;
 

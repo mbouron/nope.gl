@@ -27,7 +27,7 @@
 #include <stdint.h>
 
 #include "ctx.h"
-#include "utils/darray.h"
+#include "libnopeutil/darray.h"
 #include "vulkan/cmd_buffer_vk.h"
 #include "vulkan/vkcontext.h"
 

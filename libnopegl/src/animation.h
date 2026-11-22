@@ -23,8 +23,8 @@
 #ifndef ANIMATION_H
 #define ANIMATION_H
 
+#include "libnopeutil/darray.h"
 #include "nopegl/nopegl.h"
-#include "utils/darray.h"
 
 struct animkeyframe_opts;
 

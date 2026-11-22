@@ -29,9 +29,9 @@
 #include "vulkan/priv_vk.h"
 #include "vulkan/program_vk.h"
 #include "vulkan/vkutils.h"
-#include "utils/memory.h"
-#include "utils/string.h"
-#include "utils/utils.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/string.h"
+#include "libnopeutil/utils.h"
 
 #ifndef VK_KHR_SHADER_RELAXED_EXTENDED_INSTRUCTUON_EXTENSION_NAME
 #define VK_KHR_SHADER_RELAXED_EXTENDED_INSTRUCTION_EXTENSION_NAME "VK_KHR_shader_relaxed_extended_instruction"

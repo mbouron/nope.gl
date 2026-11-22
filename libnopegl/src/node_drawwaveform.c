@@ -36,9 +36,9 @@
 #include "log.h"
 #include "node_block.h"
 #include "pipeline.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 #include "source_waveform_frag.h"
 #include "source_waveform_vert.h"

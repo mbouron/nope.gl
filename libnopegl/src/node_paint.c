@@ -29,7 +29,7 @@
 #include "shader2d.h"
 #include "node_texture.h"
 #include "node_uniform.h"
-#include "utils/memory.h"
+#include "libnopeutil/memory.h"
 #include "nopegl/nopegl.h"
 
 #include <nopegpu/nopegpu.h>

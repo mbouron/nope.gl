@@ -30,9 +30,9 @@
 #include "opengl/glincludes.h"
 #include "opengl/priv_gl.h"
 #include "opengl/program_gl.h"
-#include "utils/bstr.h"
-#include "utils/memory.h"
-#include "utils/string.h"
+#include "libnopeutil/bstr.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/string.h"
 
 static int program_check_status(const struct glcontext *gl, GLuint shader, GLenum status)
 {

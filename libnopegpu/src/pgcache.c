@@ -22,10 +22,10 @@
 
 #include <string.h>
 
+#include "libnopeutil/hmap.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 #include "pgcache.h"
-#include "utils/hmap.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
 
 struct ngpu_pgcache {
     struct ngpu_ctx *gpu_ctx;

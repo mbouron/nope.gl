@@ -37,9 +37,9 @@
 #include "vulkan/texture_vk.h"
 #include "vulkan/vkutils.h"
 #include "vulkan/ycbcr_sampler_vk.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 #if defined(TARGET_LINUX) ||defined(TARGET_ANDROID)
 #include <unistd.h>

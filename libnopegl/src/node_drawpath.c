@@ -30,11 +30,11 @@
 #include "box.h"
 #include "distmap.h"
 #include "internal.h"
+#include "libnopeutil/utils.h"
 #include "node_uniform.h"
 #include "nopegl/nopegl.h"
 #include "path.h"
 #include "pipeline.h"
-#include "utils/utils.h"
 
 /* GLSL fragments as string */
 #include "path_frag.h"

@@ -31,10 +31,10 @@
 #include <time.h>
 #endif
 
+#include "libnopeutil/memory.h"
+#include "libnopeutil/time.h"
 #include "nopeaudio/nopeaudio.h"
 #include "sink/sink_internal.h"
-#include "utils/memory.h"
-#include "utils/time.h"
 
 /* Shared sink API and rendering, independent of the device (see sink_internal.h). */
 struct nau_sink {

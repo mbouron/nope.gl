@@ -23,10 +23,10 @@
 #include <nopegpu/nopegpu.h>
 
 #include "geometry.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 #include "log.h"
 #include "nopegl/nopegl.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
 
 #define OWN_VERTICES (1 << 0)
 #define OWN_UVCOORDS (1 << 1)

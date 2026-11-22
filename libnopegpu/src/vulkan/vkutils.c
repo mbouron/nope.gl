@@ -21,7 +21,7 @@
 
 #include "nopegpu/nopegpu.h"
 #include "vulkan/vkutils.h"
-#include "utils/utils.h"
+#include "libnopeutil/utils.h"
 
 const char *ngpu_vk_res2str(VkResult res)
 {

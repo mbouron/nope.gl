@@ -23,9 +23,9 @@
 
 #include <string.h>
 
+#include "libnopeutil/utils.h"
 #include "opengl/format_gl.h"
 #include "opengl/glcontext.h"
-#include "utils/utils.h"
 
 #define S  NGPU_FORMAT_FEATURE_SAMPLED_IMAGE_BIT
 #define SL NGPU_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT

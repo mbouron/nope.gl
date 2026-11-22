@@ -35,8 +35,8 @@
 
 #include <nopegpu/nopegpu.h>
 
+#include "libnopeutil/utils.h"
 #include "log.h"
-#include "utils/utils.h"
 #include "vaapi_ctx.h"
 
 int ngli_vaapi_ctx_init(struct ngpu_ctx *gpu_ctx, struct vaapi_ctx *s)

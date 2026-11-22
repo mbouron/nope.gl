@@ -27,13 +27,13 @@
 
 #include "filterschain.h"
 #include "internal.h"
+#include "libnopeutil/bstr.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
 #include "log.h"
 #include "node_colorkey.h"
 #include "node_uniform.h"
 #include "nopegl/nopegl.h"
-#include "utils/bstr.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
 
 /* GLSL filters as string */
 #include "filter_alpha.h"

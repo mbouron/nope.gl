@@ -23,10 +23,10 @@
 #include <string.h>
 
 #include "config.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/string.h"
 #include "log.h"
 #include "ngl_config.h"
-#include "utils/memory.h"
-#include "utils/string.h"
 
 #if defined(BACKEND_GL) || defined(BACKEND_GLES)
 #include "nopegl/nopegl_opengl.h"

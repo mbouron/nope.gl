@@ -24,8 +24,8 @@
 
 #include "aabb.h"
 #include "blend_mode.h"
+#include "libnopeutil/utils.h"
 #include "math_utils.h"
-#include "utils/utils.h"
 
 struct ngl_ctx;
 struct ngl_node;

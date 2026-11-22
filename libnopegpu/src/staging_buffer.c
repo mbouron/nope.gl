@@ -23,9 +23,9 @@
 
 #include <nopegpu/nopegpu.h>
 
-#include "utils/darray.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 #define INITIAL_CAPACITY 65536U
 

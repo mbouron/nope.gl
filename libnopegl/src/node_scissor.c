@@ -25,9 +25,9 @@
 #include <nopegpu/nopegpu.h>
 
 #include "internal.h"
+#include "libnopeutil/utils.h"
 #include "nopegl/nopegl.h"
 #include "params.h"
-#include "utils/utils.h"
 
 struct scissor_opts {
     struct ngl_node *child;

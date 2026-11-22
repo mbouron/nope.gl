@@ -32,8 +32,8 @@
 #include "node_textureview.h"
 #include "nopegl/nopegl.h"
 #include "rtt.h"
-#include "utils/darray.h"
-#include "utils/utils.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/utils.h"
 
 struct offscreencanvas2d_opts {
     struct ngli_node_darray children;

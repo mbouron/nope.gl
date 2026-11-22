@@ -23,8 +23,8 @@
 #define NGPU_CMD_BUFFER_GL_H
 
 #include "ctx.h"
+#include "libnopeutil/darray.h"
 #include "nopegpu/nopegpu.h"
-#include "utils/darray.h"
 
 struct ngpu_rendertarget;
 struct ngpu_bindgroup;

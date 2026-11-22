@@ -31,9 +31,9 @@
 #include "nopegpu/nopegpu.h"
 #include "opengl/glcontext.h"
 #include "opengl/glincludes.h"
-#include "utils/bstr.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/bstr.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 #ifdef HAVE_GLPLATFORM_EGL
 #include "opengl/egl.h"

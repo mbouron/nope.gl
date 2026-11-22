@@ -40,10 +40,10 @@
 #include "nopegl/nopegl.h"
 #include "params.h"
 #include "timerange.h"
-#include "utils/hmap.h"
-#include "utils/memory.h"
-#include "utils/string.h"
-#include "utils/utils.h"
+#include "libnopeutil/hmap.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/string.h"
+#include "libnopeutil/utils.h"
 
 /* We depend on the monotonically incrementing by 1 property of these fields */
 NGLI_STATIC_ASSERT(NGL_NODE_UNIFORMVEC4      - NGL_NODE_UNIFORMFLOAT       == 3, "node uniform vec flt");

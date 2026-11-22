@@ -31,10 +31,10 @@
 #include "nopegpu/nopegpu.h"
 #include "pgcraft.h"
 
-#include "utils/bstr.h"
-#include "utils/darray.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/bstr.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 #if defined(BACKEND_GL) || defined(BACKEND_GLES)
 #include "opengl/priv_gl.h"

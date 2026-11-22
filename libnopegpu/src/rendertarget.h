@@ -26,7 +26,7 @@
 
 #include "nopegpu/nopegpu.h"
 
-#include "utils/refcount.h"
+#include "libnopeutil/refcount.h"
 
 struct ngpu_rendertarget {
     struct ngpu_rc rc;

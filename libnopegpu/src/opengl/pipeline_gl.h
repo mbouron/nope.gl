@@ -23,9 +23,9 @@
 #ifndef NGPU_PIPELINE_GL_H
 #define NGPU_PIPELINE_GL_H
 
+#include "libnopeutil/darray.h"
 #include "opengl/glincludes.h"
 #include "pipeline.h"
-#include "utils/darray.h"
 
 struct ngpu_ctx;
 struct glcontext;

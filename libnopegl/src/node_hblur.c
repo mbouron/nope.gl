@@ -28,13 +28,13 @@
 #include <nopegpu/nopegpu.h>
 
 #include "internal.h"
+#include "libnopeutil/utils.h"
 #include "log.h"
 #include "node_texture.h"
 #include "node_uniform.h"
 #include "nopegl/nopegl.h"
 #include "pipeline.h"
 #include "rtt.h"
-#include "utils/utils.h"
 
 /* GLSL shaders */
 #include "blur_hexagonal_vert.h"
