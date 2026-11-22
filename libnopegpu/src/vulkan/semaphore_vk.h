@@ -24,17 +24,17 @@
 
 #include <vulkan/vulkan.h>
 
-#include "utils/refcount.h"
+#include "libnopeutil/refcount.h"
 
 struct ngpu_ctx;
 
 struct ngpu_semaphore_vk {
-    struct ngpu_rc rc;
+    struct npriv_rc rc;
     struct ngpu_ctx *gpu_ctx;
     VkSemaphore sem;
 };
 
-NGPU_RC_CHECK_STRUCT(ngpu_semaphore_vk);
+NPRIV_RC_CHECK_STRUCT(ngpu_semaphore_vk);
 
 struct ngpu_semaphore_vk *ngpu_semaphore_vk_create(struct ngpu_ctx *gpu_ctx);
 int ngpu_semaphore_vk_init_from_sync_file(struct ngpu_semaphore_vk *s, int fence_fd);
