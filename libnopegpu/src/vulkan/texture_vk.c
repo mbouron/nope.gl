@@ -691,7 +691,6 @@ static int import_dma_buf(struct ngpu_texture *s)
 #endif
 }
 
-#if defined(TARGET_ANDROID)
 static int wait_sync_file(struct ngpu_texture *s, struct ngpu_cmd_buffer_vk *cmd_buffer_vk, int fence_fd)
 {
     struct ngpu_semaphore_vk *acquire_sem = ngpu_semaphore_vk_create(s->gpu_ctx);
@@ -738,7 +737,6 @@ static void discard_async_cmd_buffer(struct ngpu_texture *s, struct ngpu_cmd_buf
     if (cmd_buffer_vk != gpu_ctx_vk->cur_cmd_buffer)
         ngpu_cmd_buffer_vk_freep(&cmd_buffer_vk);
 }
-#endif
 
 static int import_android_hardware_buffer(struct ngpu_texture *s)
 {
@@ -982,11 +980,26 @@ int ngpu_texture_vk_release_external(struct ngpu_texture *s)
     return ngpu_vk_res2ret(res);
 }
 
-int ngpu_texture_vk_acquire_external(struct ngpu_texture *s)
+int ngpu_texture_vk_acquire_external(struct ngpu_texture *s, int acquire_fence_fd)
 {
     ngpu_assert(s->params.import_params.type == NGPU_IMPORT_TYPE_AHARDWARE_BUFFER);
-    struct ngpu_ctx_vk *ctx = NGPU_PRIV_VK(s->gpu_ctx);
-    return transfer_external_ownership(s, ctx->cur_cmd_buffer, true);
+    struct ngpu_cmd_buffer_vk *cmd_buffer_vk;
+    VkResult res = begin_async_cmd_buffer(s, &cmd_buffer_vk);
+    if (res != VK_SUCCESS)
+        return ngpu_vk_res2ret(res);
+
+    if (acquire_fence_fd >= 0) {
+        int ret = wait_sync_file(s, cmd_buffer_vk, acquire_fence_fd);
+        if (ret < 0) {
+            discard_async_cmd_buffer(s, cmd_buffer_vk);
+            return ret;
+        }
+    }
+
+    transfer_external_ownership(s, cmd_buffer_vk, true);
+
+    res = end_async_cmd_buffer(s, cmd_buffer_vk);
+    return ngpu_vk_res2ret(res);
 }
 
 static int import_metal_texture(struct ngpu_texture *s)
