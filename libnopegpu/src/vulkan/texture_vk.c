@@ -694,16 +694,16 @@ static int import_dma_buf(struct ngpu_texture *s)
 #if defined(TARGET_ANDROID)
 static int wait_sync_file(struct ngpu_texture *s, struct ngpu_cmd_buffer_vk *cmd_buffer_vk, int fence_fd)
 {
-    struct ngpu_texture_vk *s_priv = NGPU_PRIV_VK(s);
-
-    s_priv->acquire_sem = ngpu_semaphore_vk_create(s->gpu_ctx);
-    int ret = ngpu_semaphore_vk_init_from_sync_file(s_priv->acquire_sem, fence_fd);
+    struct ngpu_semaphore_vk *acquire_sem = ngpu_semaphore_vk_create(s->gpu_ctx);
+    int ret = ngpu_semaphore_vk_init_from_sync_file(acquire_sem, fence_fd);
     if (ret < 0) {
-        ngpu_semaphore_vk_unrefp(&s_priv->acquire_sem);
+        ngpu_semaphore_vk_unrefp(&acquire_sem);
         return ret;
     }
 
-    ngpu_cmd_buffer_vk_add_wait_sem(cmd_buffer_vk, s_priv->acquire_sem->sem, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+    NGPU_CMD_BUFFER_VK_REF(cmd_buffer_vk, acquire_sem);
+    ngpu_cmd_buffer_vk_add_wait_sem(cmd_buffer_vk, acquire_sem->sem, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+    ngpu_semaphore_vk_unrefp(&acquire_sem);
     return 0;
 }
 
@@ -1591,7 +1591,6 @@ void ngpu_texture_vk_freep(struct ngpu_texture **sp)
         vk->funcs.DestroyImageView(vk->device, s_priv->image_view, NULL);
     if (!s_priv->wrapped_image)
         vk->funcs.DestroyImage(vk->device, s_priv->image, NULL);
-    ngpu_semaphore_vk_unrefp(&s_priv->acquire_sem);
     vk->funcs.FreeMemory(vk->device, s_priv->image_memory, NULL);
 
     destroy_staging_buffer(s);
