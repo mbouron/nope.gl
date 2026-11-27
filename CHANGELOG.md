@@ -10,6 +10,10 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
 
 ## [Unreleased]
 
+### Added
+- `ngpu_texture_gl_acquire_external()` to wait for the producer of an imported
+  `AHardwareBuffer` texture before using it
+
 ### Changed
 - `ngpu_texture_vk_acquire_external()` now take a new argument
   `acquire_fence_fd` to wait for the producer of an imported `AHardwareBuffer`
