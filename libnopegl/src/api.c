@@ -451,6 +451,9 @@ void ngli_ctx_release_ahardware_buffer(struct ngl_ctx *s, struct ngli_ahardware_
     }
     if (texture)
         buffer.custom_texture.texture = ngpu_texture_ref(texture);
+    /* Keep the buffer address valid for overlap checks until its callback. */
+    if (buffer.type == NGLI_AHARDWARE_BUFFER_TYPE_CUSTOM_TEXTURE)
+        s->android_ctx.AHardwareBuffer_acquire(buffer.custom_texture.hardware_buffer);
     ngli_darray_push(&s->ahardware_buffers, buffer);
 }
 
@@ -506,8 +509,10 @@ static void release_ahardware_buffers(struct ngl_ctx *s, struct ngpu_fence *fenc
                 fence_fd = -1;
             }
         }
-        if (buffer->type == NGLI_AHARDWARE_BUFFER_TYPE_CUSTOM_TEXTURE)
+        if (buffer->type == NGLI_AHARDWARE_BUFFER_TYPE_CUSTOM_TEXTURE) {
             ngpu_texture_freep(&buffer->custom_texture.texture);
+            s->android_ctx.AHardwareBuffer_release(buffer->custom_texture.hardware_buffer);
+        }
         release_ahardware_buffer(s, buffer, fence ? fd : NGL_ERROR_EXTERNAL);
     }
     ngli_darray_clear(&s->ahardware_buffers);

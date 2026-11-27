@@ -47,6 +47,7 @@ struct ngli_ahardware_buffer {
     union {
         struct nmd_frame *mediacodec_frame;
         struct {
+            AHardwareBuffer *hardware_buffer;
             struct ngpu_texture *texture;
             void (*release)(void *arg, int fence_fd);
             void *arg;
@@ -172,6 +173,7 @@ struct ngl_ctx {
 #if defined(TARGET_ANDROID)
     struct android_ctx android_ctx;
     NGLI_DARRAY(struct ngli_ahardware_buffer) ahardware_buffers;
+    struct customtexture_priv *custom_textures;
 #endif
     struct hud *hud;
     struct ngli_frame_stats frame_stats;

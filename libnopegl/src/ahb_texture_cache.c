@@ -32,7 +32,8 @@
 #include "log.h"
 
 static const size_t max_entries[] = {
-    [AHB_TEXTURE_CACHE_MEDIACODEC] = 64, /* Android BufferQueue limit */
+    [AHB_TEXTURE_CACHE_CUSTOMTEXTURE] = 4,
+    [AHB_TEXTURE_CACHE_MEDIACODEC]    = 64, /* Android BufferQueue limit */
 };
 
 static void reset_ahb_texture(void *user_arg, void *data)
@@ -59,6 +60,16 @@ static bool is_stale(const struct ahb_texture_cache *s, const struct ahb_texture
     return s->map_index - entry->last_map_index > max_entries[s->type];
 }
 
+static void evict_lru_ahb_texture(struct ahb_texture_cache *s)
+{
+    size_t lru_index = 0;
+    for (size_t i = 1; i < s->entries.count; i++) {
+        if (s->entries.data[i].last_map_index < s->entries.data[lru_index].last_map_index)
+            lru_index = i;
+    }
+    ngli_darray_remove(&s->entries, lru_index);
+}
+
 const struct ahb_texture *ngli_ahb_texture_cache_get(struct ahb_texture_cache *s, const AHardwareBuffer *buffer)
 {
     s->map_index++;
@@ -72,8 +83,12 @@ const struct ahb_texture *ngli_ahb_texture_cache_get(struct ahb_texture_cache *s
     }
 
     if (s->entries.count == max_entries[s->type]) {
-        LOG(WARNING, "more than %zu buffers in the image reader queue", s->entries.count);
-        ngli_darray_clear(&s->entries);
+        if (s->type == AHB_TEXTURE_CACHE_MEDIACODEC) {
+            LOG(WARNING, "more than %zu buffers in the image reader queue", s->entries.count);
+            ngli_darray_clear(&s->entries);
+        } else {
+            evict_lru_ahb_texture(s);
+        }
     }
     return NULL;
 }

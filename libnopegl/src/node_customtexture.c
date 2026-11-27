@@ -32,8 +32,17 @@
 #if defined(TARGET_ANDROID)
 #include <unistd.h>
 
+#include "ahb_texture_cache.h"
 #include "jni_utils.h"
 #include "nopegl/nopegl_android.h"
+
+#if defined(BACKEND_GL) || defined(BACKEND_GLES)
+#include <nopegpu/nopegpu_opengl.h>
+#endif
+
+#if defined(BACKEND_VK)
+#include <nopegpu/nopegpu_vulkan.h>
+#endif
 #endif
 
 #include "nopegl/nopegl_opengl.h"
@@ -49,6 +58,8 @@ struct customtexture_priv {
     struct texture_info texture_info;
 #if defined(TARGET_ANDROID)
     struct ngli_ahardware_buffer ahardware_buffer;
+    struct ahb_texture_cache ahb_cache;
+    struct customtexture_priv *next;
 #endif
 };
 
@@ -78,6 +89,12 @@ static int customtexture_init(struct ngl_node *node)
     struct customtexture_priv *s = node->priv_data;
     const struct customtexture_opts *o = node->opts;
     const struct ngl_node_funcs *funcs = &o->funcs;
+
+#if defined(TARGET_ANDROID)
+    s->next = node->ctx->custom_textures;
+    node->ctx->custom_textures = s;
+    ngli_ahb_texture_cache_init(&s->ahb_cache, &node->ctx->android_ctx, AHB_TEXTURE_CACHE_CUSTOMTEXTURE);
+#endif
     s->texture_info.resource = ngli_image_resource_create();
     if (!s->texture_info.resource)
         return NGL_ERROR_MEMORY;
@@ -153,11 +170,11 @@ static void customtexture_draw(struct ngl_node *node)
 static void release_ahardware_buffer(struct ngl_node *node)
 {
     struct customtexture_priv *s = node->priv_data;
-    if (s->ahardware_buffer.custom_texture.release) {
-        struct ngli_ahardware_buffer buffer = s->ahardware_buffer;
-        s->ahardware_buffer = (struct ngli_ahardware_buffer){0};
-        if (node->ctx->config.backend == NGL_BACKEND_VULKAN)
-            buffer.custom_texture.texture = s->texture_info.texture;
+    struct ngli_ahardware_buffer buffer = s->ahardware_buffer;
+    s->ahardware_buffer = (struct ngli_ahardware_buffer){0};
+    if (buffer.custom_texture.release) {
+        if (node->ctx->config.backend != NGL_BACKEND_VULKAN)
+            buffer.custom_texture.texture = NULL;
         ngli_ctx_release_ahardware_buffer(node->ctx, buffer);
     }
 }
@@ -175,6 +192,7 @@ static void customtexture_release(struct ngl_node *node)
         ngli_image_unrefp(&s->texture_info.image);
         ngpu_texture_freep(&s->texture_info.texture);
     }
+    ngli_darray_clear(&s->ahb_cache.entries);
 #endif
     if (funcs->release)
         funcs->release(NULL, o->user_data);
@@ -200,6 +218,11 @@ static void customtexture_uninit(struct ngl_node *node)
 
 #if defined(TARGET_ANDROID)
     release_ahardware_buffer(node);
+    ngli_darray_reset(&s->ahb_cache.entries);
+    struct customtexture_priv **p = &node->ctx->custom_textures;
+    while (*p != s)
+        p = &(*p)->next;
+    *p = s->next;
 #endif
     ngli_image_unrefp(&s->texture_info.image);
     ngpu_texture_freep(&s->texture_info.texture);
@@ -339,13 +362,15 @@ int ngl_custom_texture_set_texture_info_gl(struct ngl_node *node, const struct n
 
     struct customtexture_priv *s = node->priv_data;
 
+    /* Clean up the previous AHB, texture and image */
 #if defined(TARGET_ANDROID)
     release_ahardware_buffer(node);
+    ngli_darray_clear(&s->ahb_cache.entries);
 #endif
-    /* Cleanup previous texture/image */
     ngli_image_resource_set(s->texture_info.resource, NULL);
     ngli_image_unrefp(&s->texture_info.image);
     ngpu_texture_freep(&s->texture_info.texture);
+
     if (!info) {
         ngli_node_invalidate_branch(node);
         return 0;
@@ -369,14 +394,11 @@ int ngl_custom_texture_set_texture_info_gl(struct ngl_node *node, const struct n
 }
 
 #if defined(TARGET_ANDROID)
-static int import_texture_ahb(struct ngl_node *node, const struct ngl_custom_texture_info_ahb *info)
+static int create_ahb_texture(struct ngl_node *node, const struct ngl_custom_texture_info_ahb *info,
+                              struct ngpu_texture **texturep)
 {
-    struct customtexture_priv *s = node->priv_data;
     const struct customtexture_opts *o = node->opts;
-    struct ngl_ctx *ctx = node->ctx;
-    struct ngpu_ctx *gpu_ctx = ctx->gpu_ctx;
-
-    const enum ngpu_backend_type backend = ngpu_ctx_get_backend_type(gpu_ctx);
+    struct ngpu_ctx *gpu_ctx = node->ctx->gpu_ctx;
 
     struct ngpu_texture_params texture_params = {
         .type       = NGPU_TEXTURE_TYPE_2D,
@@ -396,11 +418,99 @@ static int import_texture_ahb(struct ngl_node *node, const struct ngl_custom_tex
         },
     };
 
-    s->texture_info.texture = ngpu_texture_create(gpu_ctx);
-    if (!s->texture_info.texture)
+    struct ngpu_texture *texture = ngpu_texture_create(gpu_ctx);
+    if (!texture)
         return NGL_ERROR_MEMORY;
 
-    int ret = ngpu_texture_init(s->texture_info.texture, &texture_params);
+    int ret = ngpu_texture_init(texture, &texture_params);
+    if (ret < 0) {
+        ngpu_texture_freep(&texture);
+        return ret;
+    }
+
+    *texturep = texture;
+    return 0;
+}
+
+static int acquire_ahb_texture(struct ngl_node *node, struct ngpu_texture *texture, int acquire_fence_fd)
+{
+    const enum ngpu_backend_type backend = ngpu_ctx_get_backend_type(node->ctx->gpu_ctx);
+#if defined(BACKEND_GL) || defined(BACKEND_GLES)
+    if (backend == NGPU_BACKEND_OPENGL || backend == NGPU_BACKEND_OPENGLES)
+        return ngpu_texture_gl_acquire_external(texture, acquire_fence_fd);
+#endif
+#if defined(BACKEND_VK)
+    if (backend == NGPU_BACKEND_VULKAN)
+        return ngpu_texture_vk_acquire_external(texture, acquire_fence_fd);
+#endif
+    return NGL_ERROR_UNSUPPORTED;
+}
+
+static bool buffer_eq(const AHardwareBuffer *buffer, const struct ahb_texture *ahb_texture)
+{
+    return ahb_texture->buffer == buffer;
+}
+
+static bool buffer_size_not_eq(const struct ngl_custom_texture_info_ahb *info, const struct ahb_texture *ahb_texture)
+{
+    const struct ngpu_texture_params *params = ngpu_texture_get_params(ahb_texture->texture);
+    return params->width != info->width || params->height != info->height;
+}
+
+static int get_ahb_texture(struct ngl_node *node, const struct ngl_custom_texture_info_ahb *info,
+                           struct ngpu_texture **texturep)
+{
+    struct customtexture_priv *s = node->priv_data;
+
+    /* After a resize, clear the cache as the buffer producer allocates new buffers */
+    ngli_darray_remove_if(&s->ahb_cache.entries, buffer_size_not_eq, info);
+
+    const struct ahb_texture *entry = ngli_ahb_texture_cache_get(&s->ahb_cache, info->hardware_buffer);
+    if (entry) {
+        int ret = acquire_ahb_texture(node, entry->texture, info->acquire_fence_fd);
+        if (ret < 0) {
+            ngli_darray_remove_if(&s->ahb_cache.entries, buffer_eq, info->hardware_buffer);
+            return ret;
+        }
+        *texturep = ngpu_texture_ref(entry->texture);
+        return 0;
+    }
+
+    struct ngpu_texture *texture;
+    int ret = create_ahb_texture(node, info, &texture);
+    if (ret < 0)
+        return ret;
+
+    ret = ngli_ahb_texture_cache_add(&s->ahb_cache, (struct ahb_texture){
+        .buffer  = info->hardware_buffer,
+        .texture = texture,
+    });
+    if (ret < 0)
+        return ret;
+
+    *texturep = ngpu_texture_ref(texture);
+    return 0;
+}
+
+static int import_texture_ahb(struct ngl_node *node, const struct ngl_custom_texture_info_ahb *info)
+{
+    struct customtexture_priv *s = node->priv_data;
+    struct ngpu_ctx *gpu_ctx = node->ctx->gpu_ctx;
+
+    const enum ngpu_backend_type backend = ngpu_ctx_get_backend_type(gpu_ctx);
+
+    int ret;
+    if (backend == NGPU_BACKEND_VULKAN && !info->release) {
+        /*
+         * Without a callback the node never transfers ownership back, so a
+         * later submission cannot reacquire this texture. Drop old imports
+         * as well in case the producer has switched buffer queues.
+         */
+        ngli_darray_clear(&s->ahb_cache.entries);
+        ret = create_ahb_texture(node, info, &s->texture_info.texture);
+    } else {
+        ret = get_ahb_texture(node, info, &s->texture_info.texture);
+    }
     if (ret < 0)
         return ret;
 
@@ -420,13 +530,35 @@ static int import_texture_ahb(struct ngl_node *node, const struct ngl_custom_tex
         .coordinates_matrix   = {.m = NGLI_MAT4_IDENTITY},
     };
     struct ngli_image *image = ngli_image_create(&image_params);
-    if (!image)
+    if (!image) {
+        ngli_darray_remove_if(&s->ahb_cache.entries, buffer_eq, info->hardware_buffer);
+        ngpu_texture_freep(&s->texture_info.texture);
         return NGL_ERROR_MEMORY;
+    }
     ngli_image_unrefp(&s->texture_info.image);
     s->texture_info.image = image;
     ngli_image_resource_set(s->texture_info.resource, image);
 
     return 0;
+}
+
+static bool buffer_is_busy(const struct ngl_node *node, const struct ngl_custom_texture_info_ahb *info)
+{
+    const struct ngl_ctx *ctx = node->ctx;
+    for (const struct customtexture_priv *s = ctx->custom_textures; s; s = s->next) {
+        const struct ngli_ahardware_buffer *buffer = &s->ahardware_buffer;
+        if (buffer->custom_texture.hardware_buffer != info->hardware_buffer)
+            continue;
+        /* Either callback could return the buffer while another binding still uses it. */
+        if (buffer->custom_texture.release || (info->release && s != node->priv_data))
+            return true;
+    }
+    ngli_darray_foreach(buffer, &ctx->ahardware_buffers) {
+        if (buffer->type == NGLI_AHARDWARE_BUFFER_TYPE_CUSTOM_TEXTURE &&
+            buffer->custom_texture.hardware_buffer == info->hardware_buffer)
+            return true;
+    }
+    return false;
 }
 
 static int custom_texture_set_texture_info_ahb(struct ngl_node *node, const struct ngl_custom_texture_info_ahb *info)
@@ -442,12 +574,24 @@ static int custom_texture_set_texture_info_ahb(struct ngl_node *node, const stru
 
     struct customtexture_priv *s = node->priv_data;
 
+    /*
+     * A release callback lets the producer overwrite the buffer once the
+     * frame's reads finish. Importing the same memory a second time would
+     * leave the new texture exposed to those writes on later draws. Check
+     * before replacing the current texture, since releasing it can run its
+     * callback immediately or queue it until the end of the frame.
+     */
+    if (info && info->hardware_buffer && buffer_is_busy(node, info))
+        return NGL_ERROR_BUSY;
+
+    /* Clean up the previous AHB, texture and image */
     release_ahardware_buffer(node);
-    /* Cleanup previous texture/image */
     ngli_image_resource_set(s->texture_info.resource, NULL);
     ngli_image_unrefp(&s->texture_info.image);
     ngpu_texture_freep(&s->texture_info.texture);
+
     if (!info || !info->hardware_buffer) {
+        ngli_darray_clear(&s->ahb_cache.entries);
         ngli_node_invalidate_branch(node);
         return 0;
     }
@@ -457,8 +601,13 @@ static int custom_texture_set_texture_info_ahb(struct ngl_node *node, const stru
         return ret;
 
     s->ahardware_buffer = (struct ngli_ahardware_buffer){
-        .type           = NGLI_AHARDWARE_BUFFER_TYPE_CUSTOM_TEXTURE,
-        .custom_texture = {.release = info->release, .arg = info->release_user_data},
+        .type = NGLI_AHARDWARE_BUFFER_TYPE_CUSTOM_TEXTURE,
+        .custom_texture = {
+            .hardware_buffer = info->hardware_buffer,
+            .texture         = s->texture_info.texture,
+            .release         = info->release,
+            .arg             = info->release_user_data,
+        },
     };
     ngli_node_invalidate_branch(node);
     return 0;

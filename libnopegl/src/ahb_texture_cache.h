@@ -39,6 +39,7 @@ struct ahb_texture {
 };
 
 enum ahb_texture_cache_type {
+    AHB_TEXTURE_CACHE_CUSTOMTEXTURE,
     AHB_TEXTURE_CACHE_MEDIACODEC,
 };
 
