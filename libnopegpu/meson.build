@@ -328,6 +328,7 @@ gbackends_cfg = {
       'src/vulkan/pipeline_vk.c',
       'src/vulkan/program_vk.c',
       'src/vulkan/rendertarget_vk.c',
+      'src/vulkan/semaphore_vk.c',
       'src/vulkan/texture_vk.c',
       'src/vulkan/vkcontext.c',
       'src/vulkan/vkutils.c',
