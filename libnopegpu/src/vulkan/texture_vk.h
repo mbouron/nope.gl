@@ -27,6 +27,7 @@
 #include "buffer.h"
 #include "texture.h"
 #include "vulkan/cmd_buffer_vk.h"
+#include "vulkan/semaphore_vk.h"
 #include "vulkan/vkcontext.h"
 #include "vulkan/ycbcr_sampler_vk.h"
 
@@ -62,7 +63,7 @@ struct ngpu_texture_vk {
     struct ngpu_buffer *readback_buffer;
     void *readback_buffer_ptr;
     int fd;
-    VkSemaphore acquire_sem;
+    struct ngpu_semaphore_vk *acquire_sem;
     struct ngpu_cmd_buffer_vk_darray cmd_buffers;
 };
 

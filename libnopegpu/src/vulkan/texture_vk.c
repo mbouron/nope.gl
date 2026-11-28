@@ -33,6 +33,7 @@
 #include "vulkan/ctx_vk.h"
 #include "vulkan/format_vk.h"
 #include "vulkan/priv_vk.h"
+#include "vulkan/semaphore_vk.h"
 #include "vulkan/texture_vk.h"
 #include "vulkan/vkutils.h"
 #include "vulkan/ycbcr_sampler_vk.h"
@@ -691,6 +692,21 @@ static int import_dma_buf(struct ngpu_texture *s)
 }
 
 #if defined(TARGET_ANDROID)
+static int wait_sync_file(struct ngpu_texture *s, struct ngpu_cmd_buffer_vk *cmd_buffer_vk, int fence_fd)
+{
+    struct ngpu_texture_vk *s_priv = NGPU_PRIV_VK(s);
+
+    s_priv->acquire_sem = ngpu_semaphore_vk_create(s->gpu_ctx);
+    int ret = ngpu_semaphore_vk_init_from_sync_file(s_priv->acquire_sem, fence_fd);
+    if (ret < 0) {
+        ngpu_semaphore_vk_unrefp(&s_priv->acquire_sem);
+        return ret;
+    }
+
+    ngpu_cmd_buffer_vk_add_wait_sem(cmd_buffer_vk, s_priv->acquire_sem->sem, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+    return 0;
+}
+
 static VkResult begin_async_cmd_buffer(struct ngpu_texture *s, struct ngpu_cmd_buffer_vk **cmd_bufferp)
 {
     struct ngpu_ctx_vk *gpu_ctx_vk = NGPU_PRIV_VK(s->gpu_ctx);
@@ -714,6 +730,13 @@ static VkResult end_async_cmd_buffer(struct ngpu_texture *s, struct ngpu_cmd_buf
 
     ngpu_cmd_buffer_vk_freep(&cmd_buffer_vk);
     return res;
+}
+
+static void discard_async_cmd_buffer(struct ngpu_texture *s, struct ngpu_cmd_buffer_vk *cmd_buffer_vk)
+{
+    struct ngpu_ctx_vk *gpu_ctx_vk = NGPU_PRIV_VK(s->gpu_ctx);
+    if (cmd_buffer_vk != gpu_ctx_vk->cur_cmd_buffer)
+        ngpu_cmd_buffer_vk_freep(&cmd_buffer_vk);
 }
 #endif
 
@@ -824,46 +847,6 @@ static int import_android_hardware_buffer(struct ngpu_texture *s)
         return NGPU_ERROR_GRAPHICS_GENERIC;
     }
 
-    if (ahb_params->acquire_fence_fd >= 0) {
-        if (!vk->funcs.ImportSemaphoreFdKHR) {
-            LOG(ERROR, "fence import is not supported");
-            return NGPU_ERROR_GRAPHICS_UNSUPPORTED;
-        }
-
-        const VkSemaphoreCreateInfo sem_info = {
-            .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
-        };
-        res = vk->funcs.CreateSemaphore(vk->device, &sem_info, NULL, &s_priv->acquire_sem);
-        if (res != VK_SUCCESS) {
-            LOG(ERROR, "could not create semaphore: %s", ngpu_vk_res2str(res));
-            return NGPU_ERROR_GRAPHICS_GENERIC;
-        }
-
-        const int fd = dup(ahb_params->acquire_fence_fd);
-        if (fd == -1) {
-            LOG(ERROR, "could not dup file descriptor (fd=%d)", ahb_params->acquire_fence_fd);
-            vk->funcs.DestroySemaphore(vk->device, s_priv->acquire_sem, NULL);
-            s_priv->acquire_sem = VK_NULL_HANDLE;
-            return NGPU_ERROR_EXTERNAL;
-        }
-
-        const VkImportSemaphoreFdInfoKHR import_info = {
-            .sType      = VK_STRUCTURE_TYPE_IMPORT_SEMAPHORE_FD_INFO_KHR,
-            .semaphore  = s_priv->acquire_sem,
-            .flags      = VK_SEMAPHORE_IMPORT_TEMPORARY_BIT,
-            .handleType = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT,
-            .fd         = fd,
-        };
-        res = vk->funcs.ImportSemaphoreFdKHR(vk->device, &import_info);
-        if (res != VK_SUCCESS) {
-            LOG(ERROR, "could not import semaphore fd: %s", ngpu_vk_res2str(res));
-            close(fd);
-            vk->funcs.DestroySemaphore(vk->device, s_priv->acquire_sem, NULL);
-            s_priv->acquire_sem = VK_NULL_HANDLE;
-            return NGPU_ERROR_GRAPHICS_GENERIC;
-        }
-    }
-
     const VkImageSubresourceRange subres_range = {
         .aspectMask     = VK_IMAGE_ASPECT_COLOR_BIT,
         .baseMipLevel   = 0,
@@ -908,9 +891,13 @@ static int import_android_hardware_buffer(struct ngpu_texture *s)
     /* Keep the texture alive until the command buffer completes */
     NGPU_CMD_BUFFER_VK_REF(cmd_buffer_vk, s);
 
-    if (s_priv->acquire_sem != VK_NULL_HANDLE)
-        ngpu_cmd_buffer_vk_add_wait_sem(cmd_buffer_vk, s_priv->acquire_sem,
-                                        VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+    if (ahb_params->acquire_fence_fd >= 0) {
+        int ret = wait_sync_file(s, cmd_buffer_vk, ahb_params->acquire_fence_fd);
+        if (ret < 0) {
+            discard_async_cmd_buffer(s, cmd_buffer_vk);
+            return ret;
+        }
+    }
 
     const VkImageMemoryBarrier barrier = {
         .sType               = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
@@ -1604,8 +1591,7 @@ void ngpu_texture_vk_freep(struct ngpu_texture **sp)
         vk->funcs.DestroyImageView(vk->device, s_priv->image_view, NULL);
     if (!s_priv->wrapped_image)
         vk->funcs.DestroyImage(vk->device, s_priv->image, NULL);
-    if (s_priv->acquire_sem != VK_NULL_HANDLE)
-        vk->funcs.DestroySemaphore(vk->device, s_priv->acquire_sem, NULL);
+    ngpu_semaphore_vk_unrefp(&s_priv->acquire_sem);
     vk->funcs.FreeMemory(vk->device, s_priv->image_memory, NULL);
 
     destroy_staging_buffer(s);
