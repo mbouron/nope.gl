@@ -294,6 +294,7 @@ hosts_cfg = {
   'android': {
     'libs': ['android'],
     'src': files(
+      'src/ahb_texture_cache.c',
       'src/api_android.c',
       'src/jni_utils.c',
       'src/android_ctx.c',
