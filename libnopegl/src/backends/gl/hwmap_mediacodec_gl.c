@@ -30,6 +30,7 @@
 
 #include <nopegpu/nopegpu.h>
 
+#include "ahb_texture_cache.h"
 #include "android_imagereader.h"
 #include "hwmap.h"
 #include "image.h"
@@ -37,27 +38,11 @@
 #include "log.h"
 #include "math_utils.h"
 #include "nopegl/nopegl.h"
-#include "utils/darray.h"
-
-/* Match the Android BufferQueue limit so every decoder buffer can be cached */
-#define MAX_AHB_TEXTURES 64
-
-/*
- * Reuse textures when the decoder returns the same buffers. Hold a buffer
- * reference so a different buffer cannot reuse its address and match the
- * cache entry. Discard unused entries as the decoder replaces its buffers.
- */
-struct ahb_texture {
-    AHardwareBuffer *buffer;
-    struct ngpu_texture *texture;
-    uint64_t map_index;
-};
 
 struct hwmap_mc {
     struct ngli_image_color_cache color_cache;
     struct nmd_frame *frame;
-    NGLI_DARRAY(struct ahb_texture) textures;
-    uint64_t map_index;
+    struct ahb_texture_cache ahb_cache;
 };
 
 static void release_frame(struct ngl_ctx *ctx, struct nmd_frame **framep)
@@ -93,41 +78,17 @@ static bool support_direct_rendering(struct hwmap *hwmap)
     return direct_rendering;
 }
 
-static void reset_ahb_texture(void *user_arg, void *data)
-{
-    struct android_ctx *android_ctx = user_arg;
-    struct ahb_texture *ahb_texture = data;
-    ngpu_texture_freep(&ahb_texture->texture);
-    android_ctx->AHardwareBuffer_release(ahb_texture->buffer);
-}
-
-static int is_stale_ahb_texture(const struct hwmap_mc *mc, const struct ahb_texture *ahb_texture)
-{
-    return mc->map_index - ahb_texture->map_index > MAX_AHB_TEXTURES;
-}
-
 static int get_ahb_texture(struct hwmap *hwmap, AHardwareBuffer *buffer, const AHardwareBuffer_Desc *desc,
                            struct ngpu_texture **texturep)
 {
     const struct hwmap_params *params = &hwmap->params;
     struct hwmap_mc *mc = hwmap->hwmap_priv_data;
     struct ngl_ctx *ctx = hwmap->ctx;
-    struct android_ctx *android_ctx = &ctx->android_ctx;
 
-    mc->map_index++;
-    ngli_darray_remove_if(&mc->textures, is_stale_ahb_texture, mc);
-
-    ngli_darray_foreach(ahb_texture, &mc->textures) {
-        if (ahb_texture->buffer == buffer) {
-            ahb_texture->map_index = mc->map_index;
-            *texturep = ahb_texture->texture;
-            return 0;
-        }
-    }
-
-    if (mc->textures.count == MAX_AHB_TEXTURES) {
-        LOG(WARNING, "more than %d buffers in the image reader queue", MAX_AHB_TEXTURES);
-        ngli_darray_clear(&mc->textures);
+    const struct ahb_texture *entry = ngli_ahb_texture_cache_get(&mc->ahb_cache, buffer);
+    if (entry) {
+        *texturep = entry->texture;
+        return 0;
     }
 
     struct ngpu_texture_params texture_params = {
@@ -157,12 +118,12 @@ static int get_ahb_texture(struct hwmap *hwmap, AHardwareBuffer *buffer, const A
         return ret;
     }
 
-    android_ctx->AHardwareBuffer_acquire(buffer);
-    struct ahb_texture ahb_texture = {.buffer = buffer, .texture = texture, .map_index = mc->map_index};
-    if (ngli_darray_try_push(&mc->textures, ahb_texture) < 0) {
-        reset_ahb_texture(android_ctx, &ahb_texture);
-        return NGL_ERROR_MEMORY;
-    }
+    ret = ngli_ahb_texture_cache_add(&mc->ahb_cache, (struct ahb_texture){
+        .buffer  = buffer,
+        .texture = texture,
+    });
+    if (ret < 0)
+        return ret;
 
     *texturep = texture;
     return 0;
@@ -173,7 +134,7 @@ static int mc_init(struct hwmap *hwmap, struct nmd_frame *frame)
     struct hwmap_mc *mc = hwmap->hwmap_priv_data;
     struct ngl_ctx *ctx = hwmap->ctx;
 
-    ngli_darray_set_free_func(&mc->textures, reset_ahb_texture, &ctx->android_ctx);
+    ngli_ahb_texture_cache_init(&mc->ahb_cache, &ctx->android_ctx, AHB_TEXTURE_CACHE_MEDIACODEC);
     hwmap->require_hwconv = !support_direct_rendering(hwmap);
 
     return 0;
@@ -240,7 +201,7 @@ static void mc_uninit(struct hwmap *hwmap)
 {
     struct hwmap_mc *mc = hwmap->hwmap_priv_data;
 
-    ngli_darray_reset(&mc->textures);
+    ngli_darray_reset(&mc->ahb_cache.entries);
     release_frame(hwmap->ctx, &mc->frame);
 }
 
