@@ -23,6 +23,10 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
 - `CustomTexture` and `NGLAndroidCanvas` now cache imported `AHardwareBuffer`
   textures for faster reuse
 
+### Fixed
+- Fence synchronization and external memory import not working on devices
+  running Android < 11
+
 ## [2026.9 / libnopegl 0.20.0 / libnopemedia 15.0.0 / libnopegpu 0.2.0 / libnopeaudio 0.1.0][2026.9] - 2026-11-27
 
 ### Added
