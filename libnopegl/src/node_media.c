@@ -436,6 +436,7 @@ static int media_prefetch(struct ngl_node *node)
     s->player = nmd_create(o->filename);
     if (!s->player)
         return NGL_ERROR_MEMORY;
+    s->last_frame_ret = 0;
 
     nmd_set_log_callback(s->player, node->opts, callback_nmd_log);
 
@@ -597,9 +598,10 @@ static int media_update(struct ngl_node *node, double t)
         }
         TRACE("got frame %dx%d %s with ts=%f", frame->width, frame->height,
               pix_fmt_str, frame->ts);
-    } else if (ret < 0 && ret != NMD_ERR_EOF) {
+    } else if (ret < 0 && ret != NMD_ERR_EOF && ret != s->last_frame_ret) {
         LOG(ERROR, "failed to get frame: %s", get_nmd_ret_name(ret));
     }
+    s->last_frame_ret = ret;
     s->frame = frame;
     return 0;
 }
