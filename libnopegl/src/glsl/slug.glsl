@@ -28,58 +28,76 @@
 #define kLogBandTextureWidth 12
 
 /*
- * Unsigned distance from the origin to a quadratic bezier curve adapted from
- * Inigo Quilez's sdBezier().
- * Reference: https://iquilezles.org/articles/distfunctions2d/
+ * Refine a closest-point candidate by solving dot(B(t), B'(t)) = 0 for
+ * B(t) = p0 + c*t + a*t^2. Keep t within the curve.
  */
-float udBezier(vec2 p0, vec2 p1, vec2 p2)
+float BezierClosestNewton(vec2 p0, vec2 c, vec2 a, float t)
 {
-    vec2 a = p1 - p0;
-    vec2 b = p0 - 2.0 * p1 + p2;
+    for (int i = 0; i < 3; i++) {
+        vec2 pt = p0 + (c + a * t) * t;
+        vec2 dt = c + 2.0 * a * t;
+        float f = dot(pt, dt);
+        float df = dot(dt, dt) + 2.0 * dot(pt, a);
+        if (df > 0.0)
+            t = clamp(t - f / df, 0.0, 1.0);
+    }
+    return t;
+}
 
-    float bb = dot(b, b);
-    if (bb < 1e-10) {
-        /* Degenerate case: nearly a line segment from p0 to p2 */
-        vec2 e = p2 - p0;
-        float ee = dot(e, e);
-        if (ee < 1e-10)
-            return length(p0);
-        float t = clamp(-dot(p0, e) / ee, 0.0, 1.0);
-        return length(p0 + e * t);
+/*
+ * Closest point to the origin, using Inigo Quilez's sdBezier():
+ * https://iquilezles.org/articles/distfunctions2d/
+ *
+ * Newton iterations refine the analytic solution in single precision. For
+ * nearly straight curves, start from the chord projection to avoid the
+ * ill-conditioned cubic. a is the second difference computed on the CPU.
+ * Distances use the control points' coordinate units.
+ */
+vec2 BezierClosestPoint(vec2 p0, vec2 p1, vec2 p2, vec2 a)
+{
+    vec2 c = 2.0 * (p1 - p0);
+    vec2 e = p2 - p0;
+    float ee = dot(e, e);
+    if (dot(a, a) <= 1e-4 * ee) {
+        if (ee == 0.0)
+            return p0;
+        float t = BezierClosestNewton(p0, c, a, clamp(-dot(p0, e) / ee, 0.0, 1.0));
+        return p0 + (c + a * t) * t;
     }
 
-    vec2 c = a * 2.0;
-    vec2 d = p0;
-
-    float kk = 1.0 / bb;
-    float kx = kk * dot(a, b);
-    float ky = kk * (2.0 * dot(a, a) + dot(d, b)) / 3.0;
-    float kz = kk * dot(d, a);
+    vec2 b1 = p1 - p0;
+    float kk = 1.0 / dot(a, a);
+    float kx = kk * dot(b1, a);
+    float ky = kk * (2.0 * dot(b1, b1) + dot(p0, a)) / 3.0;
+    float kz = kk * dot(p0, b1);
 
     float p = ky - kx * kx;
     float q = kx * (2.0 * kx * kx - 3.0 * ky) + kz;
     float p3 = p * p * p;
     float h = q * q + 4.0 * p3;
 
-    float res;
     if (h >= 0.0) {
         h = sqrt(h);
         vec2 x = (vec2(h, -h) - q) / 2.0;
         vec2 uv = sign(x) * pow(abs(x), vec2(1.0 / 3.0));
-        float t = clamp(uv.x + uv.y - kx, 0.0, 1.0);
-        vec2 dp = d + (c + b * t) * t;
-        res = dot(dp, dp);
-    } else {
-        float z = sqrt(-p);
-        float v = acos(clamp(q / (p * z * 2.0), -1.0, 1.0)) / 3.0;
-        float m = cos(v);
-        float n = sin(v) * 1.732050808;
-        vec3 t = clamp(vec3(m + m, -n - m, n - m) * z - kx, 0.0, 1.0);
-        vec2 dp1 = d + (c + b * t.x) * t.x;
-        vec2 dp2 = d + (c + b * t.y) * t.y;
-        res = min(dot(dp1, dp1), dot(dp2, dp2));
+        float t = BezierClosestNewton(p0, c, a, clamp(uv.x + uv.y - kx, 0.0, 1.0));
+        return p0 + (c + a * t) * t;
     }
-    return sqrt(res);
+    float z = sqrt(-p);
+    float v = acos(clamp(q / (p * z * 2.0), -1.0, 1.0)) / 3.0;
+    float m = cos(v);
+    float n = sin(v) * 1.732050808;
+    float t1 = BezierClosestNewton(p0, c, a, clamp((m + m) * z - kx, 0.0, 1.0));
+    float t2 = BezierClosestNewton(p0, c, a, clamp((-n - m) * z - kx, 0.0, 1.0));
+    vec2 dp1 = p0 + (c + a * t1) * t1;
+    vec2 dp2 = p0 + (c + a * t2) * t2;
+    return dot(dp1, dp1) < dot(dp2, dp2) ? dp1 : dp2;
+}
+
+/* Unsigned distance from the origin to a quadratic curve */
+float udBezier(vec2 p0, vec2 p1, vec2 p2, vec2 a)
+{
+    return length(BezierClosestPoint(p0, p1, p2, a));
 }
 
 uint CalcRootCode(float y1, float y2, float y3)
@@ -94,32 +112,37 @@ uint CalcRootCode(float y1, float y2, float y3)
     return ((0x2E74U >> shift) & 0x0101U);
 }
 
-vec2 SolveHorizPoly(vec2 a, vec2 b, vec2 p1)
+/*
+ * Roots of a*t^2 - 2*b*t + y0 = 0. Preserve the order (b-d)/a, (b+d)/a
+ * because CalcRootCode() assigns a winding contribution to each root.
+ * Compute the root of smaller magnitude as y0/q to avoid cancellation.
+ * See Kahan, section 1 (A = a, B = b, C = y0):
+ * https://people.eecs.berkeley.edu/~wkahan/Qdrtcs.pdf#page=2
+ */
+vec2 SolveCurveRoots(float y0, float b, float a)
 {
-    float ra = 1.0 / a.y;
-    float rb = 0.5 / b.y;
-
-    float d = sqrt(max(b.y * b.y - a.y * p1.y, 0.0));
-    float t1 = (b.y - d) * ra;
-    float t2 = (b.y + d) * ra;
-
-    if (abs(a.y) < 1.0 / 65536.0) { t1 = p1.y * rb; t2 = t1; }
-
-    return vec2((a.x * t1 - b.x * 2.0) * t1 + p1.x, (a.x * t2 - b.x * 2.0) * t2 + p1.x);
+    if (abs(a) < 1.0 / 65536.0) {
+        float t = y0 * 0.5 / b;
+        return vec2(t, t);
+    }
+    float d = sqrt(max(b * b - a * y0, 0.0));
+    float q = b >= 0.0 ? b + d : b - d;
+    float r = q != 0.0 ? y0 / q : 0.0;
+    return b >= 0.0 ? vec2(r, q / a) : vec2(q / a, r);
 }
 
-vec2 SolveVertPoly(vec2 a, vec2 b, vec2 p1)
+vec2 SolveHorizPoly(vec4 p12, vec2 a)
 {
-    float ra = 1.0 / a.x;
-    float rb = 0.5 / b.x;
+    vec2 b = p12.xy - p12.zw;
+    vec2 t = SolveCurveRoots(p12.y, b.y, a.y);
+    return vec2((a.x * t.x - b.x * 2.0) * t.x + p12.x, (a.x * t.y - b.x * 2.0) * t.y + p12.x);
+}
 
-    float d = sqrt(max(b.x * b.x - a.x * p1.x, 0.0));
-    float t1 = (b.x - d) * ra;
-    float t2 = (b.x + d) * ra;
-
-    if (abs(a.x) < 1.0 / 65536.0) { t1 = p1.x * rb; t2 = t1; }
-
-    return vec2((a.y * t1 - b.y * 2.0) * t1 + p1.y, (a.y * t2 - b.y * 2.0) * t2 + p1.y);
+vec2 SolveVertPoly(vec4 p12, vec2 a)
+{
+    vec2 b = p12.xy - p12.zw;
+    vec2 t = SolveCurveRoots(p12.x, b.x, a.x);
+    return vec2((a.y * t.x - b.y * 2.0) * t.x + p12.y, (a.y * t.y - b.y * 2.0) * t.y + p12.y);
 }
 
 ivec2 CalcBandLoc(ivec2 glyphLoc, int offset)
@@ -146,8 +169,8 @@ float minDistFromBand(ivec2 glyphLoc, ivec2 bandLoc, vec2 renderCoord)
         vec4 clocData = texelFetch(band_tex, ivec2(hBandLoc.x + i, hBandLoc.y), 0);
         ivec2 curveLoc = ivec2(clocData.xy);
         vec4 p12 = texelFetch(curve_tex, curveLoc, 0) - vec4(renderCoord, renderCoord);
-        vec2 p3 = texelFetch(curve_tex, ivec2(curveLoc.x + 1, curveLoc.y), 0).xy - renderCoord;
-        md = min(md, udBezier(p12.xy, p12.zw, p3));
+        vec4 t1 = texelFetch(curve_tex, ivec2(curveLoc.x + 1, curveLoc.y), 0);
+        md = min(md, udBezier(p12.xy, p12.zw, t1.xy - renderCoord, t1.zw));
     }
     return md;
 }
@@ -176,20 +199,16 @@ vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool need
         vec4 clocData = texelFetch(band_tex, ivec2(hbandLoc.x + curveIndex, hbandLoc.y), 0);
         ivec2 curveLoc = ivec2(clocData.xy);
 
-        vec4 q12 = texelFetch(curve_tex, curveLoc, 0);
-        vec2 q3 = texelFetch(curve_tex, ivec2(curveLoc.x + 1, curveLoc.y), 0).xy;
-        vec4 p12 = q12 - vec4(renderCoord, renderCoord);
-        vec2 p3 = q3 - renderCoord;
+        vec4 p12 = texelFetch(curve_tex, curveLoc, 0) - vec4(renderCoord, renderCoord);
+        vec4 t1 = texelFetch(curve_tex, ivec2(curveLoc.x + 1, curveLoc.y), 0);
+        vec2 p3 = t1.xy - renderCoord;
 
         if (max(max(p12.x, p12.z), p3.x) * pixelsPerEm.x < -0.5) break;
 
         uint code = CalcRootCode(p12.y, p12.w, p3.y);
         if (code != 0U)
         {
-            /* Form coefficients before translation so straight edges stay linear. */
-            vec2 a = q12.xy - q12.zw * 2.0 + q3;
-            vec2 b = q12.xy - q12.zw;
-            vec2 r = SolveHorizPoly(a, b, p12.xy) * pixelsPerEm.x;
+            vec2 r = SolveHorizPoly(p12, t1.zw) * pixelsPerEm.x;
 
             if ((code & 1U) != 0U)
             {
@@ -218,19 +237,16 @@ vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool need
         vec4 clocData = texelFetch(band_tex, ivec2(vbandLoc.x + curveIndex, vbandLoc.y), 0);
         ivec2 curveLoc = ivec2(clocData.xy);
 
-        vec4 q12 = texelFetch(curve_tex, curveLoc, 0);
-        vec2 q3 = texelFetch(curve_tex, ivec2(curveLoc.x + 1, curveLoc.y), 0).xy;
-        vec4 p12 = q12 - vec4(renderCoord, renderCoord);
-        vec2 p3 = q3 - renderCoord;
+        vec4 p12 = texelFetch(curve_tex, curveLoc, 0) - vec4(renderCoord, renderCoord);
+        vec4 t1 = texelFetch(curve_tex, ivec2(curveLoc.x + 1, curveLoc.y), 0);
+        vec2 p3 = t1.xy - renderCoord;
 
         if (max(max(p12.y, p12.w), p3.y) * pixelsPerEm.y < -0.5) break;
 
         uint code = CalcRootCode(p12.x, p12.z, p3.x);
         if (code != 0U)
         {
-            vec2 a = q12.xy - q12.zw * 2.0 + q3;
-            vec2 b = q12.xy - q12.zw;
-            vec2 r = SolveVertPoly(a, b, p12.xy) * pixelsPerEm.y;
+            vec2 r = SolveVertPoly(p12, t1.zw) * pixelsPerEm.y;
 
             if ((code & 1U) != 0U)
             {
