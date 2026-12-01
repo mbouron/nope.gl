@@ -475,30 +475,22 @@ static VkResult texture_vk_init(struct ngpu_texture *s, const struct ngpu_textur
     if (res != VK_SUCCESS)
         return res;
 
-    struct ngpu_cmd_buffer_vk *cmd_buffer_vk;
-    res = ngpu_cmd_buffer_vk_begin_transient(s->gpu_ctx, 0, &cmd_buffer_vk);
-    if (res != VK_SUCCESS)
-        return res;
+    /* Within a frame update, the transition goes with its commands: no submission to wait for */
+    struct ngpu_cmd_buffer_vk *cmd_buffer_vk = gpu_ctx_vk->cur_cmd_buffer;
+    const int cmd_is_transient = !cmd_buffer_vk || ngpu_ctx_is_render_pass_active(s->gpu_ctx);
+    if (cmd_is_transient) {
+        res = ngpu_cmd_buffer_vk_begin_transient(s->gpu_ctx, 0, &cmd_buffer_vk);
+        if (res != VK_SUCCESS)
+            return res;
+    }
 
-    const VkImageSubresourceRange subres_range = {
-        .aspectMask     = ngpu_vk_get_image_aspect_flags(s_priv->format),
-        .baseMipLevel   = 0,
-        .levelCount     = VK_REMAINING_MIP_LEVELS,
-        .baseArrayLayer = 0,
-        .layerCount     = VK_REMAINING_ARRAY_LAYERS,
-    };
+    texture_vk_transition_layout(s, cmd_buffer_vk, s_priv->default_image_layout);
 
-    transition_image_layout(&vk->funcs, cmd_buffer_vk->cmd_buf,
-                            s_priv->image,
-                            s_priv->image_layout,
-                            s_priv->default_image_layout,
-                            &subres_range);
-
-    res = ngpu_cmd_buffer_vk_execute_transient(&cmd_buffer_vk);
-    if (res != VK_SUCCESS)
-        return res;
-
-    s_priv->image_layout = s_priv->default_image_layout;
+    if (cmd_is_transient) {
+        res = ngpu_cmd_buffer_vk_execute_transient(&cmd_buffer_vk);
+        if (res != VK_SUCCESS)
+            return res;
+    }
 
     if (params->usage & (NGPU_TEXTURE_USAGE_SAMPLED_BIT | NGPU_TEXTURE_USAGE_STORAGE_BIT)) {
         res = create_image_view(s);
