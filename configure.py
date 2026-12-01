@@ -1020,7 +1020,9 @@ def _renderdoc_install(cfg):
 @_block("harfbuzz-setup", {"Windows": [_pkgconf_install]})
 def _harfbuzz_setup(cfg):
     builddir = _get_builddir(cfg, "harfbuzz")
-    return ["$(MESON_SETUP) -Dtests=disabled -Dfreetype=disabled " + _cmd_join(cfg.externals["harfbuzz"], builddir)]
+    # libpng (color bitmap glyphs) built within harfbuzz-raster, the systems have none (Android)
+    png = "-Dpng=enabled --force-fallback-for=libpng -Dlibpng:default_library=static "
+    return ["$(MESON_SETUP) -Dtests=disabled -Dfreetype=disabled " + png + _cmd_join(cfg.externals["harfbuzz"], builddir)]
 
 
 @_block("harfbuzz-install", [_harfbuzz_setup])
