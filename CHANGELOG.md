@@ -10,6 +10,8 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
 
 ## [Unreleased]
 
+## [2026.10 / libnopegl 0.21.0 / libnopemedia 15.0.1 / libnopegpu 0.3.0 / libnopeaudio 0.1.0][2026.10] - 2026-12-01
+
 ### Added
 - `ngpu_texture_gl_acquire_external()` to wait for the producer of an imported
   `AHardwareBuffer` texture before using it
@@ -796,3 +798,4 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
 [2026.7]: https://github.com/NopeForge/nope.gl/releases/tag/v2026.7
 [2026.8]: https://github.com/NopeForge/nope.gl/releases/tag/v2026.8
 [2026.9]: https://github.com/NopeForge/nope.gl/releases/tag/v2026.9
+[2026.10]: https://github.com/NopeForge/nope.gl/releases/tag/v2026.10
