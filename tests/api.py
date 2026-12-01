@@ -3131,3 +3131,38 @@ def api_global_transform_getters(width=256, height=256):
     assert _is_close(scl[0] * 10, 20), f"rect scale_x: {scl[0]} != 2.0"
 
     ctx.set_scene(None)
+
+
+def api_drawrect2d_blur_zero_corner_radius():
+    """A zero corner radius on either axis gives the same blurred coverage as a sharp rectangle."""
+    size = 64
+    capture = bytearray(size * size * 4)
+    ctx = ngl.Context()
+    assert (
+        ctx.configure(
+            ngl.Config(
+                offscreen=True,
+                width=size,
+                height=size,
+                backend=_backend,
+                capture_buffer=capture,
+                clear_color=(0, 0, 0, 0),
+            )
+        )
+        == 0
+    )
+    fill = ngl.ColorPaint(color=(0.8, 0.4, 0.2, 0.5))
+    stroke = ngl.Stroke2D(paint=ngl.ColorPaint(color=(0.2, 0.6, 0.8, 1)), width=4)
+    for outline in (None, stroke):
+        rect = ngl.DrawRect2D(rect=(8, 8, 48, 48), fill=fill, stroke=outline, blur=2)
+        canvas = ngl.Canvas2D(width=size, height=size, children=[rect])
+        assert ctx.set_scene(ngl.Scene.from_params(canvas)) == 0
+        assert ctx.draw(0) == 0
+        reference = bytes(capture)
+        assert reference[(32 * size + 32) * 4 + 3] > 100
+        for radii in ((0, 12), (12, 0), (0, 24), (24, 0)):
+            assert rect.set_corner_radius(*radii) == 0
+            assert ctx.draw(0) == 0
+            difference = max(abs(a - b) for a, b in zip(reference, capture))
+            assert difference <= 1, (radii, difference)
+        assert ctx.set_scene(None) == 0

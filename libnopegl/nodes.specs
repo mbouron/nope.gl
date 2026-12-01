@@ -3132,6 +3132,13 @@
           "desc": "corner radii in pixels (x, y); set x != y for elliptical corners; set to (width/2, height/2) for a full ellipse/oval"
         },
         {
+          "name": "blur",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "Gaussian standard deviation in local pixels for the rect and stroke coverage, as with Skia's normal blur mask filter; 0 for sharp edges"
+        },
+        {
           "name": "translate",
           "type": "vec2",
           "default": [0.000000,0.000000],
