@@ -692,6 +692,7 @@ foreach backend : backends
     'nested_transform_bounds',
     'resource_scene_texture',
     'blur',
+    'blurred',
     'offscreen_canvas_density',
     'offscreen_canvas_isolates_transform',
   ]

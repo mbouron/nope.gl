@@ -3333,6 +3333,13 @@
           "desc": "crop offscreen rendering and compositing to the canvas plus the effect margin; disable to let shaders sample children outside the canvas"
         },
         {
+          "name": "blur",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "Gaussian standard deviation in local pixels for the children before applying shaders; 0 disables the blur; the bounds grow by 3 standard deviations"
+        },
+        {
           "name": "translate",
           "type": "vec2",
           "default": [0.000000,0.000000],
