@@ -634,6 +634,7 @@ foreach backend : backends
     'effect_targets',
     'effect_timing',
     'effect_line_height',
+    'effect_padding',
     'effect_shuffle',
     'backgrounds',
     'line_ends',

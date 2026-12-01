@@ -387,6 +387,27 @@ def text2d_effect_line_height(cfg: ngl.SceneCfg):
     return _canvas(cfg, *draws, duration=1.5)
 
 
+@test_render(keyframes=(0.2, 0.5, 1.0), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_effect_padding(cfg: ngl.SceneCfg):
+    """Words sliding in within clipping windows widened on their right, and turning around their padded center"""
+    slide = ngl.Text2DEffect(
+        target="word",
+        word_delay=0.1,
+        padding=(0, 0, 12, 0),
+        translate=_anim_v2((0, (-1, 0), "linear"), (0.5, (0, 0), "quadratic_out")),
+        translate_unit="part",
+        clip=True,
+    )
+    turn = ngl.Text2DEffect(target="word", padding=(0, 4, 24, 4), rotation=_anim_f((0, 40, "linear"), (0.8, 0, "linear")))
+    draws = [
+        ngl.Text2D(text=text, font_faces=_fonts(_LATIN), font_size=22, box=_tile_box(i), halign="center",
+                   valign="center", fill=_color(_WHITE), effects=[effect])
+        for i, (text, effect) in enumerate((("sliding words", slide), ("turning words", turn)))
+    ]
+    return _canvas(cfg, *draws, duration=1.2)
+
+
 @test_render(keyframes=(0.2, 0.5, 0.8), tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def text2d_effect_shuffle(cfg: ngl.SceneCfg):

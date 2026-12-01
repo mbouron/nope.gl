@@ -112,6 +112,7 @@ struct text2deffect_opts {
     float scale[2];
     struct ngl_node *rotation_node;
     float rotation;
+    float padding[4];
     float anchor[2];
     int32_t clip;
     struct ngl_node *clip_rect_node;
@@ -242,6 +243,14 @@ static const struct node_param text2deffect_params[] = {
         .flags      = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
         .node_types = (const uint32_t[]){NGL_NODE_ANIMATEDFLOAT, NGLI_NODE_NONE},
         .desc       = NGLI_DOCSTRING("rotation of the parts around the anchor, in degrees"),
+    },
+    {
+        .key    = "padding",
+        .type   = NGLI_PARAM_TYPE_VEC4,
+        .offset = OFFSET(padding),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc   = NGLI_DOCSTRING("space (left, top, right, bottom) in pixels added around the boxes of the parts, "
+                                 "which their part units, pivot and clipping window follow"),
     },
     {
         .key    = "anchor",
@@ -560,6 +569,10 @@ int ngli_text2deffect_get_parts(const struct ngl_node *node, const struct text2d
         struct text2d_part *part = &dst->parts.data[i];
         const struct part_info *info = &infos.data[i];
 
+        part->box[0] -= o->padding[0];
+        part->box[1] -= o->padding[1];
+        part->box[2] += o->padding[2];
+        part->box[3] += o->padding[3];
         part->origin[0] = (part->box[0] + part->box[2]) / 2.f;
         if (o->target == TARGET_TEXT)
             part->origin[1] = (part->box[1] + part->box[3]) / 2.f;

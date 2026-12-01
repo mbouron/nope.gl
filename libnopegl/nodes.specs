@@ -4225,6 +4225,13 @@
           "desc": "rotation of the parts around the anchor, in degrees"
         },
         {
+          "name": "padding",
+          "type": "vec4",
+          "default": [0.000000,0.000000,0.000000,0.000000],
+          "flags": ["live"],
+          "desc": "space (left, top, right, bottom) in pixels added around the boxes of the parts, which their part units, pivot and clipping window follow"
+        },
+        {
           "name": "anchor",
           "type": "vec2",
           "default": [0.000000,0.000000],
