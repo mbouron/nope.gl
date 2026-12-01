@@ -154,16 +154,25 @@ static int renderer_init(struct renderer *s, JNIEnv *env, jobject surface)
     memset(s, 0, sizeof(*s));
 
     s->window = ANativeWindow_fromSurface(env, surface);
-    if (!s->window)
+    if (!s->window) {
+        LOGE("could not get the surface window");
         return NGPU_ERROR_INVALID_ARG;
+    }
+
+    const int32_t width = ANativeWindow_getWidth(s->window);
+    const int32_t height = ANativeWindow_getHeight(s->window);
+    if (width < 0 || height < 0) {
+        LOGE("could not query the window size: %dx%d", width, height);
+        return NGPU_ERROR_INVALID_ARG;
+    }
 
     const struct ngpu_ctx_params ctx_params = {
         .platform      = NGPU_PLATFORM_ANDROID,
         .backend       = NGPU_BACKEND_OPENGLES,
         .window        = (uintptr_t)s->window,
         .swap_interval = 0,
-        .width         = (uint32_t)ANativeWindow_getWidth(s->window),
-        .height        = (uint32_t)ANativeWindow_getHeight(s->window),
+        .width         = (uint32_t)width,
+        .height        = (uint32_t)height,
     };
     s->gpu_ctx = ngpu_ctx_create(&ctx_params);
     if (!s->gpu_ctx)
