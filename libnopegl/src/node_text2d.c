@@ -426,6 +426,7 @@ struct glyph_instance {
     float part_matrix[4]; /* effects transform: position = matrix * position at rest + offset */
     float part_offset[4]; /* offset, opacity, factor of the anti-aliasing fringe */
     float part_clip[4];   /* effects clip window: x0, y0, x1, y1 */
+    float part_feather[4]; /* widths of its soft edges: left, top, right, bottom */
     float image_rect[4];  /* color glyph image in the atlas: u0, v0, u1, v1, negative without */
     float image_layer_offset; /* u distance between the layers of a color glyph of the foreground, 0 without */
 };
@@ -447,6 +448,7 @@ static const struct ngpu_pgcraft_attribute attributes[] = {
     INSTANCE_ATTRIBUTE("ngli_glyph_part_matrix",  NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, part_matrix),
     INSTANCE_ATTRIBUTE("ngli_glyph_part_offset",  NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, part_offset),
     INSTANCE_ATTRIBUTE("ngli_glyph_part_clip",    NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, part_clip),
+    INSTANCE_ATTRIBUTE("ngli_glyph_part_feather", NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, part_feather),
     INSTANCE_ATTRIBUTE("ngli_glyph_image_rect",   NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, image_rect),
     INSTANCE_ATTRIBUTE("ngli_glyph_image_layer_offset", NGPU_TYPE_F32, NGPU_FORMAT_R32_SFLOAT,      image_layer_offset),
 };
@@ -471,6 +473,7 @@ static const struct ngpu_pgcraft_iovar varyings[] = {
     {.name = "ngli_v_part_pos",     .type = NGPU_TYPE_VEC2},
     {.name = "ngli_v_part_opacity", .type = NGPU_TYPE_F32},
     {.name = "ngli_v_part_clip",    .type = NGPU_TYPE_VEC4},
+    {.name = "ngli_v_part_feather", .type = NGPU_TYPE_VEC4},
     {.name = "ngli_v_image_uv",     .type = NGPU_TYPE_VEC2},
     {.name = "ngli_v_image_rect",   .type = NGPU_TYPE_VEC4},
     {.name = "ngli_v_image_layer_offset", .type = NGPU_TYPE_F32},
@@ -505,6 +508,7 @@ struct background_instance {
     float part_matrix[4]; /* effects transform: position = matrix * position at rest + offset */
     float part_offset[4]; /* offset, opacity, factor of the anti-aliasing fringe */
     float part_clip[4];   /* effects clip window: x0, y0, x1, y1 */
+    float part_feather[4]; /* widths of its soft edges: left, top, right, bottom */
 };
 
 #define BACKGROUND_ATTRIBUTE(attr_name, field) {                       \
@@ -519,6 +523,7 @@ static const struct ngpu_pgcraft_attribute background_attributes[] = {
     BACKGROUND_ATTRIBUTE("ngli_box_part_matrix", part_matrix),
     BACKGROUND_ATTRIBUTE("ngli_box_part_offset", part_offset),
     BACKGROUND_ATTRIBUTE("ngli_box_part_clip",   part_clip),
+    BACKGROUND_ATTRIBUTE("ngli_box_part_feather", part_feather),
 };
 
 /* The boxes, interleaved in a single buffer */
@@ -537,6 +542,7 @@ static const struct ngpu_pgcraft_iovar background_varyings[] = {
     {.name = "ngli_v_part_pos",     .type = NGPU_TYPE_VEC2},
     {.name = "ngli_v_part_opacity", .type = NGPU_TYPE_F32},
     {.name = "ngli_v_part_clip",    .type = NGPU_TYPE_VEC4},
+    {.name = "ngli_v_part_feather", .type = NGPU_TYPE_VEC4},
 };
 
 struct text2d_background_frag_data {
@@ -1093,7 +1099,8 @@ static float get_min_scale(const float *m)
 }
 
 /* Effects state of an instance, false when it hides the instance */
-static int set_part_state(float *matrix, float *offset, float *clip, const struct text2d_part_state *state)
+static int set_part_state(float *matrix, float *offset, float *clip, float *feather,
+                          const struct text2d_part_state *state)
 {
     const float min_scale = get_min_scale(state->matrix);
     const float *c = state->clip;
@@ -1105,11 +1112,13 @@ static int set_part_state(float *matrix, float *offset, float *clip, const struc
     offset[2] = state->opacity;
     offset[3] = 1.f / min_scale; /* the fringe stays a pixel wide on the shrunk instances */
     memcpy(clip, state->clip, 4 * sizeof(*clip));
+    memcpy(feather, state->feather, 4 * sizeof(*feather));
     return 1;
 }
 
 #define SET_PART_STATE(instance, state) \
-    set_part_state((instance)->part_matrix, (instance)->part_offset, (instance)->part_clip, (state))
+    set_part_state((instance)->part_matrix, (instance)->part_offset, (instance)->part_clip, \
+                   (instance)->part_feather, (state))
 
 static int build_instances(struct text2d_priv *s, float stroke_width, const float *box)
 {

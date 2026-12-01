@@ -120,6 +120,8 @@ struct text2deffect_opts {
     int32_t clip;
     struct ngl_node *clip_rect_node;
     float clip_rect[4];
+    struct ngl_node *clip_feather_node;
+    float clip_feather[4];
 };
 
 #define OFFSET(x) offsetof(struct text2deffect_opts, x)
@@ -295,7 +297,18 @@ static const struct node_param text2deffect_params[] = {
         .flags      = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
         .node_types = (const uint32_t[]){NGL_NODE_ANIMATEDVEC4, NGLI_NODE_NONE},
         .desc       = NGLI_DOCSTRING("clipping window (x, y, width, height) of the parts in fractions of their "
-                                     "box, staying where the box is at rest while the parts move"),
+                                     "box grown by clip_feather, staying where the box is at rest while the "
+                                     "parts move"),
+    },
+    {
+        .key        = "clip_feather",
+        .type       = NGLI_PARAM_TYPE_VEC4,
+        .offset     = OFFSET(clip_feather_node),
+        .flags      = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .node_types = (const uint32_t[]){NGL_NODE_ANIMATEDVEC4, NGLI_NODE_NONE},
+        .desc       = NGLI_DOCSTRING("widths (left, top, right, bottom) in pixels of soft edges of the clipping "
+                                     "window, inside it; the window spans the box grown by them, so that sweeping "
+                                     "it across starts with the parts hidden and ends with them shown"),
     },
     {NULL},
 };
@@ -318,7 +331,8 @@ void ngli_text2d_part_state_init(struct text2d_part_state *s)
 
 /*
  * The transform of an effect applies to the positions the previous effects
- * gave, the clip windows all apply to the final positions.
+ * gave, the clip windows all apply to the final positions: each edge of
+ * their intersection keeps the soft edge of the window it comes from.
  */
 void ngli_text2d_part_state_apply(struct text2d_part_state *s, const struct text2d_part_state *effect)
 {
@@ -337,10 +351,16 @@ void ngli_text2d_part_state_apply(struct text2d_part_state *s, const struct text
     memcpy(s->matrix, matrix, sizeof(matrix));
     memcpy(s->offset, offset, sizeof(offset));
     s->opacity *= effect->opacity;
-    s->clip[0] = NGLI_MAX(s->clip[0], effect->clip[0]);
-    s->clip[1] = NGLI_MAX(s->clip[1], effect->clip[1]);
-    s->clip[2] = NGLI_MIN(s->clip[2], effect->clip[2]);
-    s->clip[3] = NGLI_MIN(s->clip[3], effect->clip[3]);
+    for (size_t i = 0; i < 4; i++) {
+        const float edge = effect->clip[i];
+        const int inside = i < 2 ? edge > s->clip[i] : edge < s->clip[i];
+        if (inside)
+            s->feather[i] = effect->feather[i];
+        else if (edge == s->clip[i])
+            s->feather[i] = NGLI_MAX(s->feather[i], effect->feather[i]);
+        if (inside)
+            s->clip[i] = edge;
+    }
 }
 
 enum text2d_layer ngli_text2deffect_get_layer(const struct ngl_node *node)
@@ -631,14 +651,15 @@ int ngli_text2deffect_get_state(struct ngl_node *node, const struct text2d_part 
     const struct text2deffect_opts *o = node->opts;
     const double part_time = t - part->start;
 
-    float opacity, translate[2], gather[2], scale[2], rotation, clip_rect[4];
+    float opacity, translate[2], gather[2], scale[2], rotation, clip_rect[4], feather[4];
     int ret;
     if ((ret = evaluate(o->opacity_node, &o->opacity, sizeof(opacity), part_time, &opacity)) < 0 ||
         (ret = evaluate(o->translate_node, o->translate, sizeof(translate), part_time, translate)) < 0 ||
         (ret = evaluate(o->gather_node, o->gather, sizeof(gather), part_time, gather)) < 0 ||
         (ret = evaluate(o->scale_node, o->scale, sizeof(scale), part_time, scale)) < 0 ||
         (ret = evaluate(o->rotation_node, &o->rotation, sizeof(rotation), part_time, &rotation)) < 0 ||
-        (ret = evaluate(o->clip_rect_node, o->clip_rect, sizeof(clip_rect), part_time, clip_rect)) < 0)
+        (ret = evaluate(o->clip_rect_node, o->clip_rect, sizeof(clip_rect), part_time, clip_rect)) < 0 ||
+        (ret = evaluate(o->clip_feather_node, o->clip_feather, sizeof(feather), part_time, feather)) < 0)
         return ret;
 
     const float *box = part->box;
@@ -668,10 +689,14 @@ int ngli_text2deffect_get_state(struct ngl_node *node, const struct text2d_part 
     dst->opacity = NGLI_CLAMP(opacity, 0.f, 1.f);
 
     if (o->clip) {
-        dst->clip[0] = box[0] + clip_rect[0] * size[0];
-        dst->clip[1] = box[1] + clip_rect[1] * size[1];
-        dst->clip[2] = dst->clip[0] + NGLI_MAX(clip_rect[2], 0.f) * size[0];
-        dst->clip[3] = dst->clip[1] + NGLI_MAX(clip_rect[3], 0.f) * size[1];
+        for (size_t i = 0; i < 4; i++)
+            dst->feather[i] = NGLI_MAX(feather[i], 0.f);
+        const float *f = dst->feather;
+        const float grown[2] = {size[0] + f[0] + f[2], size[1] + f[1] + f[3]};
+        dst->clip[0] = box[0] - f[0] + clip_rect[0] * grown[0];
+        dst->clip[1] = box[1] - f[1] + clip_rect[1] * grown[1];
+        dst->clip[2] = dst->clip[0] + NGLI_MAX(clip_rect[2], 0.f) * grown[0];
+        dst->clip[3] = dst->clip[1] + NGLI_MAX(clip_rect[3], 0.f) * grown[1];
     }
     return 0;
 }

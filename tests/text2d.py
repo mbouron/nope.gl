@@ -436,6 +436,24 @@ def text2d_effect_gather(cfg: ngl.SceneCfg):
     return _canvas(cfg, *draws, duration=1.5)
 
 
+@test_render(keyframes=(0.2, 0.5, 0.8, 1.2), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_effect_clip_feather(cfg: ngl.SceneCfg):
+    """Soft wipes: lines revealed left to right one after the other behind a soft edge, a text revealed from
+    its middle up and down"""
+    sweep = _anim_v4((0, (0, 0, 0, 1), "linear"), (0.8, (0, 0, 1, 1), "linear"))
+    wipe = ngl.Text2DEffect(target="line", line_delay=0.2, clip=True, clip_rect=sweep, clip_feather=(0, 0, 24, 0))
+    open_up = _anim_v4((0, (0, 0.5, 1, 0), "linear"), (1, (0, 0, 1, 1), "quadratic_out"))
+    middle = ngl.Text2DEffect(clip=True, clip_rect=open_up, clip_feather=(0, 10, 0, 10))
+    draws = [
+        ngl.Text2D(text="soft edges\nsweeping", font_faces=_fonts(_LATIN), font_size=28, box=(8, 8, 240, 112),
+                   halign="center", valign="center", fill=_color(_WHITE), effects=[wipe]),
+        ngl.Text2D(text="opening", font_faces=_fonts(_LATIN), font_size=40, box=(8, 136, 240, 112),
+                   halign="center", valign="center", fill=_color(_WHITE), effects=[middle]),
+    ]
+    return _canvas(cfg, *draws, duration=1.5)
+
+
 @test_render(keyframes=(0.2, 0.5, 0.8), tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def text2d_effect_shuffle(cfg: ngl.SceneCfg):

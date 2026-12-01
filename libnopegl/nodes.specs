@@ -4266,7 +4266,15 @@
           "default": [0.000000,0.000000,1.000000,1.000000],
           "node_types": ["AnimatedVec4"],
           "flags": ["live", "node"],
-          "desc": "clipping window (x, y, width, height) of the parts in fractions of their box, staying where the box is at rest while the parts move"
+          "desc": "clipping window (x, y, width, height) of the parts in fractions of their box grown by clip_feather, staying where the box is at rest while the parts move"
+        },
+        {
+          "name": "clip_feather",
+          "type": "vec4",
+          "default": [0.000000,0.000000,0.000000,0.000000],
+          "node_types": ["AnimatedVec4"],
+          "flags": ["live", "node"],
+          "desc": "widths (left, top, right, bottom) in pixels of soft edges of the clipping window, inside it; the window spans the box grown by them, so that sweeping it across starts with the parts hidden and ends with them shown"
         }
       ]
     },

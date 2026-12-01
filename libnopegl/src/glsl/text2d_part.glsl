@@ -23,12 +23,13 @@
 /*
  * Factor the effects apply to a fragment of a text: their opacity and the
  * coverage of their clip window (x0, y0, x1, y1) at the fragment position,
+ * ramping over the soft edges inside it (left, top, right, bottom widths),
  * anti-aliased over a pixel
  */
-float text2d_part_alpha(vec2 pos, vec4 clip, float opacity)
+float text2d_part_alpha(vec2 pos, vec4 clip, vec4 feather, float opacity)
 {
     vec2 aa = max(fwidth(pos), 1e-6);
-    vec2 lo = clamp((pos - clip.xy) / aa + 0.5, 0.0, 1.0);
-    vec2 hi = clamp((clip.zw - pos) / aa + 0.5, 0.0, 1.0);
+    vec2 lo = clamp((pos - clip.xy + 0.5 * aa) / (feather.xy + aa), 0.0, 1.0);
+    vec2 hi = clamp((clip.zw - pos + 0.5 * aa) / (feather.zw + aa), 0.0, 1.0);
     return opacity * lo.x * lo.y * hi.x * hi.y;
 }

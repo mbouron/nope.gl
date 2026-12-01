@@ -47,6 +47,7 @@ struct text2d_part_state {
     float offset[2];
     float opacity;
     float clip[4];   /* x0, y0, x1, y1 */
+    float feather[4]; /* widths of the soft edges inside the clip window: left, top, right, bottom */
 };
 
 NGLI_DECLARE_DARRAY_WITH_NAME(text2d_part_darray, struct text2d_part);

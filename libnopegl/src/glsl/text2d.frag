@@ -44,7 +44,7 @@ ngli_coverage_info ngli_coverage()
             stroke *= 1.0 - fill;
     }
 
-    float alpha = text2d_part_alpha(ngli_v_part_pos, ngli_v_part_clip, ngli_v_part_opacity);
+    float alpha = text2d_part_alpha(ngli_v_part_pos, ngli_v_part_clip, ngli_v_part_feather, ngli_v_part_opacity);
     return ngli_coverage_info(ngli_fill_visible != 0 ? fill : 0.0, stroke, alpha);
 }
 
