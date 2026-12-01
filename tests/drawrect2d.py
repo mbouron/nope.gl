@@ -209,6 +209,54 @@ def drawrect2d_corner_radius_stroke(cfg: ngl.SceneCfg):
     )
 
 
+@test_render()
+@ngl.scene(width=W, height=H)
+def drawrect2d_blur(cfg: ngl.SceneCfg):
+    """Blurred edges: a rect, a rounded rect with its stroke and an ellipse"""
+    bg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.1, 0.1, 0.15, 1.0)))
+    rect = ngl.DrawRect2D(rect=(24, 24, 88, 64), fill=ngl.ColorPaint(color=(0.9, 0.5, 0.1, 1.0)), blur=8)
+    stroke = ngl.Stroke2D(paint=ngl.ColorPaint(color=(1.0, 1.0, 1.0, 1.0)), width=6, alignment="center")
+    rounded = ngl.DrawRect2D(
+        rect=(144, 24, 88, 88),
+        fill=ngl.ColorPaint(color=(0.2, 0.4, 0.9, 1.0)),
+        stroke=stroke,
+        corner_radius=(24, 24),
+        blur=3,
+    )
+    ellipse = ngl.DrawRect2D(
+        rect=(32, 144, 192, 80), fill=ngl.ColorPaint(color=(0.3, 0.75, 0.3, 1.0)), corner_radius=(96, 40), blur=12
+    )
+    return _canvas(cfg, bg, rect, rounded, ellipse)
+
+
+@test_render()
+@ngl.scene(width=W, height=H)
+def drawrect2d_blur_gradient(cfg: ngl.SceneCfg):
+    """A shadow: a radial gradient fading out from the center of a scaled rect with blurred edges, the gradient
+    continuing over the blur"""
+    bg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.95, 0.9, 0.8, 1.0)))
+    fill = ngl.RadialGradientPaint(
+        radius=(1.0, 2.0),
+        stops=[
+            ngl.ColorStop(position=0.0, color=(0.0, 0.0, 0.0), opacity=0.6),
+            ngl.ColorStop(position=1.0, color=(0.0, 0.0, 0.0), opacity=0.0),
+        ],
+    )
+    shadow = ngl.DrawRect2D(rect=(48, 88, 160, 80), fill=fill, blur=10, scale=(1.25, 1.25))
+    return _canvas(cfg, bg, shadow)
+
+
+@test_render(keyframes=4, tolerance=3, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def drawrect2d_animated_blur(cfg: ngl.SceneCfg):
+    """Blur from sharp edges to soft ones"""
+    blur = ngl.AnimatedFloat([ngl.AnimKeyFrameFloat(0.0, 0.0), ngl.AnimKeyFrameFloat(3.0, 24.0)])
+    fill = ngl.ColorPaint(color=(0.9, 0.5, 0.1, 1.0))
+    return _canvas(
+        cfg, ngl.DrawRect2D(rect=(64, 64, 128, 128), fill=fill, corner_radius=(16, 16), blur=blur), duration=3.0
+    )
+
+
 def _rect_from_center(
     centerX: float,
     centerY: float,

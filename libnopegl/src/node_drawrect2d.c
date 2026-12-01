@@ -48,6 +48,8 @@ struct drawrect2d_frag_data {
     float corner_radius[2];
     float outline_width;
     int32_t outline_mode;
+    float blur;
+    float _pad[3];
 };
 
 static const struct ngpu_block_field vert_fields[] = {
@@ -59,6 +61,7 @@ static const struct ngpu_block_field frag_fields[] = {
     {.name = "ngli_corner_radius", .type = NGPU_TYPE_VEC2},
     {.name = "ngli_outline_width", .type = NGPU_TYPE_F32},
     {.name = "ngli_outline_mode",  .type = NGPU_TYPE_I32},
+    {.name = "ngli_blur",          .type = NGPU_TYPE_F32},
 };
 
 struct drawrect2d_opts {
@@ -68,6 +71,8 @@ struct drawrect2d_opts {
     struct ngl_node *stroke_node;
     struct ngl_node *corner_radius_node;
     float corner_radius[2];
+    struct ngl_node *blur_node;
+    float blur;
     struct ngli_node2d_opts node2d;
     struct ngl_node *clip_rect_node;
     float clip_rect[4];
@@ -84,11 +89,12 @@ struct drawrect2d_priv {
     struct ngli_node2d_info node2d_info;
     float rect[4];
     float corner_radius[2];
+    float blur;
     const struct stroke2d_info *stroke;
     struct draw2d draw;
 };
 
-static void compute_geometry(struct drawrect2d_priv *s, const float *rect, const float *corner_radius)
+static void compute_geometry(struct drawrect2d_priv *s, const float *rect, const float *corner_radius, float blur)
 {
     s->rect[0] = rect[0];
     s->rect[1] = rect[1];
@@ -104,6 +110,7 @@ static void compute_geometry(struct drawrect2d_priv *s, const float *rect, const
 
     s->corner_radius[0] = NGLI_MIN(NGLI_MAX(corner_radius[0], 0.f), half_w);
     s->corner_radius[1] = NGLI_MIN(NGLI_MAX(corner_radius[1], 0.f), half_h);
+    s->blur = NGLI_MAX(blur, 0.f);
 }
 
 static int is_valid_orientation(float angle)
@@ -157,6 +164,14 @@ static const struct node_param drawrect2d_params[] = {
         .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
         .desc   = NGLI_DOCSTRING("corner radii in pixels (x, y); set x != y for elliptical corners; "
                                   "set to (width/2, height/2) for a full ellipse/oval"),
+    },
+    {
+        .key    = "blur",
+        .type   = NGLI_PARAM_TYPE_F32,
+        .offset = OFFSET(blur_node),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc   = NGLI_DOCSTRING("standard deviation in pixels of the Gaussian blurring the edges of the rect and of its "
+                                  "stroke, as Skia's normal blur mask filter; 0 for sharp edges"),
     },
     {
         .key    = "translate",
@@ -275,7 +290,8 @@ static int drawrect2d_init(struct ngl_node *node)
 
     const float *rect = ngli_node_get_data_ptr(o->rect_node, o->rect);
     const float *corner_radius = ngli_node_get_data_ptr(o->corner_radius_node, o->corner_radius);
-    compute_geometry(s, rect, corner_radius);
+    const float blur = *(const float *)ngli_node_get_data_ptr(o->blur_node, &o->blur);
+    compute_geometry(s, rect, corner_radius, blur);
 
     s->stroke = o->stroke_node ? ngli_stroke2d_get_info(o->stroke_node) : NULL;
 
@@ -313,15 +329,16 @@ static int drawrect2d_update(struct ngl_node *node, double t)
 
     const float *rect = ngli_node_get_data_ptr(o->rect_node, o->rect);
     const float *corner_radius = ngli_node_get_data_ptr(o->corner_radius_node, o->corner_radius);
-    compute_geometry(s, rect, corner_radius);
+    const float blur = *(const float *)ngli_node_get_data_ptr(o->blur_node, &o->blur);
+    compute_geometry(s, rect, corner_radius, blur);
 
     return 0;
 }
 
-/* Margin added around the rect: the outside part of the stroke and the AA fringe */
+/* Margin added around the rect: the outside part of the stroke, the reach of the blur and the AA fringe */
 static float get_margin(const struct drawrect2d_priv *s)
 {
-    return ngli_stroke2d_get_outer_edge(s->stroke) + 2.f;
+    return ngli_stroke2d_get_outer_edge(s->stroke) + ceilf(3.f * s->blur) + 2.f;
 }
 
 static void drawrect2d_pre_draw(struct ngl_node *node)
@@ -392,6 +409,7 @@ static void drawrect2d_draw(struct ngl_node *node)
         .corner_radius = {s->corner_radius[0], s->corner_radius[1]},
         .outline_width = ngli_stroke2d_get_width(stroke),
         .outline_mode  = stroke ? stroke->alignment : NGLI_STROKE2D_ALIGNMENT_CENTER,
+        .blur          = s->blur,
     };
 
     const float *scale = ngli_node_get_data_ptr(o->node2d.scale_node, o->node2d.scale);
