@@ -26,11 +26,14 @@ void main()
 {
     highp vec4 color = vec4(0.0);
     highp vec2 size = vec2(textureSize(tex, 0));
-    for (int i = 0; i < kernel.nb_weights; i++) {
-        highp vec2 offset = direction.direction * kernel.weights[i].x / size;
-        highp float weight = kernel.weights[i].y;
+    for (int i = 0; i < pass.nb_weights; i++) {
+        highp vec2 offset = pass.direction * pass.weights[i].x / size;
         highp vec4 value = texture(tex, tex_coord + offset);
-        color += vec4(ngli_srgb2linear(value.rgb), value.a) * weight;
+        if (pass.linear != 0)
+            value.rgb = ngli_srgb2linear(value.rgb);
+        color += value * pass.weights[i].y;
     }
-    ngl_out_color = vec4(ngli_linear2srgb(color.rgb), color.a);
+    if (pass.linear != 0)
+        color.rgb = ngli_linear2srgb(color.rgb);
+    ngl_out_color = color;
 }
