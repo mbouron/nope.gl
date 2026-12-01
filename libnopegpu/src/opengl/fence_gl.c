@@ -27,6 +27,7 @@
 #include "nopegpu/nopegpu_opengl.h"
 #include "opengl/priv_gl.h"
 #include "utils/memory.h"
+#include "utils/utils.h"
 
 #if defined(TARGET_ANDROID)
 #include "opengl/egl.h"
@@ -145,6 +146,9 @@ int ngpu_fence_gl_export_sync_file(struct ngpu_fence *s, int *fdp)
 
     if (!s_priv->fence)
         return NGPU_ERROR_INVALID_USAGE;
+
+    if (!NGPU_HAS_ALL_FLAGS(gl->features, NGPU_FEATURE_GL_EGL_ANDROID_NATIVE_FENCE_SYNC))
+        return NGPU_ERROR_GRAPHICS_UNSUPPORTED;
 
     EGLSyncKHR sync = ngpu_eglCreateSyncKHR(gl, EGL_SYNC_NATIVE_FENCE_ANDROID, NULL);
     if (sync == EGL_NO_SYNC_KHR) {
