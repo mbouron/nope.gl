@@ -634,6 +634,7 @@ foreach backend : backends
     'effect_targets',
     'effect_timing',
     'effect_line_height',
+    'shadow',
     'effect_clip_feather',
     'effect_gather',
     'effect_padding',
@@ -732,6 +733,7 @@ foreach backend : backends
     'nested_transform_bounds',
     'resource_scene_texture',
     'blur',
+    'blurred',
     'offscreen_canvas_density',
     'offscreen_canvas_isolates_transform',
   ]

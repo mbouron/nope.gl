@@ -408,6 +408,27 @@ def text2d_effect_padding(cfg: ngl.SceneCfg):
     return _canvas(cfg, *draws, duration=1.2)
 
 
+@test_render(tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_shadow(cfg: ngl.SceneCfg):
+    """Drop shadow and glow: blurred copies of the text under it, one offset, one stroked"""
+    def text(box, **kwargs):
+        return ngl.Text2D(text="shadow", font_faces=_fonts(_LATIN), font_size=48, box=box, halign="center",
+                          valign="center", **kwargs)
+
+    top, bottom = (8, 8, 240, 112), (8, 136, 240, 112)
+    shadow = ngl.Effect2D(children=[text(top, fill=_color((0, 0, 0, 0.8)))], blur=3, translate=(4, 4))
+    glow_paint = _color((1.0, 0.4, 0.8, 1.0))
+    glow = ngl.Effect2D(children=[text(bottom, stroke=ngl.Stroke2D(paint=glow_paint, width=6))], blur=6)
+    return _canvas(
+        cfg,
+        shadow,
+        text(top, fill=_color(_WHITE)),
+        glow,
+        text(bottom, fill=_color(_WHITE)),
+    )
+
+
 @test_render(keyframes=(0.1, 0.4, 0.7, 1.2), tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def text2d_effect_gather(cfg: ngl.SceneCfg):

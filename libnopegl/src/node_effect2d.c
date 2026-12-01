@@ -27,6 +27,7 @@
 
 #include "aabb.h"
 #include "blend_mode.h"
+#include "gaussian_blur.h"
 #include "image.h"
 #include "internal.h"
 #include "log.h"
@@ -81,6 +82,8 @@ struct effect2d_opts {
     float rect[4];
     float dilation;
     int crop;
+    struct ngl_node *blur_node;
+    float blur;
     struct ngl_node *mask_node;
     int mask_channel;
     struct ngli_node_darray mask_children;
@@ -135,6 +138,13 @@ struct effect2d_priv {
     struct rtt_ctx *rtt;
     struct image_resource *input_image;
     struct ngpu_rendertarget_layout layout;
+
+    /* Children blurred into blur_rtt, the blur created on its first use */
+    struct gaussian_blur *blur;
+    struct image_resource *blur_src;
+    struct rtt_ctx *blur_rtt;
+    bool blurred;
+
     float local_effect_margin;
     float rect[4];
     float effect_rect[4];
@@ -186,6 +196,13 @@ static const struct node_param effect2d_params[] = {
         .def_value = {.i32=1},
         .desc      = NGLI_DOCSTRING("crop offscreen rendering and compositing to the canvas plus the effect margin; "
                                     "disable to let shaders sample children outside the canvas"),
+    }, {
+        .key       = "blur",
+        .type      = NGLI_PARAM_TYPE_F32,
+        .offset    = OFFSET(blur_node),
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc      = NGLI_DOCSTRING("standard deviation in pixels of the Gaussian blurring the children before the "
+                                    "shaders, 0 for none; the bounds grow by 3 deviations around them"),
     }, {
         .key       = "translate",
         .type      = NGLI_PARAM_TYPE_VEC2,
@@ -614,6 +631,12 @@ static int effect2d_init(struct ngl_node *node)
     if (!s->input_image)
         return NGL_ERROR_MEMORY;
 
+    if (node->cls->id == NGL_NODE_EFFECT2D) {
+        s->blur_src = ngli_image_resource_create();
+        if (!s->blur_src)
+            return NGL_ERROR_MEMORY;
+    }
+
     s->layout.nb_colors = 1;
     s->layout.colors[0].format = NGPU_FORMAT_R8G8B8A8_UNORM;
 
@@ -970,7 +993,11 @@ fail:
     return ret;
 }
 
-static void set_input_coordinates(struct effect2d_priv *s, struct ngpu_ctx *gpu_ctx)
+/*
+ * The composite samples the children through the crop. Blurred, they are
+ * sampled by the blur, which writes them in the orientation of the composite.
+ */
+static void set_input_coordinates(struct effect2d_priv *s, struct ngpu_ctx *gpu_ctx, bool blurred)
 {
     const float w = s->rect[2];
     const float h = s->rect[3];
@@ -994,7 +1021,12 @@ static void set_input_coordinates(struct effect2d_priv *s, struct ngpu_ctx *gpu_
     struct ngli_mat4 memory, coordinates;
     ngpu_ctx_get_rendertarget_uvcoord_matrix(gpu_ctx, memory.m);
     ngli_mat4_mul(coordinates.m, memory.m, crop.m);
-    ngli_image_set_coordinates_matrix(ngli_rtt_get_image(s->rtt, 0), &coordinates);
+    if (blurred) {
+        ngli_image_set_coordinates_matrix(ngli_rtt_get_image(s->rtt, 0), &memory);
+        ngli_image_set_coordinates_matrix(ngli_rtt_get_image(s->blur_rtt, 0), &crop);
+    } else {
+        ngli_image_set_coordinates_matrix(ngli_rtt_get_image(s->rtt, 0), &coordinates);
+    }
     if (s->mask_rtt)
         ngli_image_set_coordinates_matrix(ngli_rtt_get_image(s->mask_rtt, 0), &coordinates);
 }
@@ -1014,6 +1046,39 @@ static void compute_bounds(struct ngl_node *node)
     s->node2d_info.effect_margin = ngli_node2d_scale_effect_margin(modelview_matrix, s->local_effect_margin);
 }
 
+/* Standard deviation of the blur, 0 for none */
+static float get_blur(const struct effect2d_opts *o)
+{
+    const float blur = *(const float *)ngli_node_get_data_ptr(o->blur_node, &o->blur);
+    return isfinite(blur) ? NGLI_MAX(blur, 0.f) : 0.f;
+}
+
+/* Blur the rendered children with the standard deviation of each axis in texels */
+static int blur_children(struct ngl_node *node, const float *sigma)
+{
+    struct effect2d_priv *s = node->priv_data;
+
+    if (!s->blur) {
+        struct gaussian_blur *blur = ngli_gaussian_blur_create(node->ctx);
+        if (!blur)
+            return NGL_ERROR_MEMORY;
+        const enum ngpu_format format = s->layout.colors[0].format;
+        int ret = ngli_gaussian_blur_init(blur, s->blur_src, NGPU_WRAP_CLAMP_TO_EDGE, format, format, 0);
+        if (ret < 0) {
+            ngli_gaussian_blur_freep(&blur);
+            return ret;
+        }
+        s->blur = blur;
+    }
+
+    const int32_t radius[] = {ngli_gaussian_blur_get_radius(sigma[0]), ngli_gaussian_blur_get_radius(sigma[1])};
+    int ret = ngli_gaussian_blur_set_kernels(s->blur, sigma, radius);
+    if (ret < 0)
+        return ret;
+    ngli_image_resource_set(s->blur_src, ngli_rtt_get_image(s->rtt, 0));
+    return ngli_gaussian_blur_draw(s->blur, s->blur_rtt);
+}
+
 static void effect2d_pre_draw(struct ngl_node *node)
 {
     struct ngl_ctx *ctx = node->ctx;
@@ -1024,6 +1089,7 @@ static void effect2d_pre_draw(struct ngl_node *node)
     static const struct ngli_mat4 id_matrix = {.m = NGLI_MAT4_IDENTITY};
 
     s->drawme = false;
+    s->blurred = false;
     s->node2d_info.aabb = NGLI_AABB_EMPTY;
     s->node2d_info.transform_matrix = id_matrix;
     s->node2d_info.screen_aabb = NGLI_AABB_EMPTY;
@@ -1101,10 +1167,11 @@ static void effect2d_pre_draw(struct ngl_node *node)
     NGLI_ALIGNED_VEC(bbox_max);
     ngli_aabb_get_min_max(&children_bbox, bbox_min, bbox_max);
 
-    /* Sanitize the dilation value */
+    /* Sanitize the dilation value, grown by the reach of the blur */
     if (!isfinite(o->dilation))
         return;
-    const float d = NGLI_MAX(o->dilation, 0.f);
+    const float blur = get_blur(o);
+    const float d = NGLI_MAX(o->dilation, 0.f) + ceilf(3.f * blur);
 
     s->local_effect_margin = children_effect_margin + d;
     float x0 = bbox_min[0] - d;
@@ -1180,7 +1247,10 @@ static void effect2d_pre_draw(struct ngl_node *node)
         if (ret < 0)
             return;
     }
-    set_input_coordinates(s, gpu_ctx);
+    const bool blurred = blur > 0.f && s->blur_src;
+    if (blurred && (ret = resize_rtt(&s->blur_rtt, s->input_image, ctx, w, h)) < 0)
+        return;
+    set_input_coordinates(s, gpu_ctx, blurred);
 
     /* Render the children into the RTT in the local 2D coordinates */
     ngli_node2d_apply_default_transform(ctx);
@@ -1199,6 +1269,14 @@ static void effect2d_pre_draw(struct ngl_node *node)
     }
 
     ngli_rtt_end(s->rtt);
+
+    if (blurred) {
+        const float sigma[] = {blur * scale_x, blur * scale_y};
+        ret = blur_children(node, sigma);
+        if (ret < 0)
+            LOG(ERROR, "could not blur %s (%d)", node->label, ret);
+        s->blurred = ret >= 0;
+    }
 
     /* Render the mask children into the mask RTT in local 2D coordinates */
     if (s->mask_rtt) {
@@ -1259,7 +1337,8 @@ static void effect2d_draw(struct ngl_node *node)
     struct effect2d_program *program = &s->programs.data[program_index];
     struct ngli_pipeline *pl = program->pipeline;
 
-    ngli_image_resource_set(s->input_image, s->rtt ? ngli_rtt_get_image(s->rtt, 0) : NULL);
+    struct rtt_ctx *input = s->blurred ? s->blur_rtt : s->rtt;
+    ngli_image_resource_set(s->input_image, input ? ngli_rtt_get_image(input, 0) : NULL);
     if (s->mask_image)
         ngli_image_resource_set(s->mask_image, s->mask_rtt ? ngli_rtt_get_image(s->mask_rtt, 0) : NULL);
 
@@ -1326,6 +1405,11 @@ static void effect2d_release(struct ngl_node *node)
     if (s->mask_image)
         ngli_image_resource_set(s->mask_image, NULL);
     ngli_rtt_freep(&s->mask_rtt);
+    if (s->blur)
+        ngli_gaussian_blur_release(s->blur);
+    if (s->blur_src)
+        ngli_image_resource_set(s->blur_src, NULL);
+    ngli_rtt_freep(&s->blur_rtt);
 }
 
 static void effect2d_unprepare(struct ngl_node *node)
@@ -1348,6 +1432,8 @@ static void effect2d_uninit(struct ngl_node *node)
     ngli_darray_reset(&s->programs);
     ngli_image_resource_unrefp(&s->input_image);
     ngli_image_resource_unrefp(&s->mask_image);
+    ngli_gaussian_blur_freep(&s->blur);
+    ngli_image_resource_unrefp(&s->blur_src);
 
     ngpu_block_desc_reset(&s->vert_block_desc);
     ngpu_block_desc_reset(&s->frag_block_desc);
