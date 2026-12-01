@@ -304,6 +304,25 @@ static int cmp_band_entry_desc(const void *a, const void *b)
     return 0;
 }
 
+/*
+ * Compute the second difference before translating to the fragment so
+ * rounding of the translated control points does not affect it.
+ *
+ * Snap small residuals from midpoint construction and cubic conversion.
+ * The tolerance is a heuristic, about 4*FLT_EPSILON for binary32, with no
+ * derived error bound. For FLT_EPSILON, see C11 draft N1570, 5.2.4.2.2:
+ * https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf#page=51
+ *
+ * The cutoff grows with distance from the origin and can discard real
+ * curvature. Since the shader keeps its linear coefficient, zeroing a
+ * also shifts the evaluated endpoint by -a.
+ */
+static float second_difference(float p0, float p1, float p2)
+{
+    const double a = (double)p0 - 2.0 * p1 + p2;
+    return fabs(a) <= 4.8e-7 * (fabs(p0) + fabs(p2)) ? 0.f : (float)a;
+}
+
 static int push_texel(struct slug_texel_darray *texels, float x, float y, float z, float w)
 {
     const struct ngli_vec4 v = {{x, y, z, w}};
@@ -380,8 +399,10 @@ static int finalize_fill_glyph(struct slug *s, struct glyph_entry *glyph, int32_
         ret = push_texel(&s->curve_texels, c->p1[0], c->p1[1], c->p2[0], c->p2[1]);
         if (ret < 0)
             return ret;
-        /* Texel 1: (p3.x, p3.y, 0, 0) */
-        ret = push_texel(&s->curve_texels, c->p3[0], c->p3[1], 0.f, 0.f);
+        /* Texel 1: (p3.x, p3.y, a.x, a.y), a the second difference */
+        ret = push_texel(&s->curve_texels, c->p3[0], c->p3[1],
+                         second_difference(c->p1[0], c->p2[0], c->p3[0]),
+                         second_difference(c->p1[1], c->p2[1], c->p3[1]));
         if (ret < 0)
             return ret;
         *curve_pos += 2;
