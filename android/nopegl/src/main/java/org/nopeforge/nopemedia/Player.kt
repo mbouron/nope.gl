@@ -24,6 +24,7 @@ package org.nopeforge.nopemedia
 import android.net.Uri
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.util.Log
 import android.view.Surface
 import org.nopeforge.Nope
@@ -33,116 +34,177 @@ import java.util.concurrent.TimeUnit
 class Player(
     private val uri: Uri,
     private val surface: Surface,
-) {
+    private val onError: ((Exception) -> Unit)? = null,
+) : AutoCloseable {
     private val lock = Any()
     var currentTime: Double = Double.MIN_VALUE
         get() = synchronized(lock) { field }
         private set
-    private var nativePtr: Long? = null
-    private val handler: Handler
-    private val handlerThread = HandlerThread("Player-${uri.hashCode()}").apply {
-        start()
-        handler = Handler(looper) { message ->
-            when (message.what) {
-                MSG_INIT -> onInit()
-                MSG_START -> onStart()
-                MSG_SEEK -> onSeek(message.obj as Double)
-                MSG_DRAW -> {
-                    val (time, latch) = message.obj as Pair<*, *>
-                    onDraw(time as Double, latch as CountDownLatch?)
-                }
-                MSG_STOP -> onStop()
-                MSG_RELEASE -> onRelease()
+
+    private var nativePtr = 0L
+
+    private var failed = false
+    private var released = false
+    private val pendingDraws = mutableSetOf<CountDownLatch>()
+
+    private val releaseLatch = CountDownLatch(1)
+
+    private val handlerThread = HandlerThread("Player-${uri.hashCode()}").apply { start() }
+    private val handler = Handler(handlerThread.looper) { message ->
+        when (message.what) {
+            MSG_INIT -> onInit()
+            MSG_START -> onStart()
+            MSG_SEEK -> onSeek(message.obj as Double)
+            MSG_DRAW -> {
+                val (time, latch) = message.obj as Pair<*, *>
+                onDraw(time as Double, latch as CountDownLatch?)
             }
-            true
+            MSG_STOP -> onStop()
+            MSG_RELEASE -> onRelease()
         }
-        init()
+        true
     }
 
-    private fun init() {
-        val message = handler.obtainMessage(MSG_INIT)
-        handler.sendMessage(message)
+    init {
+        send(MSG_INIT)
     }
 
     fun stop() {
-        handler.removeCallbacksAndMessages(null)
-        val message = handler.obtainMessage(MSG_STOP)
-        handler.sendMessage(message)
+        synchronized(lock) {
+            handler.removeMessages(MSG_START)
+            handler.removeMessages(MSG_SEEK)
+            dropPendingDraws()
+            send(MSG_STOP)
+        }
     }
 
     fun start() {
-        val message = handler.obtainMessage(MSG_START)
-        handler.sendMessage(message)
+        send(MSG_START)
     }
 
     fun seek(time: Double) {
-        handler.removeMessages(MSG_DRAW)
-        handler.removeMessages(MSG_SEEK)
-        val message = handler.obtainMessage(MSG_SEEK, time)
-        handler.sendMessage(message)
-    }
-
-    fun release() {
-        handler.removeCallbacksAndMessages(null)
-        val message = handler.obtainMessage(MSG_RELEASE)
-        handler.sendMessageAtFrontOfQueue(message)
+        synchronized(lock) {
+            handler.removeMessages(MSG_SEEK)
+            dropPendingDraws()
+            send(MSG_SEEK, time)
+        }
     }
 
     fun draw(time: Double, blocking: Boolean) {
         val latch = if (blocking) CountDownLatch(1) else null
-        val message = handler.obtainMessage(MSG_DRAW, Pair(time, latch))
-        handler.sendMessage(message)
+        synchronized(lock) {
+            if (failed)
+                return
+            latch?.let { pendingDraws += it }
+            if (!send(MSG_DRAW, Pair(time, latch))) {
+                latch?.let { pendingDraws -= it }
+                return
+            }
+        }
         latch?.await(DRAW_TIMEOUT_IN_MS, TimeUnit.MILLISECONDS)
     }
 
+    fun release() {
+        val onPlayerThread = Looper.myLooper() == handler.looper
+        synchronized(lock) {
+            if (!released) {
+                released = true
+                handler.removeCallbacksAndMessages(null)
+                dropPendingDraws()
+                if (!onPlayerThread && !handler.sendMessageAtFrontOfQueue(handler.obtainMessage(MSG_RELEASE)))
+                    releaseLatch.countDown()
+            }
+        }
+        if (onPlayerThread)
+            onRelease()
+        else
+            releaseLatch.await()
+    }
+
+    override fun close() = release()
+
+    private fun send(what: Int, obj: Any? = null): Boolean = synchronized(lock) {
+        !released && handler.sendMessage(handler.obtainMessage(what, obj))
+    }
+
+    private fun dropPendingDraws() {
+        handler.removeMessages(MSG_DRAW)
+        pendingDraws.forEach { it.countDown() }
+        pendingDraws.clear()
+    }
+
+    private val isReady: Boolean
+        get() = nativePtr != 0L && !synchronized(lock) { failed }
+
+    private fun fail(message: String) {
+        Log.e(TAG, message)
+        synchronized(lock) {
+            failed = true
+            dropPendingDraws()
+        }
+        onError?.invoke(IllegalStateException(message))
+    }
+
     private fun onInit() {
-        nativePtr = nativeInit(uri.toString(), surface)
-        require(nativePtr != 0L) { "Failed to initialize player" }
+        val ptr = nativeCreate()
+        if (ptr == 0L) {
+            fail("Failed to allocate player")
+            return
+        }
+        val ret = nativeInit(ptr, uri.toString(), surface)
+        if (ret < 0) {
+            nativeRelease(ptr)
+            fail("Failed to initialize player (error $ret)")
+            return
+        }
+        nativePtr = ptr
     }
 
     private fun onStop() {
-        nativePtr?.let { context ->
-            nativeStop(context)
-        }
+        if (isReady)
+            nativeStop(nativePtr)
     }
 
     private fun onStart() {
-        nativePtr?.let { context ->
-            val code = nativeStart(context)
-            require(code == 0) { "Failed to start player" }
-        }
+        if (!isReady)
+            return
+        val ret = nativeStart(nativePtr)
+        if (ret < 0)
+            fail("Failed to start player (error $ret)")
     }
 
     private fun onSeek(position: Double) {
-        nativePtr?.let { context ->
-            val code = nativeSeek(context, position)
-            if (code != 0) {
-                Log.w("Player", "Failed to seek to $position")
-            }
-        }
+        if (!isReady)
+            return
+        val ret = nativeSeek(nativePtr, position)
+        if (ret < 0)
+            Log.w(TAG, "Failed to seek to $position (error $ret)")
     }
 
     private fun onDraw(time: Double, latch: CountDownLatch?) {
-        nativePtr?.let { context ->
-            val code = nativeDraw(context, time)
-            if (code == 0) {
+        latch?.let { synchronized(lock) { pendingDraws -= it } }
+        try {
+            if (isReady && nativeDraw(nativePtr, time) == 0) {
                 synchronized(lock) {
                     currentTime = time
                 }
             }
+        } finally {
             latch?.countDown()
         }
     }
 
     private fun onRelease() {
-        nativePtr?.let { context ->
-            nativePtr = null
-            nativeRelease(context)
+        if (nativePtr != 0L) {
+            nativeRelease(nativePtr)
+            nativePtr = 0L
         }
         handlerThread.quit()
+        releaseLatch.countDown()
     }
 
-    private external fun nativeInit(url: String, surface: Surface): Long
+    private external fun nativeCreate(): Long
+    private external fun nativeInit(ptr: Long, url: String, surface: Surface): Int
     private external fun nativeStop(ptr: Long)
     private external fun nativeStart(ptr: Long): Int
     private external fun nativeSeek(ptr: Long, position: Double): Int
@@ -154,6 +216,7 @@ class Player(
             Nope.load()
         }
 
+        private const val TAG = "Player"
         private const val MSG_INIT = 0x01
         private const val MSG_START = 0x02
         private const val MSG_SEEK = 0x03

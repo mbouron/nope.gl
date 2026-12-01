@@ -601,28 +601,34 @@ static int player_draw_frame(struct player *s, double t)
     return renderer_draw(&s->renderer, &frame);
 }
 
-JNIEXPORT jlong JNICALL Java_org_nopeforge_nopemedia_Player_nativeInit(JNIEnv *env,
-                                                                    jclass clazz,
-                                                                    jstring filename_,
-                                                                    jobject surface)
+JNIEXPORT jlong JNICALL Java_org_nopeforge_nopemedia_Player_nativeCreate(JNIEnv *env, jclass clazz)
 {
     /* Matrices need 16-byte alignment, which malloc() does not guarantee on 32-bit Android */
     struct player *player = aligned_alloc(_Alignof(struct player), sizeof(*player));
     if (!player)
         return 0;
+    memset(player, 0, sizeof(*player));
+
+    return (jlong)(uintptr_t)player;
+}
+
+JNIEXPORT jint JNICALL Java_org_nopeforge_nopemedia_Player_nativeInit(JNIEnv *env,
+                                                                   jclass clazz,
+                                                                   jlong ptr,
+                                                                   jstring filename_,
+                                                                   jobject surface)
+{
+    struct player *player = (struct player *)(uintptr_t)ptr;
 
     const char *filename = (*env)->GetStringUTFChars(env, filename_, 0);
     CHECK(filename != NULL);
 
     int ret = player_init(player, env, filename, surface);
     (*env)->ReleaseStringUTFChars(env, filename_, filename);
-    if (ret < 0) {
+    if (ret < 0)
         player_reset(player);
-        free(player);
-        return 0;
-    }
 
-    return (jlong)(uintptr_t)player;
+    return ret;
 }
 
 JNIEXPORT void JNICALL Java_org_nopeforge_nopemedia_Player_nativeStop(JNIEnv *env, jclass clazz, jlong ptr)
