@@ -634,6 +634,10 @@ static int egl_resize(struct glcontext *ctx, uint32_t width, uint32_t height)
 #if defined(TARGET_ANDROID)
     const int w_width = ANativeWindow_getWidth(egl->native_window);
     const int w_height = ANativeWindow_getHeight(egl->native_window);
+    if (w_width < 0 || w_height < 0) {
+        LOG(ERROR, "could not get the native window size: %dx%d", w_width, w_height);
+        return NGPU_ERROR_EXTERNAL;
+    }
     GLint format;
     eglGetConfigAttrib(egl->display, egl->config, EGL_NATIVE_VISUAL_ID, &format);
     /* Resize the native window buffers to the native window size. This
@@ -654,6 +658,10 @@ static int egl_resize(struct glcontext *ctx, uint32_t width, uint32_t height)
     if (!eglQuerySurface(egl->display, egl->surface, EGL_WIDTH, &cur_width) ||
         !eglQuerySurface(egl->display, egl->surface, EGL_HEIGHT, &cur_height)) {
         LOG(ERROR, "could not query surface dimensions: %s", ngpu_eglGetErrorStr());
+        return NGPU_ERROR_EXTERNAL;
+    }
+    if (cur_width < 0 || cur_height < 0) {
+        LOG(ERROR, "invalid surface dimensions: %dx%d", cur_width, cur_height);
         return NGPU_ERROR_EXTERNAL;
     }
     ctx->width = (uint32_t)cur_width;
