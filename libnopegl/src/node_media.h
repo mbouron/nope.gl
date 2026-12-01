@@ -44,6 +44,7 @@ struct release_job {
 struct media_priv {
     struct nmd_ctx *player;
     struct nmd_frame *frame;
+    int last_frame_ret;
     double start_time;
     double end_time;
     double duration;
