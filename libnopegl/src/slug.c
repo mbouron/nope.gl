@@ -291,6 +291,8 @@ struct band_entry {
     float sort_key; /* max-x for h-bands, max-y for v-bands */
 };
 
+NGLI_DECLARE_DARRAY_WITH_NAME(band_entry_darray, struct band_entry);
+
 static int cmp_band_entry_desc(const void *a, const void *b)
 {
     const struct band_entry *ea = a;
@@ -363,194 +365,193 @@ static int upload_texture(struct slug *s, struct slug_texel_darray *texels, stru
     return ngpu_texture_upload_with_params(*texturep, (const uint8_t *)texels->data, &transfer_params);
 }
 
-static int finalize_internal(struct slug *s)
+static int finalize_fill_glyph(struct slug *s, struct glyph_entry *glyph, int32_t *curve_pos, int32_t *band_pos,
+                               struct band_entry_darray *band_entries)
 {
-    int ret = 0;
+    int ret;
+    const struct curve *curves = glyph->curves.data;
+    const size_t nb_curves = glyph->curves.count;
 
-    const size_t nb_glyphs = s->glyphs.count;
-
-    int32_t curve_pos = 0;
-    int32_t band_pos = 0;
-
-    NGLI_DARRAY(struct band_entry) band_entries = {0};
-
-    for (size_t g = 0; g < nb_glyphs; g++) {
-        struct glyph_entry *glyph = &s->glyphs.data[g];
-        const struct curve *curves = glyph->curves.data;
-        const size_t nb_curves = glyph->curves.count;
-
-        /* Write all curves for this glyph to the curve texture */
-        const int32_t glyph_curve_start = curve_pos;
-        for (size_t i = 0; i < nb_curves; i++) {
-            const struct curve *c = &curves[i];
-            /* Texel 0: (p1.x, p1.y, p2.x, p2.y) */
-            ret = push_texel(&s->curve_texels, c->p1[0], c->p1[1], c->p2[0], c->p2[1]);
-            if (ret < 0)
-                goto end;
-            /* Texel 1: (p3.x, p3.y, 0, 0) */
-            ret = push_texel(&s->curve_texels, c->p3[0], c->p3[1], 0.f, 0.f);
-            if (ret < 0)
-                goto end;
-            curve_pos += 2;
-        }
-
-        /* Compute band counts */
-        const float bx0 = glyph->data.em_bounds[0];
-        const float by0 = glyph->data.em_bounds[1];
-        const float bx1 = glyph->data.em_bounds[2];
-        const float by1 = glyph->data.em_bounds[3];
-        const float em_w = bx1 - bx0;
-        const float em_h = by1 - by0;
-
-        int32_t nb_hbands, nb_vbands;
-        if (nb_curves == 0) {
-            nb_hbands = 1;
-            nb_vbands = 1;
-        } else {
-            const int32_t n = (int32_t)ceilf(sqrtf((float)nb_curves));
-            nb_hbands = NGLI_CLAMP(n, 1, 255);
-            nb_vbands = NGLI_CLAMP(n, 1, 255);
-        }
-
-        /* Record glyph location in band texture */
-        ret = ensure_band_texels_in_row(s, &band_pos, nb_hbands + nb_vbands);
+    /* Write all curves for this glyph to the curve texture */
+    const int32_t glyph_curve_start = *curve_pos;
+    for (size_t i = 0; i < nb_curves; i++) {
+        const struct curve *c = &curves[i];
+        /* Texel 0: (p1.x, p1.y, p2.x, p2.y) */
+        ret = push_texel(&s->curve_texels, c->p1[0], c->p1[1], c->p2[0], c->p2[1]);
         if (ret < 0)
-            goto end;
-        glyph->data.glyph_loc[0] = band_pos % NGLI_SLUG_BAND_TEX_WIDTH;
-        glyph->data.glyph_loc[1] = band_pos / NGLI_SLUG_BAND_TEX_WIDTH;
-        glyph->data.band_max[0] = nb_hbands - 1;
-        glyph->data.band_max[1] = nb_vbands - 1;
+            return ret;
+        /* Texel 1: (p3.x, p3.y, 0, 0) */
+        ret = push_texel(&s->curve_texels, c->p3[0], c->p3[1], 0.f, 0.f);
+        if (ret < 0)
+            return ret;
+        *curve_pos += 2;
+    }
 
-        /* Band transform: maps em-space coord to band index */
-        if (em_w > 0.f)
-            glyph->data.band_transform[0] = (float)nb_vbands / em_w;
-        else
-            glyph->data.band_transform[0] = 0.f;
-        if (em_h > 0.f)
-            glyph->data.band_transform[1] = (float)nb_hbands / em_h;
-        else
-            glyph->data.band_transform[1] = 0.f;
-        glyph->data.band_transform[2] = -bx0 * glyph->data.band_transform[0];
-        glyph->data.band_transform[3] = -by0 * glyph->data.band_transform[1];
+    /* Compute band counts */
+    const float bx0 = glyph->data.em_bounds[0];
+    const float by0 = glyph->data.em_bounds[1];
+    const float bx1 = glyph->data.em_bounds[2];
+    const float by1 = glyph->data.em_bounds[3];
+    const float em_w = bx1 - bx0;
+    const float em_h = by1 - by0;
 
-        /*
-         * Build horizontal bands.
-         * For h-bands, we divide the y-axis into nb_hbands slices.
-         * A curve intersects band j if its y-extent overlaps band j's y-range.
-         * Curves within each band are sorted by descending max-x.
-         */
+    int32_t nb_hbands, nb_vbands;
+    if (nb_curves == 0) {
+        nb_hbands = 1;
+        nb_vbands = 1;
+    } else {
+        const int32_t n = (int32_t)ceilf(sqrtf((float)nb_curves));
+        nb_hbands = NGLI_CLAMP(n, 1, 255);
+        nb_vbands = NGLI_CLAMP(n, 1, 255);
+    }
 
-        /* Reserve space for band headers (nb_hbands + nb_vbands entries) */
-        const int32_t header_start = band_pos;
-        for (int32_t j = 0; j < nb_hbands + nb_vbands; j++) {
-            ret = push_texel(&s->band_texels, 0.f, 0.f, 0.f, 0.f);
-            if (ret < 0)
-                goto end;
-            band_pos++;
-        }
+    /* Record glyph location in band texture */
+    ret = ensure_band_texels_in_row(s, band_pos, nb_hbands + nb_vbands);
+    if (ret < 0)
+        return ret;
+    glyph->data.glyph_loc[0] = *band_pos % NGLI_SLUG_BAND_TEX_WIDTH;
+    glyph->data.glyph_loc[1] = *band_pos / NGLI_SLUG_BAND_TEX_WIDTH;
+    glyph->data.band_max[0] = nb_hbands - 1;
+    glyph->data.band_max[1] = nb_vbands - 1;
 
-        /* Build h-bands */
-        for (int32_t j = 0; j < nb_hbands; j++) {
-            const float band_y0 = by0 + em_h * (float)j / (float)nb_hbands;
-            const float band_y1 = by0 + em_h * (float)(j + 1) / (float)nb_hbands;
+    /* Band transform: maps em-space coord to band index */
+    if (em_w > 0.f)
+        glyph->data.band_transform[0] = (float)nb_vbands / em_w;
+    else
+        glyph->data.band_transform[0] = 0.f;
+    if (em_h > 0.f)
+        glyph->data.band_transform[1] = (float)nb_hbands / em_h;
+    else
+        glyph->data.band_transform[1] = 0.f;
+    glyph->data.band_transform[2] = -bx0 * glyph->data.band_transform[0];
+    glyph->data.band_transform[3] = -by0 * glyph->data.band_transform[1];
 
-            ngli_darray_clear(&band_entries);
-            for (size_t ci = 0; ci < nb_curves; ci++) {
-                const struct curve *c = &curves[ci];
-                const float min_y = NGLI_MIN(NGLI_MIN(c->p1[1], c->p2[1]), c->p3[1]);
-                const float max_y = NGLI_MAX(NGLI_MAX(c->p1[1], c->p2[1]), c->p3[1]);
-                if (max_y >= band_y0 && min_y <= band_y1) {
-                    const float max_x = NGLI_MAX(NGLI_MAX(c->p1[0], c->p2[0]), c->p3[0]);
-                    const struct band_entry e = {.curve_index = (int32_t)ci, .sort_key = max_x};
-                    if (ngli_darray_try_push(&band_entries, e) < 0) {
-                        ret = NGL_ERROR_MEMORY;
-                        goto end;
-                    }
-                }
-            }
+    /*
+     * Build horizontal bands.
+     * For h-bands, we divide the y-axis into nb_hbands slices.
+     * A curve intersects band j if its y-extent overlaps band j's y-range.
+     * Curves within each band are sorted by descending max-x.
+     */
 
-            /* Sort by descending max-x */
-            const size_t nb_entries = band_entries.count;
-            if (nb_entries > 1)
-                qsort(band_entries.data, nb_entries, sizeof(*band_entries.data), cmp_band_entry_desc);
+    /* Reserve space for band headers (nb_hbands + nb_vbands entries) */
+    const int32_t header_start = *band_pos;
+    for (int32_t j = 0; j < nb_hbands + nb_vbands; j++) {
+        ret = push_texel(&s->band_texels, 0.f, 0.f, 0.f, 0.f);
+        if (ret < 0)
+            return ret;
+        (*band_pos)++;
+    }
 
-            /* Write band header: (count, offset_to_curve_list, 0, 0) */
-            ret = ensure_band_texels_in_row(s, &band_pos, (int32_t)nb_entries);
-            if (ret < 0)
-                goto end;
-            const int32_t offset = band_pos - header_start;
-            float *header = (float *)s->band_texels.data + (size_t)(header_start + j) * 4;
-            header[0] = (float)nb_entries;
-            header[1] = (float)offset;
+    /* Build h-bands */
+    for (int32_t j = 0; j < nb_hbands; j++) {
+        const float band_y0 = by0 + em_h * (float)j / (float)nb_hbands;
+        const float band_y1 = by0 + em_h * (float)(j + 1) / (float)nb_hbands;
 
-            /* Write curve locations for this band */
-            for (size_t ei = 0; ei < nb_entries; ei++) {
-                const int32_t ci = band_entries.data[ei].curve_index;
-                const int32_t curve_texel = glyph_curve_start + ci * 2;
-                const int32_t cx = curve_texel % NGLI_SLUG_BAND_TEX_WIDTH;
-                const int32_t cy = curve_texel / NGLI_SLUG_BAND_TEX_WIDTH;
-                ret = push_texel(&s->band_texels, (float)cx, (float)cy, 0.f, 0.f);
-                if (ret < 0)
-                    goto end;
-                band_pos++;
-            }
-        }
-
-        /* Build v-bands */
-        for (int32_t j = 0; j < nb_vbands; j++) {
-            const float band_x0 = bx0 + em_w * (float)j / (float)nb_vbands;
-            const float band_x1 = bx0 + em_w * (float)(j + 1) / (float)nb_vbands;
-
-            ngli_darray_clear(&band_entries);
-            for (size_t ci = 0; ci < nb_curves; ci++) {
-                const struct curve *c = &curves[ci];
-                const float min_x = NGLI_MIN(NGLI_MIN(c->p1[0], c->p2[0]), c->p3[0]);
+        ngli_darray_clear(band_entries);
+        for (size_t ci = 0; ci < nb_curves; ci++) {
+            const struct curve *c = &curves[ci];
+            const float min_y = NGLI_MIN(NGLI_MIN(c->p1[1], c->p2[1]), c->p3[1]);
+            const float max_y = NGLI_MAX(NGLI_MAX(c->p1[1], c->p2[1]), c->p3[1]);
+            if (max_y >= band_y0 && min_y <= band_y1) {
                 const float max_x = NGLI_MAX(NGLI_MAX(c->p1[0], c->p2[0]), c->p3[0]);
-                if (max_x >= band_x0 && min_x <= band_x1) {
-                    const float max_y = NGLI_MAX(NGLI_MAX(c->p1[1], c->p2[1]), c->p3[1]);
-                    const struct band_entry e = {.curve_index = (int32_t)ci, .sort_key = max_y};
-                    if (ngli_darray_try_push(&band_entries, e) < 0) {
-                        ret = NGL_ERROR_MEMORY;
-                        goto end;
-                    }
-                }
+                const struct band_entry e = {.curve_index = (int32_t)ci, .sort_key = max_x};
+                if (ngli_darray_try_push(band_entries, e) < 0)
+                    return NGL_ERROR_MEMORY;
             }
+        }
 
-            const size_t nb_entries = band_entries.count;
-            if (nb_entries > 1)
-                qsort(band_entries.data, nb_entries, sizeof(*band_entries.data), cmp_band_entry_desc);
+        /* Sort by descending max-x */
+        const size_t nb_entries = band_entries->count;
+        if (nb_entries > 1)
+            qsort(band_entries->data, nb_entries, sizeof(*band_entries->data), cmp_band_entry_desc);
 
-            /* Write band header at offset nb_hbands + j from glyph start */
-            ret = ensure_band_texels_in_row(s, &band_pos, (int32_t)nb_entries);
+        /* Write band header: (count, offset_to_curve_list, 0, 0) */
+        ret = ensure_band_texels_in_row(s, band_pos, (int32_t)nb_entries);
+        if (ret < 0)
+            return ret;
+        const int32_t offset = *band_pos - header_start;
+        float *header = (float *)s->band_texels.data + (size_t)(header_start + j) * 4;
+        header[0] = (float)nb_entries;
+        header[1] = (float)offset;
+
+        /* Write curve locations for this band */
+        for (size_t ei = 0; ei < nb_entries; ei++) {
+            const int32_t ci = band_entries->data[ei].curve_index;
+            const int32_t curve_texel = glyph_curve_start + ci * 2;
+            const int32_t cx = curve_texel % NGLI_SLUG_BAND_TEX_WIDTH;
+            const int32_t cy = curve_texel / NGLI_SLUG_BAND_TEX_WIDTH;
+            ret = push_texel(&s->band_texels, (float)cx, (float)cy, 0.f, 0.f);
             if (ret < 0)
-                goto end;
-            const int32_t offset = band_pos - header_start;
-            float *header = (float *)s->band_texels.data + (size_t)(header_start + nb_hbands + j) * 4;
-            header[0] = (float)nb_entries;
-            header[1] = (float)offset;
-
-            for (size_t ei = 0; ei < nb_entries; ei++) {
-                const int32_t ci = band_entries.data[ei].curve_index;
-                const int32_t curve_texel = glyph_curve_start + ci * 2;
-                const int32_t cx = curve_texel % NGLI_SLUG_BAND_TEX_WIDTH;
-                const int32_t cy = curve_texel / NGLI_SLUG_BAND_TEX_WIDTH;
-                ret = push_texel(&s->band_texels, (float)cx, (float)cy, 0.f, 0.f);
-                if (ret < 0)
-                    goto end;
-                band_pos++;
-            }
+                return ret;
+            (*band_pos)++;
         }
     }
 
+    /* Build v-bands */
+    for (int32_t j = 0; j < nb_vbands; j++) {
+        const float band_x0 = bx0 + em_w * (float)j / (float)nb_vbands;
+        const float band_x1 = bx0 + em_w * (float)(j + 1) / (float)nb_vbands;
+
+        ngli_darray_clear(band_entries);
+        for (size_t ci = 0; ci < nb_curves; ci++) {
+            const struct curve *c = &curves[ci];
+            const float min_x = NGLI_MIN(NGLI_MIN(c->p1[0], c->p2[0]), c->p3[0]);
+            const float max_x = NGLI_MAX(NGLI_MAX(c->p1[0], c->p2[0]), c->p3[0]);
+            if (max_x >= band_x0 && min_x <= band_x1) {
+                const float max_y = NGLI_MAX(NGLI_MAX(c->p1[1], c->p2[1]), c->p3[1]);
+                const struct band_entry e = {.curve_index = (int32_t)ci, .sort_key = max_y};
+                if (ngli_darray_try_push(band_entries, e) < 0)
+                    return NGL_ERROR_MEMORY;
+            }
+        }
+
+        const size_t nb_entries = band_entries->count;
+        if (nb_entries > 1)
+            qsort(band_entries->data, nb_entries, sizeof(*band_entries->data), cmp_band_entry_desc);
+
+        /* Write band header at offset nb_hbands + j from glyph start */
+        ret = ensure_band_texels_in_row(s, band_pos, (int32_t)nb_entries);
+        if (ret < 0)
+            return ret;
+        const int32_t offset = *band_pos - header_start;
+        float *header = (float *)s->band_texels.data + (size_t)(header_start + nb_hbands + j) * 4;
+        header[0] = (float)nb_entries;
+        header[1] = (float)offset;
+
+        for (size_t ei = 0; ei < nb_entries; ei++) {
+            const int32_t ci = band_entries->data[ei].curve_index;
+            const int32_t curve_texel = glyph_curve_start + ci * 2;
+            const int32_t cx = curve_texel % NGLI_SLUG_BAND_TEX_WIDTH;
+            const int32_t cy = curve_texel / NGLI_SLUG_BAND_TEX_WIDTH;
+            ret = push_texel(&s->band_texels, (float)cx, (float)cy, 0.f, 0.f);
+            if (ret < 0)
+                return ret;
+            (*band_pos)++;
+        }
+    }
+    return 0;
+}
+
+static int finalize_internal(struct slug *s)
+{
+    int32_t curve_pos = 0;
+    int32_t band_pos = 0;
+    struct band_entry_darray band_entries = {0};
+
+    int ret = 0;
+    for (size_t g = 0; g < s->glyphs.count && ret >= 0; g++) {
+        struct glyph_entry *glyph = &s->glyphs.data[g];
+        ret = finalize_fill_glyph(s, glyph, &curve_pos, &band_pos, &band_entries);
+    }
+    ngli_darray_reset(&band_entries);
+    if (ret < 0)
+        return ret;
+
     ret = upload_texture(s, &s->curve_texels, &s->curve_texture);
     if (ret < 0)
-        goto end;
+        return ret;
 
-    ret = upload_texture(s, &s->band_texels, &s->band_texture);
-
-end:
-    ngli_darray_reset(&band_entries);
-    return ret;
+    return upload_texture(s, &s->band_texels, &s->band_texture);
 }
 
 int ngli_slug_finalize(struct slug *s)
