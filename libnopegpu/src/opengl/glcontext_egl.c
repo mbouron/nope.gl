@@ -688,8 +688,12 @@ static void egl_swap_buffers(struct glcontext *ctx)
 {
     struct egl_priv *egl = ctx->priv_data;
 
-    if (!ctx->offscreen)
-        eglSwapBuffers(egl->display, egl->surface);
+    if (ctx->offscreen)
+        return;
+
+    EGLBoolean ret = eglSwapBuffers(egl->display, egl->surface);
+    if (!ret)
+        LOG(ERROR, "could not swap buffers: %s", ngpu_eglGetErrorStr());
 }
 
 static int egl_set_swap_interval(struct glcontext *ctx, int interval)
