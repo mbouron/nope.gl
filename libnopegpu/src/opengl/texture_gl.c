@@ -38,6 +38,8 @@
 #if defined(TARGET_ANDROID)
 #include <android/hardware_buffer.h>
 #include <android/hardware_buffer_jni.h>
+#include <errno.h>
+#include <poll.h>
 #include <unistd.h>
 
 #include "egl.h"
@@ -445,13 +447,33 @@ static int texture_import_dma_buf(struct ngpu_texture *s)
 #endif
 }
 
+#if defined(TARGET_ANDROID)
+static int wait_sync_file_cpu(int fence_fd)
+{
+    struct pollfd pfd = {.fd = fence_fd, .events = POLLIN};
+    int ret;
+    do {
+        ret = poll(&pfd, 1, -1);
+    } while (ret < 0 && (errno == EINTR || errno == EAGAIN));
+    if (ret < 0) {
+        LOG(ERROR, "could not wait for the fence (fd=%d)", fence_fd);
+        return NGPU_ERROR_EXTERNAL;
+    }
+
+    if (pfd.revents & (POLLERR | POLLNVAL)) {
+        LOG(ERROR, "invalid fence (fd=%d)", fence_fd);
+        return NGPU_ERROR_EXTERNAL;
+    }
+
+    return 0;
+}
+#endif
+
 static int wait_sync_file(struct glcontext *gl, int fence_fd)
 {
 #if defined(TARGET_ANDROID)
-    if (!NGPU_HAS_ALL_FLAGS(gl->features, NGPU_FEATURE_GL_EGL_ANDROID_NATIVE_FENCE_SYNC)) {
-        LOG(ERROR, "fence import is not supported");
-        return NGPU_ERROR_GRAPHICS_UNSUPPORTED;
-    }
+    if (!NGPU_HAS_ALL_FLAGS(gl->features, NGPU_FEATURE_GL_EGL_ANDROID_NATIVE_FENCE_SYNC))
+        return wait_sync_file_cpu(fence_fd);
 
     const int fd = dup(fence_fd);
     if (fd == -1) {
