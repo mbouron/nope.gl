@@ -189,10 +189,14 @@ vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool need
     float xcov = 0.0;
     float xwgt = 0.0;
 
-    /* Horizontal band — coverage */
+    /*
+     * Cast left below the band split, right otherwise. Each list starts
+     * with the farthest curves so traversal can stop past the fragment.
+     */
     vec4 hbandData = texelFetch(band_tex, ivec2(glyphLoc.x + bandIndex.y, glyphLoc.y), 0);
     int hcount = int(hbandData.x);
-    ivec2 hbandLoc = CalcBandLoc(glyphLoc, int(hbandData.y));
+    bool hstart = renderCoord.x < hbandData.w;
+    ivec2 hbandLoc = CalcBandLoc(glyphLoc, int(hstart ? hbandData.z : hbandData.y));
 
     for (int curveIndex = 0; curveIndex < hcount; curveIndex++)
     {
@@ -203,34 +207,44 @@ vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool need
         vec4 t1 = texelFetch(curve_tex, ivec2(curveLoc.x + 1, curveLoc.y), 0);
         vec2 p3 = t1.xy - renderCoord;
 
-        if (max(max(p12.x, p12.z), p3.x) * pixelsPerEm.x < -0.5) break;
+        if (hstart ? min(min(p12.x, p12.z), p3.x) * pixelsPerEm.x > 0.5
+                   : max(max(p12.x, p12.z), p3.x) * pixelsPerEm.x < -0.5)
+            break;
 
         uint code = CalcRootCode(p12.y, p12.w, p3.y);
         if (code != 0U)
         {
             vec2 r = SolveHorizPoly(p12, t1.zw) * pixelsPerEm.x;
+            vec2 cov = clamp(hstart ? 0.5 - r : r + 0.5, 0.0, 1.0);
 
             if ((code & 1U) != 0U)
             {
-                xcov += clamp(r.x + 0.5, 0.0, 1.0);
+                xcov += cov.x;
                 xwgt = max(xwgt, clamp(1.0 - abs(r.x) * 2.0, 0.0, 1.0));
             }
 
             if (code > 1U)
             {
-                xcov -= clamp(r.y + 0.5, 0.0, 1.0);
+                xcov -= cov.y;
                 xwgt = max(xwgt, clamp(1.0 - abs(r.y) * 2.0, 0.0, 1.0));
             }
         }
     }
 
+    /*
+     * Reversing the ray reverses the winding contribution of a closed contour.
+     */
+    if (hstart)
+        xcov = -xcov;
+
     float ycov = 0.0;
     float ywgt = 0.0;
 
-    /* Vertical band — coverage */
+    /* Apply the same choice along the vertical ray */
     vec4 vbandData = texelFetch(band_tex, ivec2(glyphLoc.x + bandMax.y + 1 + bandIndex.x, glyphLoc.y), 0);
     int vcount = int(vbandData.x);
-    ivec2 vbandLoc = CalcBandLoc(glyphLoc, int(vbandData.y));
+    bool vstart = renderCoord.y < vbandData.w;
+    ivec2 vbandLoc = CalcBandLoc(glyphLoc, int(vstart ? vbandData.z : vbandData.y));
 
     for (int curveIndex = 0; curveIndex < vcount; curveIndex++)
     {
@@ -241,26 +255,32 @@ vec2 SlugRender(vec2 renderCoord, vec4 bandTransform, ivec4 glyphData, bool need
         vec4 t1 = texelFetch(curve_tex, ivec2(curveLoc.x + 1, curveLoc.y), 0);
         vec2 p3 = t1.xy - renderCoord;
 
-        if (max(max(p12.y, p12.w), p3.y) * pixelsPerEm.y < -0.5) break;
+        if (vstart ? min(min(p12.y, p12.w), p3.y) * pixelsPerEm.y > 0.5
+                   : max(max(p12.y, p12.w), p3.y) * pixelsPerEm.y < -0.5)
+            break;
 
         uint code = CalcRootCode(p12.x, p12.z, p3.x);
         if (code != 0U)
         {
             vec2 r = SolveVertPoly(p12, t1.zw) * pixelsPerEm.y;
+            vec2 cov = clamp(vstart ? 0.5 - r : r + 0.5, 0.0, 1.0);
 
             if ((code & 1U) != 0U)
             {
-                ycov -= clamp(r.x + 0.5, 0.0, 1.0);
+                ycov -= cov.x;
                 ywgt = max(ywgt, clamp(1.0 - abs(r.x) * 2.0, 0.0, 1.0));
             }
 
             if (code > 1U)
             {
-                ycov += clamp(r.y + 0.5, 0.0, 1.0);
+                ycov += cov.y;
                 ywgt = max(ywgt, clamp(1.0 - abs(r.y) * 2.0, 0.0, 1.0));
             }
         }
     }
+
+    if (vstart)
+        ycov = -ycov;
 
     float coverage = CalcCoverage(xcov, ycov, xwgt, ywgt);
 
