@@ -108,6 +108,9 @@ struct text2deffect_opts {
     struct ngl_node *translate_node;
     float translate[2];
     int32_t translate_unit;
+    struct ngl_node *gather_node;
+    float gather[2];
+    float gather_point[2];
     struct ngl_node *scale_node;
     float scale[2];
     struct ngl_node *rotation_node;
@@ -228,6 +231,22 @@ static const struct node_param text2deffect_params[] = {
         .desc      = NGLI_DOCSTRING("unit of translate"),
     },
     {
+        .key        = "gather",
+        .type       = NGLI_PARAM_TYPE_VEC2,
+        .offset     = OFFSET(gather_node),
+        .flags      = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .node_types = (const uint32_t[]){NGL_NODE_ANIMATEDVEC2, NGLI_NODE_NONE},
+        .desc       = NGLI_DOCSTRING("fractions (x, y) of the way from where they rest to gather_point the "
+                                     "anchors of the parts move: 0 leaves them, 1 brings them all to the point"),
+    },
+    {
+        .key    = "gather_point",
+        .type   = NGLI_PARAM_TYPE_VEC2,
+        .offset = OFFSET(gather_point),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc   = NGLI_DOCSTRING("point the parts gather to, in pixels in the local space of the text"),
+    },
+    {
         .key        = "scale",
         .type       = NGLI_PARAM_TYPE_VEC2,
         .offset     = OFFSET(scale_node),
@@ -257,9 +276,9 @@ static const struct node_param text2deffect_params[] = {
         .type   = NGLI_PARAM_TYPE_VEC2,
         .offset = OFFSET(anchor),
         .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
-        .desc   = NGLI_DOCSTRING("pivot of the scale and rotation, offset from the origin of the parts in "
-                                 "fractions of their box size; the origin is the horizontal center of a "
-                                 "part on its baseline, the center of the whole text"),
+        .desc   = NGLI_DOCSTRING("pivot of the scale and rotation, and point gather moves, offset from the "
+                                 "origin of the parts in fractions of their box size; the origin is the "
+                                 "horizontal center of a part on its baseline, the center of the whole text"),
     },
     {
         .key    = "clip",
@@ -612,10 +631,11 @@ int ngli_text2deffect_get_state(struct ngl_node *node, const struct text2d_part 
     const struct text2deffect_opts *o = node->opts;
     const double part_time = t - part->start;
 
-    float opacity, translate[2], scale[2], rotation, clip_rect[4];
+    float opacity, translate[2], gather[2], scale[2], rotation, clip_rect[4];
     int ret;
     if ((ret = evaluate(o->opacity_node, &o->opacity, sizeof(opacity), part_time, &opacity)) < 0 ||
         (ret = evaluate(o->translate_node, o->translate, sizeof(translate), part_time, translate)) < 0 ||
+        (ret = evaluate(o->gather_node, o->gather, sizeof(gather), part_time, gather)) < 0 ||
         (ret = evaluate(o->scale_node, o->scale, sizeof(scale), part_time, scale)) < 0 ||
         (ret = evaluate(o->rotation_node, &o->rotation, sizeof(rotation), part_time, &rotation)) < 0 ||
         (ret = evaluate(o->clip_rect_node, o->clip_rect, sizeof(clip_rect), part_time, clip_rect)) < 0)
@@ -628,11 +648,13 @@ int ngli_text2deffect_get_state(struct ngl_node *node, const struct text2d_part 
         translate[1] *= size[1];
     }
 
-    /* Rotation and scale around the pivot, then translation */
+    /* Rotation and scale around the pivot, then translation, the pivot moving toward the gather point */
     const float pivot[2] = {
         part->origin[0] + o->anchor[0] * size[0],
         part->origin[1] + o->anchor[1] * size[1],
     };
+    translate[0] += gather[0] * (o->gather_point[0] - pivot[0]);
+    translate[1] += gather[1] * (o->gather_point[1] - pivot[1]);
     const float angle = NGLI_DEG2RAD(rotation);
     const float c = cosf(angle);
     const float s = sinf(angle);

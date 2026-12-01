@@ -408,6 +408,34 @@ def text2d_effect_padding(cfg: ngl.SceneCfg):
     return _canvas(cfg, *draws, duration=1.2)
 
 
+@test_render(keyframes=(0.1, 0.4, 0.7, 1.2), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_effect_gather(cfg: ngl.SceneCfg):
+    """Letters leaving a point one after the other, growing around their center as they go; lines collapsing
+    onto one row, their tops on the point"""
+    leave = ngl.Text2DEffect(
+        target="char",
+        char_delay=0.05,
+        gather=_anim_v2((0, (1, 1), "linear"), (0.5, (0, 0), "cubic_out")),
+        gather_point=(40, 100),
+        scale=_anim_v2((0, (0, 0), "linear"), (0.5, (1, 1), "cubic_out")),
+        anchor=(0, -0.3),
+    )
+    collapse = ngl.Text2DEffect(
+        target="line",
+        gather=_anim_v2((0, (0, 0), "linear"), (1, (0, 1), "quadratic_in_out")),
+        gather_point=(128, 200),
+        anchor=(0, -0.8),
+    )
+    draws = [
+        ngl.Text2D(text="from a point", font_faces=_fonts(_LATIN), font_size=26, box=(8, 8, 240, 112),
+                   halign="center", valign="center", fill=_color(_WHITE), effects=[leave]),
+        ngl.Text2D(text="three lines\nonto\none row", font_faces=_fonts(_LATIN), font_size=20, box=(8, 136, 240, 112),
+                   halign="center", valign="center", fill=_color(_WHITE), effects=[collapse]),
+    ]
+    return _canvas(cfg, *draws, duration=1.5)
+
+
 @test_render(keyframes=(0.2, 0.5, 0.8), tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def text2d_effect_shuffle(cfg: ngl.SceneCfg):

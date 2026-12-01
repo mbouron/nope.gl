@@ -4209,6 +4209,21 @@
           "desc": "unit of translate"
         },
         {
+          "name": "gather",
+          "type": "vec2",
+          "default": [0.000000,0.000000],
+          "node_types": ["AnimatedVec2"],
+          "flags": ["live", "node"],
+          "desc": "fractions (x, y) of the way from where they rest to gather_point the anchors of the parts move: 0 leaves them, 1 brings them all to the point"
+        },
+        {
+          "name": "gather_point",
+          "type": "vec2",
+          "default": [0.000000,0.000000],
+          "flags": ["live"],
+          "desc": "point the parts gather to, in pixels in the local space of the text"
+        },
+        {
           "name": "scale",
           "type": "vec2",
           "default": [1.000000,1.000000],
@@ -4236,7 +4251,7 @@
           "type": "vec2",
           "default": [0.000000,0.000000],
           "flags": ["live"],
-          "desc": "pivot of the scale and rotation, offset from the origin of the parts in fractions of their box size; the origin is the horizontal center of a part on its baseline, the center of the whole text"
+          "desc": "pivot of the scale and rotation, and point gather moves, offset from the origin of the parts in fractions of their box size; the origin is the horizontal center of a part on its baseline, the center of the whole text"
         },
         {
           "name": "clip",
