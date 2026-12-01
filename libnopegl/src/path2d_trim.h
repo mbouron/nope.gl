@@ -23,6 +23,7 @@
 #define PATH2D_TRIM_H
 
 #include "path2d.h"
+#include "path2d_measure.h"
 
 enum path2d_trim_mode {
     NGLI_PATH2D_TRIM_MODE_PATH,    /* fractions of the length of the whole path, its contours one after the other */
@@ -36,5 +37,9 @@ enum path2d_trim_mode {
  */
 int ngli_path2d_trim(struct path2d *dst, const struct path2d *src, float start, float end, float offset,
                      enum path2d_trim_mode mode);
+
+/* ngli_path2d_trim() with the measure of src */
+int ngli_path2d_trim_measured(struct path2d *dst, const struct path2d *src, const struct path2d_measure *measure,
+                              float start, float end, float offset, enum path2d_trim_mode mode);
 
 #endif

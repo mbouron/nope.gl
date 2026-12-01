@@ -150,6 +150,27 @@ static int shape_built(struct path2d_info *info, int ret)
     return 0;
 }
 
+/* Measure of the source path of a node, kept while the source holds the same version */
+struct source_measure {
+    const struct path2d_info *source;
+    uint64_t version;
+    struct path2d_measure measure;
+};
+
+static int update_source_measure(struct source_measure *s, const struct path2d_info *source)
+{
+    if (s->source == source && s->version == source->version)
+        return 0;
+    s->source = NULL;
+    ngli_path2d_measure_reset(&s->measure);
+    int ret = ngli_path2d_measure_init(&s->measure, &source->path);
+    if (ret < 0)
+        return ret;
+    s->source = source;
+    s->version = source->version;
+    return 0;
+}
+
 /*
  * Source of the parameter values of the path nodes: the nodes as updated in
  * their context, or their animations evaluated at a time, without context
@@ -673,6 +694,7 @@ struct trim_values {
 struct trimpath2d_priv {
     struct path2d_info info;
     struct trim_values values;
+    struct source_measure measure;
 };
 
 static const struct param_choices trim_mode_choices = {
@@ -705,11 +727,6 @@ static int get_trim_values(struct ngl_node *node, const struct values_src *src, 
     return 0;
 }
 
-static int build_trim(const struct trim_values *v, const struct path2d *source, struct path2d *dst)
-{
-    return ngli_path2d_trim(dst, source, v->start, v->end, v->offset, (enum path2d_trim_mode)v->mode);
-}
-
 static int trimpath2d_update(struct ngl_node *node, double t)
 {
     struct trimpath2d_priv *s = node->priv_data;
@@ -726,13 +743,18 @@ static int trimpath2d_update(struct ngl_node *node, double t)
     values.path_version = source->version;
     if (!shape_needs_build(&s->info, &s->values, &values, sizeof(values)))
         return 0;
-    return shape_built(&s->info, build_trim(&values, &source->path, &s->info.path));
+    if ((ret = update_source_measure(&s->measure, source)) < 0)
+        return ret;
+    ret = ngli_path2d_trim_measured(&s->info.path, &source->path, &s->measure.measure, values.start, values.end,
+                                    values.offset, (enum path2d_trim_mode)values.mode);
+    return shape_built(&s->info, ret);
 }
 
 static void trimpath2d_uninit(struct ngl_node *node)
 {
     struct trimpath2d_priv *s = node->priv_data;
     path2d_info_reset(&s->info);
+    ngli_path2d_measure_reset(&s->measure.measure);
 }
 
 #define OFFSET(x) offsetof(struct trimpath2d_opts, x)
@@ -815,6 +837,7 @@ struct dashpath2d_priv {
     struct path2d_info info;
     struct dash_values values;
     struct ngli_f64_darray intervals; /* as of the last build */
+    struct source_measure measure;
 };
 
 static int dashpath2d_init(struct ngl_node *node)
@@ -850,7 +873,10 @@ static int dashpath2d_update(struct ngl_node *node, double t)
     for (size_t i = 0; i < count; i++)
         ngli_darray_push(&s->intervals, o->intervals.data[i]);
 
-    ret = ngli_path2d_dash(&s->info.path, &source->path, o->intervals.data, count, offset);
+    if ((ret = update_source_measure(&s->measure, source)) < 0)
+        return ret;
+    ret = ngli_path2d_dash_measured(&s->info.path, &source->path, &s->measure.measure, o->intervals.data, count,
+                                    offset);
     return shape_built(&s->info, ret);
 }
 
@@ -859,6 +885,7 @@ static void dashpath2d_uninit(struct ngl_node *node)
     struct dashpath2d_priv *s = node->priv_data;
     path2d_info_reset(&s->info);
     ngli_darray_reset(&s->intervals);
+    ngli_path2d_measure_reset(&s->measure.measure);
 }
 
 #define OFFSET(x) offsetof(struct dashpath2d_opts, x)
@@ -1060,7 +1087,8 @@ static int build_at(struct ngl_node *node, double t, struct path2d *dst)
         struct path2d source;
         ngli_path2d_init(&source);
         if ((ret = get_trim_values(node, &src, &values)) >= 0 && (ret = build_at(o->path, t, &source)) >= 0)
-            ret = build_trim(&values, &source, dst);
+            ret = ngli_path2d_trim(dst, &source, values.start, values.end, values.offset,
+                                   (enum path2d_trim_mode)values.mode);
         ngli_path2d_reset(&source);
         return ret;
     }

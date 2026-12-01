@@ -113,8 +113,8 @@ static int dash_contour(struct path2d *dst, const struct path2d_measure *m, cons
     return append_dash(dst, m, contour, 0.0, first_end, at_end);
 }
 
-int ngli_path2d_dash(struct path2d *dst, const struct path2d *src, const double *intervals, size_t nb_intervals,
-                     float offset)
+int ngli_path2d_dash_measured(struct path2d *dst, const struct path2d *src, const struct path2d_measure *measure,
+                              const double *intervals, size_t nb_intervals, float offset)
 {
     ngli_path2d_clear(dst);
 
@@ -136,27 +136,29 @@ int ngli_path2d_dash(struct path2d *dst, const struct path2d *src, const double 
         .length       = nb_intervals % 2 ? 2.0 * total : total,
     };
 
-    struct path2d_measure measure;
-    int ret = ngli_path2d_measure_init(&measure, src);
-    if (ret < 0)
-        goto end;
-
     double nb_dashes = 0.0;
-    for (size_t i = 0; i < measure.contours.count; i++)
-        nb_dashes += ceil(measure.contours.data[i].length / pattern.length) * (double)(pattern.count / 2);
+    for (size_t i = 0; i < measure->contours.count; i++)
+        nb_dashes += ceil(measure->contours.data[i].length / pattern.length) * (double)(pattern.count / 2);
     if (nb_dashes > MAX_DASHES) {
         LOG(ERROR, "dashing would create more than %d dashes, the path is left undashed", MAX_DASHES);
-        ret = ngli_path2d_copy(dst, src);
-        goto end;
+        return ngli_path2d_copy(dst, src);
     }
 
-    for (size_t i = 0; i < measure.contours.count; i++) {
-        ret = dash_contour(dst, &measure, &measure.contours.data[i], &pattern, offset);
+    for (size_t i = 0; i < measure->contours.count; i++) {
+        int ret = dash_contour(dst, measure, &measure->contours.data[i], &pattern, offset);
         if (ret < 0)
-            goto end;
+            return ret;
     }
+    return 0;
+}
 
-end:
+int ngli_path2d_dash(struct path2d *dst, const struct path2d *src, const double *intervals, size_t nb_intervals,
+                     float offset)
+{
+    struct path2d_measure measure;
+    int ret = ngli_path2d_measure_init(&measure, src);
+    if (ret >= 0)
+        ret = ngli_path2d_dash_measured(dst, src, &measure, intervals, nb_intervals, offset);
     ngli_path2d_measure_reset(&measure);
     return ret;
 }

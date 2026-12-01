@@ -25,6 +25,7 @@
 #include <stddef.h>
 
 #include "path2d.h"
+#include "path2d_measure.h"
 
 /*
  * Dash a path as SVG and Skia do: intervals alternate the lengths of dashes
@@ -39,5 +40,9 @@
  */
 int ngli_path2d_dash(struct path2d *dst, const struct path2d *src, const double *intervals, size_t nb_intervals,
                      float offset);
+
+/* ngli_path2d_dash() with the measure of src */
+int ngli_path2d_dash_measured(struct path2d *dst, const struct path2d *src, const struct path2d_measure *measure,
+                              const double *intervals, size_t nb_intervals, float offset);
 
 #endif

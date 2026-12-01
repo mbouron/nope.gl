@@ -44,8 +44,8 @@ static int append_path_part(struct path2d *dst, const struct path2d_measure *s, 
     return 0;
 }
 
-int ngli_path2d_trim(struct path2d *dst, const struct path2d *src, float start, float end, float offset,
-                     enum path2d_trim_mode mode)
+int ngli_path2d_trim_measured(struct path2d *dst, const struct path2d *src, const struct path2d_measure *measure,
+                              float start, float end, float offset, enum path2d_trim_mode mode)
 {
     ngli_path2d_clear(dst);
 
@@ -62,44 +62,48 @@ int ngli_path2d_trim(struct path2d *dst, const struct path2d *src, float start, 
     s0 -= k;
     const double s1 = (double)end + offset - k;
 
-    struct path2d_measure ctx;
-    int ret = ngli_path2d_measure_init(&ctx, src);
-    if (ret < 0)
-        goto end;
-
+    int ret;
     if (mode == NGLI_PATH2D_TRIM_MODE_PATH) {
-        const double l = ctx.length;
-        const int single_closed = ctx.contours.count == 1 && ctx.contours.data[0].closed;
+        const double l = measure->length;
+        const int single_closed = measure->contours.count == 1 && measure->contours.data[0].closed;
         if (single_closed && s1 > 1.0) {
             /* Across the start of a closed contour: one part */
-            const struct path2d_contour *contour = &ctx.contours.data[0];
-            if ((ret = ngli_path2d_measure_append_part(&ctx, contour, s0 * l, l, 0, dst)) < 0 ||
-                (ret = ngli_path2d_measure_append_part(&ctx, contour, 0.0, (s1 - 1.0) * l,
+            const struct path2d_contour *contour = &measure->contours.data[0];
+            if ((ret = ngli_path2d_measure_append_part(measure, contour, s0 * l, l, 0, dst)) < 0 ||
+                (ret = ngli_path2d_measure_append_part(measure, contour, 0.0, (s1 - 1.0) * l,
                                                        !ngli_path2d_is_empty(dst), dst)) < 0)
-                goto end;
+                return ret;
         } else {
-            if ((ret = append_path_part(dst, &ctx, s0 * l, NGLI_MIN(s1, 1.0) * l)) < 0)
-                goto end;
-            if (s1 > 1.0 && (ret = append_path_part(dst, &ctx, 0.0, (s1 - 1.0) * l)) < 0)
-                goto end;
+            if ((ret = append_path_part(dst, measure, s0 * l, NGLI_MIN(s1, 1.0) * l)) < 0)
+                return ret;
+            if (s1 > 1.0 && (ret = append_path_part(dst, measure, 0.0, (s1 - 1.0) * l)) < 0)
+                return ret;
         }
     } else {
-        for (size_t i = 0; i < ctx.contours.count; i++) {
-            const struct path2d_contour *contour = &ctx.contours.data[i];
+        for (size_t i = 0; i < measure->contours.count; i++) {
+            const struct path2d_contour *contour = &measure->contours.data[i];
             const double l = contour->length;
             const size_t count = dst->verbs.count;
-            if ((ret = ngli_path2d_measure_append_part(&ctx, contour, s0 * l, NGLI_MIN(s1, 1.0) * l, 0, dst)) < 0)
-                goto end;
+            if ((ret = ngli_path2d_measure_append_part(measure, contour, s0 * l, NGLI_MIN(s1, 1.0) * l, 0, dst)) < 0)
+                return ret;
             if (s1 > 1.0) {
                 /* A closed contour continues across its start */
                 const int connect = contour->closed && dst->verbs.count > count;
-                if ((ret = ngli_path2d_measure_append_part(&ctx, contour, 0.0, (s1 - 1.0) * l, connect, dst)) < 0)
-                    goto end;
+                if ((ret = ngli_path2d_measure_append_part(measure, contour, 0.0, (s1 - 1.0) * l, connect, dst)) < 0)
+                    return ret;
             }
         }
     }
+    return 0;
+}
 
-end:
-    ngli_path2d_measure_reset(&ctx);
+int ngli_path2d_trim(struct path2d *dst, const struct path2d *src, float start, float end, float offset,
+                     enum path2d_trim_mode mode)
+{
+    struct path2d_measure measure;
+    int ret = ngli_path2d_measure_init(&measure, src);
+    if (ret >= 0)
+        ret = ngli_path2d_trim_measured(dst, src, &measure, start, end, offset, mode);
+    ngli_path2d_measure_reset(&measure);
     return ret;
 }
