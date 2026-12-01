@@ -2895,6 +2895,29 @@ def api_bounding_box_intersection_rotated(width=256, height=256):
     ctx.set_scene(None)
 
 
+def api_bounding_box_drawpath2d(width=200, height=200):
+    """Test the bounding box of a path drawn at twice the size of its canvas: in canvas pixels, the anti-aliased
+    pixel around the shape included"""
+    ctx = ngl.Context()
+    ret = ctx.configure(ngl.Config(offscreen=True, width=width, height=height, backend=_backend))
+    assert ret == 0
+
+    fill = ngl.ColorPaint(color=(1.0, 1.0, 1.0, 1.0))
+    path = ngl.Path2D(svg="M 10 20 L 50 20 L 50 60 L 10 60 Z")
+    draw = ngl.DrawPath2D(path=path, fill=fill, translate=(20, 0))
+    canvas = ngl.Canvas2D(children=[draw], width=100, height=100)
+    scene = ngl.Scene.from_params(canvas, width=100, height=100)
+    assert ctx.set_scene(scene) == 0
+    assert ctx.draw(0.0) == 0
+
+    # The square spans [30,70]x[20,60]; a framebuffer pixel is half a canvas pixel
+    box = draw.get_bounding_box()
+    assert _is_close(box["center"][0], 50) and _is_close(box["center"][1], 40), box
+    assert _is_close(box["extent"][0], 20.5) and _is_close(box["extent"][1], 20.5), box
+
+    ctx.set_scene(None)
+    del ctx
+
 def _decompose_transform(matrix):
     """Decompose a 2D TRS 4x4 column-major matrix into position, rotation, scale"""
     # Column-major: m[0],m[1] = first column, m[4],m[5] = second column, m[12],m[13] = translation

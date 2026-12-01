@@ -130,6 +130,7 @@ foreach backend : backends
     'bounding_box_intersection_after_scene_reset',
     'bounding_box_rotation',
     'bounding_box_intersection_rotated',
+    'bounding_box_drawpath2d',
     'transform_matrix',
     'transform_matrix_nested',
     'transform_matrix_rotation_stability',
