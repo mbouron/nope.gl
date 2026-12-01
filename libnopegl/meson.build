@@ -156,6 +156,7 @@ lib_src = files(
   'src/drawutils.c',
   'src/eval.c',
   'src/filterschain.c',
+  'src/gaussian_blur.c',
   'src/geometry.c',
   'src/glsl_lexer.c',
   'src/graphics_state.c',

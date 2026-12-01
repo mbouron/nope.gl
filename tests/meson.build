@@ -60,6 +60,7 @@ foreach backend : backends
     '2d_effect_crop',
     '2d_mask_children',
     'drawrect2d_blur_zero_corner_radius',
+    'gaussian_blur_resize',
     'animation_keyframes_unordered',
     'animation_keyframes_editing_order',
     'animation_keyframes_editing_live',

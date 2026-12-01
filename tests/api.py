@@ -3166,3 +3166,36 @@ def api_drawrect2d_blur_zero_corner_radius():
             difference = max(abs(a - b) for a, b in zip(reference, capture))
             assert difference <= 1, (radii, difference)
         assert ctx.set_scene(None) == 0
+
+
+def api_gaussian_blur_resize():
+    """Resizing a GaussianBlur destination preserves the same blur width on both axes."""
+    source_size = 128
+    for size in (64, 128, 256):
+        capture = bytearray(size * size * 4)
+        ctx = ngl.Context()
+        assert (
+            ctx.configure(ngl.Config(offscreen=True, width=size, height=size, backend=_backend, capture_buffer=capture))
+            == 0
+        )
+        widths = []
+        for vertical in (False, True):
+            data = array.array("B")
+            for y in range(source_size):
+                for x in range(source_size):
+                    value = 255 if (y if vertical else x) >= source_size // 2 else 0
+                    data.extend((value, value, value, 255))
+            source = ngl.Texture2D(width=source_size, height=source_size, data_src=ngl.BufferUBVec4(data=data))
+            destination = ngl.Texture2D(width=size, height=size, min_filter="linear", mag_filter="linear")
+            blur = ngl.GaussianBlur(source=source, destination=destination, blurriness=0.15)
+            root = ngl.Group(children=[blur, ngl.DrawTexture(destination)])
+            assert ctx.set_scene(ngl.Scene.from_params(root)) == 0
+            assert ctx.draw(0) == 0
+            profile = [
+                capture[((i * size + size // 2) if vertical else (size // 2 * size + i)) * 4] for i in range(size)
+            ]
+            widths.append(sum(10 < value < 245 for value in profile))
+            assert ctx.set_scene(None) == 0
+        # Allow rounding at each end of the transition after the two passes.
+        assert min(widths) > 4, (size, widths)
+        assert abs(widths[0] - widths[1]) <= 2, (size, widths)
