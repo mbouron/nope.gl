@@ -117,6 +117,37 @@ open class NGLNode(
         )
     }
 
+    /**
+     * The layout of a Text2D as it draws at the given time, computed without
+     * any context (see ngl_text2d_get_layout()); null for other nodes or on
+     * error.
+     */
+    fun getText2DLayout(time: Double = 0.0): NGLText2DLayout? {
+        val values = nativeGetText2DLayout(nativePtr, time) ?: return null
+        val lines = List(values[7].toInt()) { i ->
+            val o = 8 + 7 * i
+            NGLText2DLine(
+                left = values[o],
+                right = values[o + 1],
+                top = values[o + 2],
+                baseline = values[o + 3],
+                bottom = values[o + 4],
+                textStart = values[o + 5].toInt(),
+                textEnd = values[o + 6].toInt(),
+            )
+        }
+        return NGLText2DLayout(
+            width = values[0],
+            height = values[1],
+            capHeight = values[2],
+            ascender = values[3],
+            descender = values[4],
+            charCount = values[5].toInt(),
+            wordCount = values[6].toInt(),
+            lines = lines,
+        )
+    }
+
     fun getGlobalTransformMatrix(): FloatArray? {
         return nativeGetGlobalTransformMatrix(nativePtr)
     }
@@ -396,6 +427,7 @@ open class NGLNode(
     private external fun nativeGetType(nativePtr: Long): Int
     private external fun nativeAnimEvaluate(nativePtr: Long, time: Double, dst: FloatArray): Int
     private external fun nativeGetBoundingBox(nativePtr: Long): FloatArray?
+    private external fun nativeGetText2DLayout(nativePtr: Long, time: Double): FloatArray?
     private external fun nativeGetGlobalTransformMatrix(nativePtr: Long): FloatArray?
     private external fun nativeGetGlobalPosition(nativePtr: Long): FloatArray?
     private external fun nativeGetGlobalRotation(nativePtr: Long): Float

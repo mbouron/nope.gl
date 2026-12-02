@@ -544,6 +544,46 @@ JNIEXPORT jfloatArray JNICALL Java_org_nopeforge_nopegl_NGLNode_nativeGetBoundin
     return array;
 }
 
+/*
+ * The layout of a Text2D as (width, height, cap height, ascender, descender,
+ * characters, words, lines) then (left, right, top, baseline, bottom, text
+ * start, text end) for each line
+ */
+JNIEXPORT jfloatArray JNICALL Java_org_nopeforge_nopegl_NGLNode_nativeGetText2DLayout(JNIEnv *env,
+                                                                                    jobject thiz,
+                                                                                    jlong native_ptr,
+                                                                                    jdouble t)
+{
+    struct ngl_node *node = (struct ngl_node *)(uintptr_t)native_ptr;
+
+    struct ngl_text2d_layout layout;
+    if (ngl_text2d_get_layout(node, t, &layout) < 0)
+        return NULL;
+
+    const jsize size = 8 + 7 * (jsize)layout.nb_lines;
+    jfloatArray array = (*env)->NewFloatArray(env, size);
+    if (!array) {
+        ngl_text2d_layout_reset(&layout);
+        return NULL;
+    }
+
+    const float header[8] = {
+        layout.width, layout.height, layout.cap_height, layout.ascender, layout.descender,
+        (float)layout.nb_chars, (float)layout.nb_words, (float)layout.nb_lines,
+    };
+    (*env)->SetFloatArrayRegion(env, array, 0, 8, header);
+    for (size_t i = 0; i < layout.nb_lines; i++) {
+        const struct ngl_text2d_line *line = &layout.lines[i];
+        const float values[7] = {
+            line->left, line->right, line->top, line->baseline, line->bottom,
+            (float)line->text_start, (float)line->text_end,
+        };
+        (*env)->SetFloatArrayRegion(env, array, 8 + 7 * (jsize)i, 7, values);
+    }
+    ngl_text2d_layout_reset(&layout);
+    return array;
+}
+
 JNIEXPORT jfloatArray JNICALL Java_org_nopeforge_nopegl_NGLNode_nativeGetGlobalTransformMatrix(JNIEnv *env,
                                                                                           jobject thiz,
                                                                                           jlong native_ptr)
