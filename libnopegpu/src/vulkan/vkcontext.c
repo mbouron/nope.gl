@@ -1139,6 +1139,17 @@ static VkResult init_device(struct vkcontext *s, VkSurfaceKHR surface)
     if (res != VK_SUCCESS)
         return res;
 
+    /*
+     * Share compilation results across contexts using this device. Vulkan
+     * synchronizes access to the cache internally.
+     */
+    const VkPipelineCacheCreateInfo pipeline_cache_create_info = {
+        .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
+    };
+    res = s->funcs.CreatePipelineCache(s->device, &pipeline_cache_create_info, NULL, &s->pipeline_cache);
+    if (res != VK_SUCCESS)
+        return res;
+
     if (pthread_mutex_init(&s->queue_lock, NULL) != 0)
         return VK_ERROR_INITIALIZATION_FAILED;
     s->queue_lock_initialized = true;
@@ -1210,6 +1221,7 @@ void ngpu_vkcontext_freep(struct vkcontext **sp)
          * so we can wait-idle without holding queue_lock.
          */
         s->funcs.DeviceWaitIdle(s->device);
+        s->funcs.DestroyPipelineCache(s->device, s->pipeline_cache, NULL);
         s->funcs.DestroyDevice(s->device, NULL);
     }
 
