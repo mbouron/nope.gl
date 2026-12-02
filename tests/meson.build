@@ -734,6 +734,7 @@ foreach backend : backends
     'resource_scene_texture',
     'blur',
     'blurred',
+    'blurred_speed',
     'offscreen_canvas_density',
     'offscreen_canvas_isolates_transform',
   ]

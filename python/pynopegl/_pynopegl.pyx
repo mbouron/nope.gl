@@ -144,6 +144,11 @@ cdef extern from "nopegl/nopegl.h":
         NGL_CAPTURE_BUFFER_TYPE_CPU,
         NGL_CAPTURE_BUFFER_TYPE_MAX_ENUM
 
+    cdef enum ngl_rendering_hint:
+        NGL_RENDERING_HINT_QUALITY,
+        NGL_RENDERING_HINT_SPEED,
+        NGL_RENDERING_HINT_MAX_ENUM
+
     cdef int NGL_CAP_COMPUTE
     cdef int NGL_CAP_DEPTH_STENCIL_RESOLVE
     cdef int NGL_CAP_MAX_COLOR_ATTACHMENTS
@@ -225,6 +230,7 @@ cdef extern from "nopegl/nopegl.h":
         int debug
         ngpu_ctx *shared_gpu_ctx
         int media_nonblocking
+        ngl_rendering_hint rendering_hint
 
     cdef union ngl_livectl_data:
         float f[4]
@@ -312,6 +318,9 @@ BACKEND_AUTO      = NGL_BACKEND_AUTO
 BACKEND_OPENGL    = NGL_BACKEND_OPENGL
 BACKEND_OPENGLES  = NGL_BACKEND_OPENGLES
 BACKEND_VULKAN    = NGL_BACKEND_VULKAN
+
+RENDERING_HINT_QUALITY = NGL_RENDERING_HINT_QUALITY
+RENDERING_HINT_SPEED   = NGL_RENDERING_HINT_SPEED
 
 CAP_COMPUTE                        = NGL_CAP_COMPUTE
 CAP_DEPTH_STENCIL_RESOLVE          = NGL_CAP_DEPTH_STENCIL_RESOLVE
@@ -1017,6 +1026,7 @@ cdef class Config:
         debug,
         shared_gpu_ctx=0,
         media_nonblocking=False,
+        rendering_hint=NGL_RENDERING_HINT_QUALITY,
     ):
         self.config.platform = platform.value
         self.config.backend = backend.value
@@ -1048,6 +1058,7 @@ cdef class Config:
         cdef uintptr_t shared_ptr = shared_gpu_ctx
         self.config.shared_gpu_ctx = <ngpu_ctx *>shared_ptr
         self.config.media_nonblocking = media_nonblocking
+        self.config.rendering_hint = rendering_hint
 
     @property
     def cptr(self):

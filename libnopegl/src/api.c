@@ -71,6 +71,7 @@ NGLI_STATIC_ASSERT(sizeof(enum ngl_log_level)           == sizeof(int32_t), "32-
 NGLI_STATIC_ASSERT(sizeof(enum ngl_platform_type)       == sizeof(int32_t), "32-bit platform enum");
 NGLI_STATIC_ASSERT(sizeof(enum ngl_backend_type)        == sizeof(int32_t), "32-bit backend enum");
 NGLI_STATIC_ASSERT(sizeof(enum ngl_capture_buffer_type) == sizeof(int32_t), "32-bit capture enum");
+NGLI_STATIC_ASSERT(sizeof(enum ngl_rendering_hint)      == sizeof(int32_t), "32-bit rendering hint enum");
 
 // Ensure libnopeutil errors can be returned as is
 NGLI_STATIC_ASSERT(NGL_ERROR_INVALID_ARG    == NPRIV_ERROR_INVALID_ARG,    "invalid argument error");
@@ -1140,6 +1141,12 @@ int ngl_configure(struct ngl_ctx *s, const struct ngl_config *user_config)
             LOG(ERROR, "OpenGL shared_context and shared_gpu_ctx cannot be set together");
             return NGL_ERROR_INVALID_ARG;
         }
+    }
+
+    if (user_config->rendering_hint != NGL_RENDERING_HINT_QUALITY &&
+        user_config->rendering_hint != NGL_RENDERING_HINT_SPEED) {
+        LOG(ERROR, "unsupported rendering hint %d", (int)user_config->rendering_hint);
+        return NGL_ERROR_INVALID_ARG;
     }
 
     struct ngl_config config = *user_config;

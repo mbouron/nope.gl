@@ -66,6 +66,11 @@ class Backend(IntEnum):
     VULKAN   = _ngl.BACKEND_VULKAN
 
 
+class RenderingHint(IntEnum):
+    QUALITY = _ngl.RENDERING_HINT_QUALITY
+    SPEED   = _ngl.RENDERING_HINT_SPEED
+
+
 class Cap(IntEnum):
     COMPUTE                        = _ngl.CAP_COMPUTE
     DEPTH_STENCIL_RESOLVE          = _ngl.CAP_DEPTH_STENCIL_RESOLVE
@@ -157,6 +162,7 @@ class Config(_ngl.Config):
         debug: bool = False,
         shared_gpu_ctx: int = 0,
         media_nonblocking: bool = False,
+        rendering_hint: RenderingHint = RenderingHint.QUALITY,
     ):
         self.capture_buffer = capture_buffer
         super().__init__(
@@ -182,6 +188,7 @@ class Config(_ngl.Config):
             debug,
             shared_gpu_ctx,
             media_nonblocking,
+            rendering_hint,
         )
 
 
