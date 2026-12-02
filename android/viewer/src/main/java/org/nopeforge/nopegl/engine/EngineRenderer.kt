@@ -204,6 +204,7 @@ class EngineRenderer(
         val config = configBuilder
             .setBackend(backend)
             .setClearColor(0f, 0f, 0f, 1f)
+            .setRenderingHint(NGLConfig.RENDERING_HINT_SPEED)
             .build()
 
         engine = NGLContext().apply {

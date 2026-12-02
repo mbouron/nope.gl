@@ -56,6 +56,8 @@ class NGLConfig(
     val sharedGpuCtx: Long = 0,
     @JvmField
     val mediaNonblocking: Boolean = false,
+    @JvmField
+    val renderingHint: Int = RENDERING_HINT_QUALITY,
 ) {
 
     class Builder {
@@ -75,6 +77,7 @@ class NGLConfig(
         private var debug: Boolean = false
         private var sharedGpuCtx: Long = 0
         private var mediaNonblocking: Boolean = false
+        private var renderingHint: Int = RENDERING_HINT_QUALITY
 
         fun setBackend(backend: Int): Builder {
             this.backend = backend
@@ -161,6 +164,11 @@ class NGLConfig(
             return this
         }
 
+        fun setRenderingHint(renderingHint: Int): Builder {
+            this.renderingHint = renderingHint
+            return this
+        }
+
         fun build(): NGLConfig {
             val config = NGLConfig(
                 backend = backend,
@@ -179,6 +187,7 @@ class NGLConfig(
                 debug = debug,
                 sharedGpuCtx = sharedGpuCtx,
                 mediaNonblocking = mediaNonblocking,
+                renderingHint = renderingHint,
             )
             return config
         }
@@ -189,5 +198,11 @@ class NGLConfig(
         const val BACKEND_OPENGL = 1
         const val BACKEND_OPENGLES = 2
         const val BACKEND_VULKAN = 3
+
+        /* Exact rendering, for exports */
+        const val RENDERING_HINT_QUALITY = 0
+
+        /* Faster approximations, for real-time previews */
+        const val RENDERING_HINT_SPEED = 1
     }
 }
