@@ -887,6 +887,7 @@ static int draw(struct ngl_ctx *s, double t, struct ngpu_fence *wait_fence, stru
     ret = ngpu_ctx_begin_draw(s->gpu_ctx);
     if (ret < 0)
         return ret;
+    s->draw_count++;
 
     const int64_t cpu_start_time = s->hud ? ngli_gettime_relative() : 0;
 
