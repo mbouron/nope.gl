@@ -3199,3 +3199,89 @@ def api_gaussian_blur_resize():
         # Allow rounding at each end of the transition after the two passes.
         assert min(widths) > 4, (size, widths)
         assert abs(widths[0] - widths[1]) <= 2, (size, widths)
+
+
+def api_custompaint_mrt_opacity():
+    """Custom MRT outputs bypass both local and inherited opacity, including zero."""
+    size = 32
+    capture = bytearray(size * size * 4)
+    ctx = ngl.Context()
+    assert (
+        ctx.configure(
+            ngl.Config(
+                offscreen=True,
+                width=size,
+                height=size,
+                backend=_backend,
+                capture_buffer=capture,
+                clear_color=(0, 0, 0, 0),
+            )
+        )
+        == 0
+    )
+    paint = ngl.CustomPaint(
+        glsl="void main(const ngl_FragmentInput frag) {"
+        "ngl_out_color[0] = vec4(1, 0, 0, 1);"
+        "ngl_out_color[1] = vec4(0, 1, 0, 1); }",
+        color_output_count=2,
+    )
+    rect = ngl.DrawRect2D(rect=(0, 0, size, size), fill=paint)
+    group = ngl.Group2D(children=[rect])
+    textures = [ngl.Texture2D(width=size, height=size) for _ in range(2)]
+    offscreen = ngl.OffscreenCanvas2D(children=[group], color_textures=textures)
+    display = [
+        ngl.DrawRect2D(rect=(i * size // 2, 0, size // 2, size), fill=ngl.TexturePaint(texture=texture))
+        for i, texture in enumerate(textures)
+    ]
+    canvas = ngl.Canvas2D(width=size, height=size, children=[offscreen, *display])
+    assert ctx.set_scene(ngl.Scene.from_params(canvas)) == 0
+    for local_opacity, group_opacity in ((1, 1), (0.25, 1), (0, 1), (1, 0), (0, 0)):
+        assert rect.set_opacity(local_opacity) == 0
+        assert group.set_opacity(group_opacity) == 0
+        assert ctx.draw(0) == 0
+        for x, expected in ((size // 4, (255, 0, 0, 255)), (3 * size // 4, (0, 255, 0, 255))):
+            offset = (size // 2 * size + x) * 4
+            assert tuple(capture[offset : offset + 4]) == expected, (local_opacity, group_opacity)
+    assert ctx.set_scene(None) == 0
+
+
+def api_effect2d_zero_opacity_bounds():
+    """Fading an effect preserves its bounds and its parent's automatic pivot."""
+    size = 128
+    capture = bytearray(size * size * 4)
+    ctx = ngl.Context()
+    assert (
+        ctx.configure(
+            ngl.Config(
+                offscreen=True,
+                width=size,
+                height=size,
+                backend=_backend,
+                capture_buffer=capture,
+                clear_color=(0, 0, 0, 0),
+            )
+        )
+        == 0
+    )
+    rect = ngl.DrawRect2D(rect=(64, 16, 16, 16), fill=ngl.ColorPaint(color=(0, 1, 0, 1)))
+    faded = ngl.Effect2D(children=[rect], blur=2)
+    group = ngl.Group2D(children=[faded])
+    visible = ngl.DrawRect2D(rect=(16, 16, 16, 16), fill=ngl.ColorPaint(color=(1, 0, 0, 1)))
+    outer = ngl.Effect2D(children=[visible, group], scale=(0.5, 0.5), anchor=(math.nan, math.nan))
+    canvas = ngl.Canvas2D(children=[outer], width=size, height=size)
+    assert ctx.set_scene(ngl.Scene.from_params(canvas)) == 0
+    for rect_x in (64, 80):
+        assert rect.set_rect(rect_x, 16, 16, 16) == 0
+        reference = None
+        for local_opacity, group_opacity in ((0, 1), (1, 1), (0.0001, 1), (0, 1), (1, 0), (0, 0), (1, 1)):
+            assert faded.set_opacity(local_opacity) == 0
+            assert group.set_opacity(group_opacity) == 0
+            assert ctx.draw(0) == 0
+            red = bytes(capture[0::4])
+            assert max(red) > 128
+            result = (red, faded.get_bounding_box(), outer.get_bounding_box())
+            if reference is None:
+                reference = result
+            else:
+                assert result == reference, (rect_x, local_opacity, group_opacity)
+    assert ctx.set_scene(None) == 0

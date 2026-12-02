@@ -111,6 +111,7 @@ struct draw2d {
     char *frag_shader;
     struct ngpu_pgcraft *crafter;
     struct ngli_pipeline *pipeline;
+    bool transparent_is_noop;
 
     struct ngpu_block_desc vert_block_desc;
     size_t vert_block_size;

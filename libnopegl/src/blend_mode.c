@@ -114,3 +114,27 @@ int ngli_blend_mode_apply(struct ngpu_graphics_state *state, enum ngli_blend_mod
 
     return 0;
 }
+
+/*
+ * Whether drawing a fully transparent source (all its channels zero) leaves
+ * the destination unchanged, so that the draw can be skipped
+ */
+bool ngli_blend_mode_transparent_is_noop(enum ngli_blend_mode mode)
+{
+    switch (mode) {
+    case NGLI_BLEND_MODE_SRC_OVER:
+    case NGLI_BLEND_MODE_DST_OVER:
+    case NGLI_BLEND_MODE_DST_OUT:
+    case NGLI_BLEND_MODE_SRC_ATOP:
+    case NGLI_BLEND_MODE_XOR:
+    case NGLI_BLEND_MODE_ADD:
+    case NGLI_BLEND_MODE_MULTIPLY:
+    case NGLI_BLEND_MODE_SCREEN:
+    case NGLI_BLEND_MODE_LIGHTEN:
+    case NGLI_BLEND_MODE_SUBTRACT:
+        return true;
+    default:
+        /* The destination is replaced, cleared, or darkened by MIN */
+        return false;
+    }
+}

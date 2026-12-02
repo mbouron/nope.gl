@@ -61,6 +61,8 @@ foreach backend : backends
     '2d_mask_children',
     'drawrect2d_blur_zero_corner_radius',
     'gaussian_blur_resize',
+    'custompaint_mrt_opacity',
+    'effect2d_zero_opacity_bounds',
     'animation_keyframes_unordered',
     'animation_keyframes_editing_order',
     'animation_keyframes_editing_live',

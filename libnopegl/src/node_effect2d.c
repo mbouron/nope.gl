@@ -1079,6 +1079,13 @@ static int blur_children(struct ngl_node *node, const float *sigma)
     return ngli_gaussian_blur_draw(s->blur, s->blur_rtt);
 }
 
+static bool can_skip_composite(const struct ngl_node *node)
+{
+    const struct effect2d_opts *o = node->opts;
+    const float opacity = *(const float *)ngli_node_get_data_ptr(o->node2d.opacity_node, &o->node2d.opacity);
+    return opacity * node->ctx->opacity_2d == 0.f && ngli_blend_mode_transparent_is_noop(o->node2d.blend_mode);
+}
+
 static void effect2d_pre_draw(struct ngl_node *node)
 {
     struct ngl_ctx *ctx = node->ctx;
@@ -1097,10 +1104,12 @@ static void effect2d_pre_draw(struct ngl_node *node)
     if (!o->node2d.visible)
         return;
 
+    const bool skip_composite = can_skip_composite(node);
+
     /* Forward the pre-draw callback to the resources consumed by the effect2d composite pipeline */
     const int enabled = *(const int *)ngli_node_get_data_ptr(o->enabled_node, &o->enabled);
     const struct effect2d_program *active_program = &s->programs.data[enabled ? s->active_program_index : 0];
-    if (active_program->resources) {
+    if (!skip_composite && active_program->resources) {
         const struct hmap_entry *entry = NULL;
         while ((entry = ngli_hmap_next(active_program->resources, entry)))
             ngli_node_pre_draw(entry->data);
@@ -1220,6 +1229,13 @@ static void effect2d_pre_draw(struct ngl_node *node)
     s->node2d_info.aabb.extent[0] += d;
     s->node2d_info.aabb.extent[1] += d;
 
+    /* Preserve bounds and automatic pivots even when the composite is transparent. */
+    if (skip_composite) {
+        s->drawme = true;
+        compute_bounds(node);
+        return;
+    }
+
     /* Size internal rendertarget to the bbox scaled to viewport resolution */
     const float canvas_w = ctx->canvas_2d_width;
     const float canvas_h = ctx->canvas_2d_height;
@@ -1331,6 +1347,9 @@ static void effect2d_draw(struct ngl_node *node)
     }
 
     compute_bounds(node);
+
+    if (can_skip_composite(node))
+        return;
 
     const int enabled = *(const int *)ngli_node_get_data_ptr(o->enabled_node, &o->enabled);
     const size_t program_index = enabled ? s->active_program_index : 0;
