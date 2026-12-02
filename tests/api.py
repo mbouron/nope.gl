@@ -58,6 +58,30 @@ def _get_scene():
     return ngl.Scene.from_params(ngl.DrawColor(geometry=ngl.Quad()))
 
 
+def api_texture_render_once_per_draw():
+    class Counter(ngl.CustomTexture):
+        def __init__(self):
+            self.draws = 0
+            super().__init__()
+
+        def _draw(self):
+            self.draws += 1
+
+    ctx = ngl.Context()
+    assert ctx.configure(ngl.Config(offscreen=True, width=16, height=16, backend=_backend)) == 0
+    for size, renders in ((16, 1), (0, 2)):
+        counter = Counter()
+        source = ngl.Group(children=[counter, ngl.DrawColor()])
+        texture = ngl.Texture2D(width=size, height=size, data_src=source)
+        root = ngl.Group(children=[ngl.DrawTexture(texture), ngl.DrawTexture(texture)])
+        assert ctx.set_scene(ngl.Scene.from_params(root)) == 0
+        for i in range(2):
+            # Repeated scene times still need a new render on each draw.
+            assert ctx.draw(0) == 0
+            assert counter.draws == (i + 1) * renders
+        assert ctx.set_scene(None) == 0
+
+
 def api_animation_evaluate_edits():
     """Standalone animation and velocity evaluation follow edited keyframe lists."""
     for size, animated_cls, keyframe_cls, velocity_cls in (

@@ -188,6 +188,7 @@ struct ngl_ctx {
     bool in_node_callbacks;
 
     bool in_frame;
+    uint64_t draw_count;
 
     /*
      * Array of frame slots tracking the borrow/release state of the ngl_frames.

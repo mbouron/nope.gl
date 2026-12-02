@@ -55,6 +55,7 @@ foreach backend : backends
   ]
 
   tests_api = [
+    'texture_render_once_per_draw',
     '2d_clip_layer_mask',
     '2d_mask_children',
     'animation_keyframes_unordered',

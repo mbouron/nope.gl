@@ -59,6 +59,7 @@ struct texture_priv {
     struct ngpu_rendertarget_layout rendertarget_layout;
     struct rtt_params rtt_params;
     struct rtt_ctx *rtt_ctx;
+    uint64_t rtt_draw_count;
 };
 
 NGLI_STATIC_ASSERT(offsetof(struct texture_priv, texture_info) == 0, "texture_info is first");
@@ -690,6 +691,11 @@ static void texture_pre_draw(struct ngl_node *node)
         int ret = rtt_resize(node);
         if (ret < 0)
             return;
+    } else {
+        /* Fixed dimensions make the render independent of the nodes sampling this texture */
+        if (s->rtt_draw_count == ctx->draw_count)
+            return;
+        s->rtt_draw_count = ctx->draw_count;
     }
 
     if (ngli_darray_try_push(&ctx->modelview_matrix_stack, ctx->default_modelview_matrix) < 0 ||
