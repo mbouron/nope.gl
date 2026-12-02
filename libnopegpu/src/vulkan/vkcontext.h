@@ -57,6 +57,7 @@ struct vkcontext {
     VkQueue graphic_queue;
     VkQueue present_queue;
     VkDevice device;
+    VkPipelineCache pipeline_cache;
 
     /*
      * Serializes access to the shared graphic_queue / present_queue and to

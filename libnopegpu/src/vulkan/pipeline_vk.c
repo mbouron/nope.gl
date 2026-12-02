@@ -331,7 +331,7 @@ static VkResult pipeline_graphics_init(struct ngpu_pipeline *s)
         .renderPass          = render_pass,
         .subpass             = 0,
     };
-    res = vk->funcs.CreateGraphicsPipelines(vk->device, VK_NULL_HANDLE, 1, &pipeline_create_info, NULL, &s_priv->pipeline);
+    res = vk->funcs.CreateGraphicsPipelines(vk->device, vk->pipeline_cache, 1, &pipeline_create_info, NULL, &s_priv->pipeline);
 
     vk->funcs.DestroyRenderPass(vk->device, render_pass, NULL);
 
@@ -360,7 +360,7 @@ static VkResult pipeline_compute_init(struct ngpu_pipeline *s)
         .layout = s_priv->pipeline_layout,
     };
 
-    return vk->funcs.CreateComputePipelines(vk->device, VK_NULL_HANDLE, 1, &pipeline_create_info, NULL, &s_priv->pipeline);
+    return vk->funcs.CreateComputePipelines(vk->device, vk->pipeline_cache, 1, &pipeline_create_info, NULL, &s_priv->pipeline);
 }
 
 static VkResult create_pipeline_layout(struct ngpu_pipeline *s)
