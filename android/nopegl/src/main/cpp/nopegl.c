@@ -214,6 +214,7 @@ static const struct {
     {"debug", JNI_TYPE_BOOL, OFFSET(debug)},
     {"sharedGpuCtx", JNI_TYPE_PTR, OFFSET(shared_gpu_ctx)},
     {"mediaNonblocking", JNI_TYPE_BOOL, OFFSET(media_nonblocking)},
+    {"renderingHint", JNI_TYPE_INT, OFFSET(rendering_hint)},
 };
 
 static void config_init(struct ngl_config *config, JNIEnv *env, jobject config_)
