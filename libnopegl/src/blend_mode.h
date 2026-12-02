@@ -23,6 +23,8 @@
 #ifndef BLEND_MODE_H
 #define BLEND_MODE_H
 
+#include <stdbool.h>
+
 #include <nopegpu/nopegpu.h>
 
 enum ngli_blend_mode {
@@ -47,5 +49,6 @@ enum ngli_blend_mode {
 
 extern const struct param_choices ngli_blend_mode_choices;
 int ngli_blend_mode_apply(struct ngpu_graphics_state *state, enum ngli_blend_mode mode);
+bool ngli_blend_mode_transparent_is_noop(enum ngli_blend_mode mode);
 
 #endif

@@ -658,6 +658,7 @@ int ngli_draw2d_prepare(struct draw2d *s, const struct ngpu_rendertarget_layout 
     int ret = ngli_blend_mode_apply(&state, blend_mode);
     if (ret < 0)
         return ret;
+    s->transparent_is_noop = ngli_blend_mode_transparent_is_noop(blend_mode);
 
     s->pipeline = ngli_pipeline_create(gpu_ctx);
     if (!s->pipeline)
@@ -751,6 +752,12 @@ int ngli_draw2d_draw(struct draw2d *s, const struct draw2d_state *state,
 {
     struct ngl_ctx *ctx = s->ctx;
     struct ngpu_ctx *gpu_ctx = ctx->gpu_ctx;
+
+    /* The shader scales the whole output by the opacity: a zero one draws nothing */
+    const float opacity = state->opacity * ctx->opacity_2d;
+    if (opacity == 0.f && s->transparent_is_noop)
+        return 0;
+
     const struct paint_info *fill_paint = s->fill_paint;
     const struct paint_base_opts *fill_opts = fill_paint ? fill_paint->opts : NULL;
     const struct paint_info *stroke_paint = s->stroke_paint;
@@ -797,7 +804,7 @@ int ngli_draw2d_draw(struct draw2d *s, const struct draw2d_state *state,
 
     struct draw2d_frag_block common_frag = {
         .paint_size          = {rect[2], rect[3]},
-        .opacity             = state->opacity * ctx->opacity_2d,
+        .opacity             = opacity,
         .fill_opacity        = fill_opts ? fill_opts->opacity : 1.f,
         .stroke_opacity      = stroke_opts ? stroke_opts->opacity : 1.f,
         .fill_content_wrap   = fill_opts ? fill_opts->wrap : PAINT_WRAP_DEFAULT,

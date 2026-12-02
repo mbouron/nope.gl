@@ -1097,6 +1097,11 @@ static void effect2d_pre_draw(struct ngl_node *node)
     if (!o->node2d.visible)
         return;
 
+    /* The composite scales its output by the opacity: a zero one draws nothing */
+    const float opacity = *(const float *)ngli_node_get_data_ptr(o->node2d.opacity_node, &o->node2d.opacity);
+    if (opacity * ctx->opacity_2d == 0.f && ngli_blend_mode_transparent_is_noop(o->node2d.blend_mode))
+        return;
+
     /* Forward the pre-draw callback to the resources consumed by the effect2d composite pipeline */
     const int enabled = *(const int *)ngli_node_get_data_ptr(o->enabled_node, &o->enabled);
     const struct effect2d_program *active_program = &s->programs.data[enabled ? s->active_program_index : 0];
