@@ -1101,6 +1101,17 @@ enum ngl_capture_buffer_type {
     NGL_CAPTURE_BUFFER_TYPE_MAX_ENUM = 0x7FFFFFFF
 };
 
+/**
+ * Trade-off between rendering speed and quality
+ */
+enum ngl_rendering_hint {
+    NGL_RENDERING_HINT_QUALITY, /* Prefer quality, for exports (default) */
+    NGL_RENDERING_HINT_SPEED,   /* Prefer speed, for real-time previews:
+                                   Effect2D may render and blur its children at
+                                   a lower resolution */
+    NGL_RENDERING_HINT_MAX_ENUM = 0x7FFFFFFF
+};
+
 struct ngpu_ctx;
 
 /**
@@ -1162,6 +1173,8 @@ struct ngl_config {
 
     int media_nonblocking; /* Enable non-blocking media updates when supported.
                               See ngl_needs_redraw() for pending updates. */
+
+    enum ngl_rendering_hint rendering_hint; /* Trade-off between speed and quality */
 };
 
 #define NGL_CAP_COMPUTE                         NGL_NODE_COMPUTE

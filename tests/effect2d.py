@@ -513,13 +513,24 @@ _GAUSSIAN_BLUR_V_GLSL = textwrap.dedent("""
 """)
 
 
+def _blurred_scene(cfg: ngl.SceneCfg):
+    blur = ngl.AnimatedFloat([ngl.AnimKeyFrameFloat(0.0, 0.0), ngl.AnimKeyFrameFloat(4.0, 16.0)])
+    effect = ngl.Effect2D(children=_animated_scene(), blur=blur, scale=(0.75, 0.75), anchor=(128, 128))
+    return _canvas(cfg, effect, duration=4.0)
+
+
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_blurred(cfg: ngl.SceneCfg):
     """Built-in Gaussian blur of the children, its deviation growing from none, the effect scaled down"""
-    blur = ngl.AnimatedFloat([ngl.AnimKeyFrameFloat(0.0, 0.0), ngl.AnimKeyFrameFloat(4.0, 16.0)])
-    effect = ngl.Effect2D(children=_animated_scene(), blur=blur, scale=(0.75, 0.75), anchor=(128, 128))
-    return _canvas(cfg, effect, duration=4.0)
+    return _blurred_scene(cfg)
+
+
+@test_render(keyframes=4, tolerance=3, diff_threshold=0.005, rendering_hint=ngl.RenderingHint.SPEED)
+@ngl.scene(width=W, height=H)
+def effect2d_blurred_speed(cfg: ngl.SceneCfg):
+    """Blurred children rendered at a lower resolution when sigma exceeds 2 texels with the speed hint."""
+    return _blurred_scene(cfg)
 
 
 @test_render(tolerance=3, diff_threshold=0.005)

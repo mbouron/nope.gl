@@ -54,6 +54,7 @@ class CompareSceneBase(CompareBase):
         exercise_serialization: bool = True,
         exercise_dot: bool = True,
         samples: int = 0,
+        rendering_hint: ngl.RenderingHint = ngl.RenderingHint.QUALITY,
         **scene_kwargs,
     ):
         # Derive render dimensions from the scene's canvas size if not specified
@@ -72,6 +73,7 @@ class CompareSceneBase(CompareBase):
         self._exercise_serialization = exercise_serialization
         self._exercise_dot = exercise_dot
         self._samples = samples
+        self._rendering_hint = rendering_hint
         self._hud = False
         self._hud_export_filename = None
 
@@ -90,6 +92,7 @@ class CompareSceneBase(CompareBase):
             capture_buffer=capture_buffer,
             hud=self._hud,
             hud_export_filename=self._hud_export_filename,
+            rendering_hint=self._rendering_hint,
         )
         ctx = ngl.Context()
         ret = ctx.configure(ctx_cfg)

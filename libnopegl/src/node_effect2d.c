@@ -1244,6 +1244,22 @@ static void effect2d_pre_draw(struct ngl_node *node)
     const float scale_x = canvas_w > 0.f ? rt_w / canvas_w : 1.f;
     const float scale_y = canvas_h > 0.f ? rt_h / canvas_h : 1.f;
 
+    /*
+     * With the speed hint, halve the resolution until the smaller blur sigma
+     * is at most 2 texels, or the downscale factor reaches 64. The composite
+     * scales the result back up with bilinear filtering.
+     * Skia also reduces the resolution for large sigmas, with a threshold of
+     * 4 texels and separate scale factors for each axis:
+     * https://skia.googlesource.com/skia/+/f970746dd2c98003b16c23d518f2b667c4c1fcfa/src/core/SkGpuBlurUtils.cpp#538
+     */
+    const bool blurred = blur > 0.f && s->blur_src;
+    float downscale = 1.f;
+    if (blurred && ctx->config.rendering_hint == NGL_RENDERING_HINT_SPEED) {
+        const float sigma = blur * NGLI_MIN(scale_x, scale_y);
+        while (sigma / downscale > 2.f && downscale < 64.f)
+            downscale *= 2.f;
+    }
+
     /* Compute and clamp final dimension to the device's max 2D texture dimension. */
     const struct ngpu_limits *limits = ngpu_ctx_get_limits(gpu_ctx);
     const uint32_t max_dim = limits->max_texture_dimension_2d;
@@ -1254,8 +1270,10 @@ static void effect2d_pre_draw(struct ngl_node *node)
 
     const uint32_t w = scaled_w >= max_dim ? max_dim : (uint32_t)scaled_w;
     const uint32_t h = scaled_h >= max_dim ? max_dim : (uint32_t)scaled_h;
+    const uint32_t input_w = (uint32_t)ceil((double)w / (double)downscale);
+    const uint32_t input_h = (uint32_t)ceil((double)h / (double)downscale);
 
-    int ret = resize_rtt(&s->rtt, s->input_image, ctx, w, h);
+    int ret = resize_rtt(&s->rtt, s->input_image, ctx, input_w, input_h);
     if (ret < 0)
         return;
     if (s->mask_image) {
@@ -1263,8 +1281,7 @@ static void effect2d_pre_draw(struct ngl_node *node)
         if (ret < 0)
             return;
     }
-    const bool blurred = blur > 0.f && s->blur_src;
-    if (blurred && (ret = resize_rtt(&s->blur_rtt, s->input_image, ctx, w, h)) < 0)
+    if (blurred && (ret = resize_rtt(&s->blur_rtt, s->input_image, ctx, input_w, input_h)) < 0)
         return;
     set_input_coordinates(s, gpu_ctx, blurred);
 
@@ -1287,7 +1304,7 @@ static void effect2d_pre_draw(struct ngl_node *node)
     ngli_rtt_end(s->rtt);
 
     if (blurred) {
-        const float sigma[] = {blur * scale_x, blur * scale_y};
+        const float sigma[] = {blur * scale_x / downscale, blur * scale_y / downscale};
         ret = blur_children(node, sigma);
         if (ret < 0)
             LOG(ERROR, "could not blur %s (%d)", node->label, ret);
