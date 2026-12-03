@@ -1248,8 +1248,32 @@ static void effect2d_pre_draw(struct ngl_node *node)
     const float canvas_h = ctx->canvas_2d_height;
     const float rt_w = (float)ctx->viewport.width;
     const float rt_h = (float)ctx->viewport.height;
-    const float scale_x = canvas_w > 0.f ? rt_w / canvas_w : 1.f;
-    const float scale_y = canvas_h > 0.f ? rt_h / canvas_h : 1.f;
+    float scale_x = canvas_w > 0.f ? rt_w / canvas_w : 1.f;
+    float scale_y = canvas_h > 0.f ? rt_h / canvas_h : 1.f;
+
+    /*
+     * Limit each dimension to max(2 * largest viewport dimension, 2048),
+     * within the texture and framebuffer limits. Render larger bounds at a
+     * lower resolution. This uses Skia's initial layer dimension limit:
+     * https://skia.googlesource.com/skia/+/93912d50850d/src/core/SkCanvas.cpp#620
+     */
+    const struct ngpu_limits *limits = ngpu_ctx_get_limits(gpu_ctx);
+    const double layer_dim = fmax(2.0 * ceil((double)NGLI_MAX(rt_w, rt_h)), 2048.0);
+    const uint32_t max_texture_dim = limits->max_texture_dimension_2d;
+    const double max_w = fmin(layer_dim, (double)NGLI_MIN(max_texture_dim, limits->max_framebuffer_width));
+    const double max_h = fmin(layer_dim, (double)NGLI_MIN(max_texture_dim, limits->max_framebuffer_height));
+    double scaled_w = ceil((double)qw * (double)scale_x);
+    double scaled_h = ceil((double)qh * (double)scale_y);
+    if (!isfinite(scaled_w) || !isfinite(scaled_h) || scaled_w <= 0.0 || scaled_h <= 0.0)
+        return;
+    if (scaled_w > max_w) {
+        scaled_w = max_w;
+        scale_x = (float)max_w / qw;
+    }
+    if (scaled_h > max_h) {
+        scaled_h = max_h;
+        scale_y = (float)max_h / qh;
+    }
 
     /*
      * With the speed hint, halve the resolution until the smaller blur sigma
@@ -1267,16 +1291,8 @@ static void effect2d_pre_draw(struct ngl_node *node)
             downscale *= 2.f;
     }
 
-    /* Compute and clamp final dimension to the device's max 2D texture dimension. */
-    const struct ngpu_limits *limits = ngpu_ctx_get_limits(gpu_ctx);
-    const uint32_t max_dim = limits->max_texture_dimension_2d;
-    const double scaled_w = ceil((double)qw * (double)scale_x);
-    const double scaled_h = ceil((double)qh * (double)scale_y);
-    if (!isfinite(scaled_w) || !isfinite(scaled_h) || scaled_w <= 0.0 || scaled_h <= 0.0)
-        return;
-
-    const uint32_t w = scaled_w >= max_dim ? max_dim : (uint32_t)scaled_w;
-    const uint32_t h = scaled_h >= max_dim ? max_dim : (uint32_t)scaled_h;
+    const uint32_t w = (uint32_t)scaled_w;
+    const uint32_t h = (uint32_t)scaled_h;
     const uint32_t input_w = (uint32_t)ceil((double)w / (double)downscale);
     const uint32_t input_h = (uint32_t)ceil((double)h / (double)downscale);
 
