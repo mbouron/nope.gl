@@ -26,8 +26,8 @@
 struct ngl_node;
 
 /*
- * Value at time t of an AnimatedFloat, AnimatedVec2, AnimatedVec3 or
- * AnimatedVec4, the value the node holds untouched
+ * Value at time t of an AnimatedFloat, AnimatedVec2, AnimatedVec3,
+ * AnimatedVec4 or AnimatedColor, the value the node holds untouched
  */
 int ngli_animated_evaluate(struct ngl_node *node, void *dst, double t);
 

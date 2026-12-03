@@ -446,7 +446,8 @@ int ngli_animated_evaluate(struct ngl_node *node, void *dst, double t)
     ngli_assert(node->cls->id == NGL_NODE_ANIMATEDFLOAT ||
                 node->cls->id == NGL_NODE_ANIMATEDVEC2 ||
                 node->cls->id == NGL_NODE_ANIMATEDVEC3 ||
-                node->cls->id == NGL_NODE_ANIMATEDVEC4);
+                node->cls->id == NGL_NODE_ANIMATEDVEC4 ||
+                node->cls->id == NGL_NODE_ANIMATEDCOLOR);
 
     struct animated_priv *s = node->priv_data;
     const struct variable_opts *o = node->opts;
