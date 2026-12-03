@@ -168,6 +168,7 @@ class NGLConfig(
                 captureBuffer = captureBuffer,
                 hud = hud,
                 hudScale = hudScale,
+                debug = debug,
                 sharedGpuCtx = sharedGpuCtx,
             )
             return config
