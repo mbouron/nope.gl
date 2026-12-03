@@ -658,6 +658,13 @@ foreach backend : backends
     'effect_parts_live',
   ]
 
+  tests_textpath2d = [
+    'stroke',
+    'trim',
+    'dash',
+    'morph',
+  ]
+
   tests_drawrect2d = [
     'animated_trs',
     'animated_content',
@@ -787,6 +794,7 @@ foreach backend : backends
     'text':          {'tests': tests_text},
     'text2d':        {'tests': tests_text2d},
     'texteffect':    {'tests': tests_texteffect},
+    'textpath2d':    {'tests': tests_textpath2d},
     'texture':       {'tests': tests_texture},
     'transform':     {'tests': tests_transform},
     'userlive':      {'tests': tests_userlive},

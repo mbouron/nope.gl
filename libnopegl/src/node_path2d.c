@@ -39,6 +39,7 @@ const uint32_t ngli_path2d_node_types[] = {
     NGL_NODE_PATHMORPH2D,
     NGL_NODE_POLYSTARPATH2D,
     NGL_NODE_RECTPATH2D,
+    NGL_NODE_TEXTPATH2D,
     NGL_NODE_TRIMPATH2D,
     NGLI_NODE_NONE,
 };
@@ -1081,6 +1082,8 @@ static int build_at(struct ngl_node *node, double t, struct path2d *dst)
             return ret;
         return build_polystar(&values, dst);
     }
+    case NGL_NODE_TEXTPATH2D:
+        return ngli_textpath2d_build_at(node, t, dst);
     case NGL_NODE_TRIMPATH2D: {
         const struct trimpath2d_opts *o = node->opts;
         struct trim_values values;

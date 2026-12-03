@@ -3480,7 +3480,7 @@
         {
           "name": "path",
           "type": "node",
-          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PathMorph2D", "PolystarPath2D", "RectPath2D", "TrimPath2D"],
+          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PathMorph2D", "PolystarPath2D", "RectPath2D", "TextPath2D", "TrimPath2D"],
           "flags": ["nonull"],
           "desc": "geometry to draw"
         },
@@ -3742,7 +3742,7 @@
         {
           "name": "path",
           "type": "node",
-          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PathMorph2D", "PolystarPath2D", "RectPath2D", "TrimPath2D"],
+          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PathMorph2D", "PolystarPath2D", "RectPath2D", "TextPath2D", "TrimPath2D"],
           "flags": ["nonull"],
           "desc": "path to trim"
         },
@@ -3783,7 +3783,7 @@
         {
           "name": "path",
           "type": "node",
-          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PathMorph2D", "PolystarPath2D", "RectPath2D", "TrimPath2D"],
+          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PathMorph2D", "PolystarPath2D", "RectPath2D", "TextPath2D", "TrimPath2D"],
           "flags": ["nonull"],
           "desc": "path to dash"
         },
@@ -3857,7 +3857,7 @@
         {
           "name": "path",
           "type": "node",
-          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PathMorph2D", "PolystarPath2D", "RectPath2D", "TrimPath2D"],
+          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PathMorph2D", "PolystarPath2D", "RectPath2D", "TextPath2D", "TrimPath2D"],
           "flags": ["nonull"],
           "desc": "path to follow, in the local space of the group"
         },
@@ -3883,14 +3883,14 @@
         {
           "name": "path0",
           "type": "node",
-          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PathMorph2D", "PolystarPath2D", "RectPath2D", "TrimPath2D"],
+          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PathMorph2D", "PolystarPath2D", "RectPath2D", "TextPath2D", "TrimPath2D"],
           "flags": ["nonull"],
           "desc": "path at the ratio 0"
         },
         {
           "name": "path1",
           "type": "node",
-          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PathMorph2D", "PolystarPath2D", "RectPath2D", "TrimPath2D"],
+          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PathMorph2D", "PolystarPath2D", "RectPath2D", "TextPath2D", "TrimPath2D"],
           "flags": ["nonull"],
           "desc": "path at the ratio 1, of the same structure: the same contours, of the same numbers of segments, closed alike; segments of different kinds interpolate as cubics. Paths of different structures do not interpolate: the first one shows until the ratio 0.5, the second one after"
         },
@@ -3900,6 +3900,114 @@
           "default": 0.000000,
           "flags": ["live", "node"],
           "desc": "interpolation ratio, extrapolating beyond [0, 1]"
+        }
+      ]
+    },
+    "TextPath2D": {
+      "file": "src/node_textpath2d.c",
+      "params": [
+        {
+          "name": "text",
+          "type": "str",
+          "default": "",
+          "flags": ["live", "nonull"],
+          "desc": "UTF-8 text, the outlines of its glyphs making the path in the order of the text, line after line, the contours of each glyph in the order of its font; the color glyphs add the outline of their base glyph, none for the bitmap ones (emoji)"
+        },
+        {
+          "name": "font_faces",
+          "type": "node_list",
+          "node_types": ["FontFace"],
+          "flags": [],
+          "desc": "fonts, in fallback order for the characters the first ones miss"
+        },
+        {
+          "name": "font_size",
+          "type": "f32",
+          "default": 48.000000,
+          "flags": ["live", "node"],
+          "desc": "em size in pixels"
+        },
+        {
+          "name": "box",
+          "type": "vec4",
+          "default": [0.000000,0.000000,0.000000,0.000000],
+          "flags": ["live", "node"],
+          "desc": "layout box (x, y, width, height): the lines wrap at its width and align in its height; a width of 0 disables the wrapping, a height of 0 aligns to the top"
+        },
+        {
+          "name": "halign",
+          "type": "select",
+          "default": "start",
+          "choices": "text2d_halign",
+          "flags": ["live"],
+          "desc": "horizontal alignment of the lines in the box"
+        },
+        {
+          "name": "valign",
+          "type": "select",
+          "default": "top",
+          "choices": "text2d_valign",
+          "flags": ["live"],
+          "desc": "vertical alignment of the lines in the box"
+        },
+        {
+          "name": "wrap",
+          "type": "select",
+          "default": "word",
+          "choices": "text2d_wrap",
+          "flags": ["live"],
+          "desc": "where the lines wrap in the box width"
+        },
+        {
+          "name": "direction",
+          "type": "select",
+          "default": "auto",
+          "choices": "text2d_direction",
+          "flags": ["live"],
+          "desc": "base direction of the paragraphs"
+        },
+        {
+          "name": "line_height",
+          "type": "f32",
+          "default": 1.000000,
+          "flags": ["live", "node"],
+          "desc": "factor of the height of the lines, the ascent and descent of their fonts: the extra height goes below each line but the last, as on Android"
+        },
+        {
+          "name": "letter_spacing",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "pixels added to each letter, on the sides letter_spacing_mode gives, counting in the line extents and wrapping"
+        },
+        {
+          "name": "letter_spacing_mode",
+          "type": "select",
+          "default": "split",
+          "choices": "text2d_letter_spacing_mode",
+          "flags": ["live"],
+          "desc": "side of each letter its spacing goes"
+        },
+        {
+          "name": "word_spacing",
+          "type": "f32",
+          "default": 0.000000,
+          "flags": ["live", "node"],
+          "desc": "pixels added to each space between words"
+        },
+        {
+          "name": "max_lines",
+          "type": "i32",
+          "default": 0,
+          "flags": ["live"],
+          "desc": "maximum number of lines, 0 for no limit"
+        },
+        {
+          "name": "ellipsis",
+          "type": "bool",
+          "default": 0,
+          "flags": ["live"],
+          "desc": "whether text cut by max_lines ends with an ellipsis"
         }
       ]
     },
@@ -4012,7 +4120,7 @@
         {
           "name": "path",
           "type": "node",
-          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PathMorph2D", "PolystarPath2D", "RectPath2D", "TrimPath2D"],
+          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PathMorph2D", "PolystarPath2D", "RectPath2D", "TextPath2D", "TrimPath2D"],
           "flags": [],
           "desc": "path the text follows, in its local space, as SVG lays text on a path: the first baseline runs along it, whatever the box y and the vertical alignment; the x of the middle of the advance of each character becomes its distance along the path, the contours one after the other, and its offset below the first baseline an offset along the tangent turned a quarter clockwise; each character keeps its shape, turned along the path. The characters past the ends of an open path, where the effects move them, are hidden; around a single closed contour, the distances wrap and the characters of one turn from the box x show. The effects, their clipping windows and the paints apply to the text laid out straight; a text on a path has no background"
         },

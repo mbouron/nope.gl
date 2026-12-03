@@ -235,6 +235,7 @@ lib_src = files(
   'src/node_text.c',
   'src/node_text2d.c',
   'src/node_text2deffect.c',
+  'src/node_textpath2d.c',
   'src/node_texteffect.c',
   'src/node_texture.c',
   'src/node_textureview.c',

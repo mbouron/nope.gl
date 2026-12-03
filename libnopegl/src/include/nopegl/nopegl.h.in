@@ -357,6 +357,7 @@ NGL_API void ngl_scene_unrefp(struct ngl_scene **sp);
 #define NGL_NODE_PATHMORPH2D            NGLI_FOURCC('P','M','2','D')
 #define NGL_NODE_POLYSTARPATH2D         NGLI_FOURCC('S','P','2','D')
 #define NGL_NODE_RECTPATH2D             NGLI_FOURCC('R','P','2','D')
+#define NGL_NODE_TEXTPATH2D             NGLI_FOURCC('X','P','2','D')
 #define NGL_NODE_TRIMPATH2D             NGLI_FOURCC('T','P','2','D')
 #define NGL_NODE_TEXT2D                 NGLI_FOURCC('T','x','2','D')
 #define NGL_NODE_TEXT2DEFFECT           NGLI_FOURCC('T','2','F','X')
@@ -1675,8 +1676,9 @@ NGL_API void ngl_text2d_layout_reset(struct ngl_text2d_layout *layout);
 
 /**
  * Length of the path of a path node (Path2D, RectPath2D, EllipsePath2D,
- * PolystarPath2D, TrimPath2D, DashPath2D) at a given time t, without any
- * context: its contours one after the other, their closing lines included.
+ * PolystarPath2D, TextPath2D, TrimPath2D, DashPath2D) at a given time t,
+ * without any context: its contours one after the other, their closing lines
+ * included.
  *
  * The parameters of the node, and of the paths it modifies, must be values or
  * animations.

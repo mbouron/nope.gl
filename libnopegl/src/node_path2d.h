@@ -39,4 +39,7 @@ struct path2d_info {
 
 extern const uint32_t ngli_path2d_node_types[];
 
+/* The path of a TextPath2D at time t, without context */
+int ngli_textpath2d_build_at(struct ngl_node *node, double t, struct path2d *dst);
+
 #endif

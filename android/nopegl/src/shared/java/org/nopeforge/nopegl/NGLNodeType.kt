@@ -103,6 +103,7 @@ enum class NGLNodeType(val type: Int) {
     PATHMORPH2D(fourCharacters('P', 'M', '2', 'D')),
     POLYSTARPATH2D(fourCharacters('S', 'P', '2', 'D')),
     RECTPATH2D(fourCharacters('R', 'P', '2', 'D')),
+    TEXTPATH2D(fourCharacters('X', 'P', '2', 'D')),
     TRIMPATH2D(fourCharacters('T', 'P', '2', 'D')),
     TEXT2D(fourCharacters('T', 'x', '2', 'D')),
     TEXT2DEFFECT(fourCharacters('T', '2', 'F', 'X')),
