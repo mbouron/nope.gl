@@ -631,6 +631,9 @@ int ngli_scene_deserialize(struct ngl_scene *s, const char *str)
     if (node) {
         params.root = node;
         ret = ngl_scene_init(s, &params);
+    } else if (ret >= 0) {
+        LOG(ERROR, "serialized scene has no node");
+        ret = NGL_ERROR_INVALID_DATA;
     }
 
     for (size_t i = 0; i < nodes_array.count; i++)
