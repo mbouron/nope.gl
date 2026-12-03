@@ -39,6 +39,14 @@ struct path2d_segment {
     double p[4][2];
     double start; /* distance from the start of its contour */
     double length;
+    size_t first_knot; /* curves: the knots of their settled quadrature intervals */
+    size_t nb_knots;
+};
+
+/* End of a quadrature interval of a curve and the length of the curve up to it */
+struct path2d_knot {
+    double t;
+    double length;
 };
 
 struct path2d_contour {
@@ -50,10 +58,12 @@ struct path2d_contour {
 
 NGLI_DECLARE_DARRAY_WITH_NAME(path2d_segment_darray, struct path2d_segment);
 NGLI_DECLARE_DARRAY_WITH_NAME(path2d_contour_darray, struct path2d_contour);
+NGLI_DECLARE_DARRAY_WITH_NAME(path2d_knot_darray, struct path2d_knot);
 
 struct path2d_measure {
     struct path2d_segment_darray segments;
     struct path2d_contour_darray contours;
+    struct path2d_knot_darray knots;
     double length; /* of the contours one after the other */
 };
 

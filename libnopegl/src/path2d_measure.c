@@ -101,15 +101,42 @@ static double get_length_between(const struct path2d_segment *s, double t0, doub
     return get_length_between(s, t0, mid, depth + 1) + get_length_between(s, mid, t1, depth + 1);
 }
 
-static double get_segment_length(const struct path2d_segment *s, double t)
+/*
+ * Arc length over [t0, t1] as get_length_between(), pushing the end of each
+ * interval the quadrature settles on with the length up to it, from position
+ */
+static int push_knots(struct path2d_knot_darray *knots, const struct path2d_segment *s, double t0, double t1,
+                      int depth, double *position, double *length)
 {
-    if (s->verb == NGLI_PATH2D_VERB_LINE)
-        return t * s->length;
-    return get_length_between(s, 0.0, t, 0);
+    const double whole = get_gauss_length(s, t0, t1);
+    const double mid = (t0 + t1) / 2.0;
+    const double halves = get_gauss_length(s, t0, mid) + get_gauss_length(s, mid, t1);
+    if (depth >= 12 || !isfinite(halves) || fabs(whole - halves) <= 1e-9 * NGLI_MAX(halves, 1.0)) {
+        *position += halves;
+        *length = halves;
+        const struct path2d_knot knot = {.t = t1, .length = *position};
+        if (ngli_darray_try_push(knots, knot) < 0)
+            return NGL_ERROR_MEMORY;
+        return 0;
+    }
+    double left, right;
+    int ret = push_knots(knots, s, t0, mid, depth + 1, position, &left);
+    if (ret < 0)
+        return ret;
+    ret = push_knots(knots, s, mid, t1, depth + 1, position, &right);
+    if (ret < 0)
+        return ret;
+    *length = left + right;
+    return 0;
 }
 
-/* Parameter at an arc length from the start of a segment: Newton steps kept within a bisection bracket */
-static double get_t(const struct path2d_segment *s, double length)
+/*
+ * Parameter at an arc length from the start of a segment: Newton steps kept
+ * within a bisection bracket, from the knot interval holding the length, the
+ * lengths integrated from its start. Within the interval, where the quadrature
+ * settled, a single quadrature is as exact.
+ */
+static double get_t(const struct path2d_segment *s, const struct path2d_knot *knots, double length)
 {
     if (length <= 0.0)
         return 0.0;
@@ -118,10 +145,27 @@ static double get_t(const struct path2d_segment *s, double length)
     if (s->verb == NGLI_PATH2D_VERB_LINE)
         return length / s->length;
 
+    /* The first knot past the length, or the last one */
+    ngli_assert(s->nb_knots > 0);
+    const struct path2d_knot *k = &knots[s->first_knot];
+    size_t i0 = 0, i1 = s->nb_knots - 1;
+    while (i0 < i1) {
+        const size_t mid = i0 + (i1 - i0) / 2;
+        if (k[mid].length <= length)
+            i0 = mid + 1;
+        else
+            i1 = mid;
+    }
+    const double t0 = i0 > 0 ? k[i0 - 1].t : 0.0;
+    const double t1 = k[i0].t;
+    const double l0 = i0 > 0 ? k[i0 - 1].length : 0.0;
+    const double span = k[i0].length - l0;
+
     double lo = 0.0, hi = 1.0;
-    double t = length / s->length;
+    double t = span > 0.0 ? t0 + (t1 - t0) * (length - l0) / span : t0;
     for (int i = 0; i < 64; i++) {
-        const double error = get_segment_length(s, t) - length;
+        const double l = t >= t0 && t <= t1 ? get_gauss_length(s, t0, t) : get_length_between(s, t0, t, 0);
+        const double error = l0 + l - length;
         if (fabs(error) < 1e-7)
             break;
         if (error > 0.0)
@@ -184,9 +228,16 @@ static int push_segment(struct path2d_measure *s, enum path2d_verb verb, const s
         segment.p[i + 1][0] = points[i].x;
         segment.p[i + 1][1] = points[i].y;
     }
-    segment.length = verb == NGLI_PATH2D_VERB_LINE
-                   ? get_norm(segment.p[1][0] - segment.p[0][0], segment.p[1][1] - segment.p[0][1])
-                   : get_length_between(&segment, 0.0, 1.0, 0);
+    if (verb == NGLI_PATH2D_VERB_LINE) {
+        segment.length = get_norm(segment.p[1][0] - segment.p[0][0], segment.p[1][1] - segment.p[0][1]);
+    } else {
+        segment.first_knot = s->knots.count;
+        double position = 0.0;
+        int ret = push_knots(&s->knots, &segment, 0.0, 1.0, 0, &position, &segment.length);
+        if (ret < 0)
+            return ret;
+        segment.nb_knots = s->knots.count - segment.first_knot;
+    }
     struct path2d_contour *contour = ngli_darray_tail(&s->contours);
     segment.start = contour->length;
     if (ngli_darray_try_push(&s->segments, segment) < 0)
@@ -234,6 +285,7 @@ void ngli_path2d_measure_reset(struct path2d_measure *s)
 {
     ngli_darray_reset(&s->segments);
     ngli_darray_reset(&s->contours);
+    ngli_darray_reset(&s->knots);
     s->length = 0.0;
 }
 
@@ -295,8 +347,8 @@ int ngli_path2d_measure_append_part(const struct path2d_measure *s, const struct
             continue;
         if (segment_start >= b)
             break;
-        const double t0 = get_t(segment, a - segment_start);
-        const double t1 = get_t(segment, b - segment_start);
+        const double t0 = get_t(segment, s->knots.data, a - segment_start);
+        const double t1 = get_t(segment, s->knots.data, b - segment_start);
         if (t1 <= t0)
             continue;
         const struct path2d_segment part = get_sub_segment(segment, t0, t1);
@@ -354,8 +406,8 @@ static void get_direction(const struct path2d_segment *s, double t, double *dire
  * given length: in the last segment of length starting before the distance,
  * or the first one.
  */
-static int get_point(const struct path2d_segment *segments, size_t nb_segments, double length, double distance,
-                     double *point, double *tangent)
+static int get_point(const struct path2d_segment *segments, size_t nb_segments, const struct path2d_knot *knots,
+                     double length, double distance, double *point, double *tangent)
 {
     if (!(length > 0.0)) /* NaN included */
         return 0;
@@ -378,7 +430,7 @@ static int get_point(const struct path2d_segment *segments, size_t nb_segments, 
         if (segments[i].length > 0.0)
             segment = &segments[i];
 
-    const double t = get_t(segment, distance - segment->start);
+    const double t = get_t(segment, knots, distance - segment->start);
     get_position(segment, t, point);
     double direction[2];
     get_direction(segment, t, direction);
@@ -414,5 +466,5 @@ int ngli_path2d_measure_get_contour_point(const struct path2d_measure *s, const 
                                           double distance, double *point, double *tangent)
 {
     const struct path2d_segment *segments = &s->segments.data[contour->first_segment];
-    return get_point(segments, contour->nb_segments, contour->length, distance, point, tangent);
+    return get_point(segments, contour->nb_segments, s->knots.data, contour->length, distance, point, tangent);
 }
