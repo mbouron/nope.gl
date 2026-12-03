@@ -25,7 +25,7 @@
 #include <android/hardware_buffer.h>
 #include <stdint.h>
 
-#include "utils/darray.h"
+#include "libnopeutil/darray.h"
 
 struct android_ctx;
 struct ngpu_texture;
@@ -46,7 +46,7 @@ enum ahb_texture_cache_type {
 struct ahb_texture_cache {
     enum ahb_texture_cache_type type;
     struct android_ctx *android_ctx;
-    NGLI_DARRAY(struct ahb_texture) entries;
+    NPRIV_DARRAY(struct ahb_texture) entries;
     uint64_t map_index;
 };
 

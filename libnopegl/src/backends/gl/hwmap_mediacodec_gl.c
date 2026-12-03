@@ -60,7 +60,7 @@ static bool support_direct_rendering(struct hwmap *hwmap)
 {
     const struct hwmap_params *params = &hwmap->params;
 
-    bool direct_rendering = NGLI_HAS_ALL_FLAGS(params->image_layouts, NGLI_IMAGE_LAYOUT_MEDIACODEC_BIT);
+    bool direct_rendering = NPRIV_HAS_ALL_FLAGS(params->image_layouts, NGLI_IMAGE_LAYOUT_MEDIACODEC_BIT);
 
     if (direct_rendering) {
         if (params->texture_mipmap_filter) {
@@ -201,7 +201,7 @@ static void mc_uninit(struct hwmap *hwmap)
 {
     struct hwmap_mc *mc = hwmap->hwmap_priv_data;
 
-    ngli_darray_reset(&mc->ahb_cache.entries);
+    npriv_darray_reset(&mc->ahb_cache.entries);
     release_frame(hwmap->ctx, &mc->frame);
 }
 

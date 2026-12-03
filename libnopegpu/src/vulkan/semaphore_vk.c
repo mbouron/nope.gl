@@ -27,9 +27,9 @@
 #include <unistd.h>
 #endif
 
+#include "libnopeutil/memory.h"
+#include "libnopeutil/refcount.h"
 #include "utils/log.h"
-#include "utils/memory.h"
-#include "utils/refcount.h"
 #include "vulkan/ctx_vk.h"
 #include "vulkan/priv_vk.h"
 #include "vulkan/semaphore_vk.h"
@@ -44,13 +44,13 @@ static void semaphore_vk_freep(void **sp)
 
     struct vkcontext *vk = NGPU_PRIV_VK(s->gpu_ctx)->vkcontext;
     vk->funcs.DestroySemaphore(vk->device, s->sem, NULL);
-    ngpu_freep(sp);
+    npriv_freep(sp);
 }
 
 struct ngpu_semaphore_vk *ngpu_semaphore_vk_create(struct ngpu_ctx *gpu_ctx)
 {
-    struct ngpu_semaphore_vk *s = ngpu_calloc(1, sizeof(*s));
-    s->rc = NGPU_RC_CREATE(semaphore_vk_freep);
+    struct ngpu_semaphore_vk *s = npriv_calloc(1, sizeof(*s));
+    s->rc = NPRIV_RC_CREATE(semaphore_vk_freep);
     s->gpu_ctx = gpu_ctx;
     return s;
 }
@@ -102,10 +102,10 @@ int ngpu_semaphore_vk_init_from_sync_file(struct ngpu_semaphore_vk *s, int fence
 
 struct ngpu_semaphore_vk *ngpu_semaphore_vk_ref(struct ngpu_semaphore_vk *s)
 {
-    return NGPU_RC_REF(s);
+    return NPRIV_RC_REF(s);
 }
 
 void ngpu_semaphore_vk_unrefp(struct ngpu_semaphore_vk **sp)
 {
-    NGPU_RC_UNREFP(sp);
+    NPRIV_RC_UNREFP(sp);
 }

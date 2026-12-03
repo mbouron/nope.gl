@@ -52,7 +52,7 @@ void ngli_ahb_texture_cache_init(struct ahb_texture_cache *s, struct android_ctx
 {
     s->type = type;
     s->android_ctx = android_ctx;
-    ngli_darray_set_free_func(&s->entries, reset_ahb_texture, android_ctx);
+    npriv_darray_set_free_func(&s->entries, reset_ahb_texture, android_ctx);
 }
 
 static bool is_stale(const struct ahb_texture_cache *s, const struct ahb_texture *entry)
@@ -67,15 +67,15 @@ static void evict_lru_ahb_texture(struct ahb_texture_cache *s)
         if (s->entries.data[i].last_map_index < s->entries.data[lru_index].last_map_index)
             lru_index = i;
     }
-    ngli_darray_remove(&s->entries, lru_index);
+    npriv_darray_remove(&s->entries, lru_index);
 }
 
 const struct ahb_texture *ngli_ahb_texture_cache_get(struct ahb_texture_cache *s, const AHardwareBuffer *buffer)
 {
     s->map_index++;
-    ngli_darray_remove_if(&s->entries, is_stale, s);
+    npriv_darray_remove_if(&s->entries, is_stale, s);
 
-    ngli_darray_foreach(entry, &s->entries) {
+    npriv_darray_foreach(entry, &s->entries) {
         if (entry->buffer == buffer) {
             entry->last_map_index = s->map_index;
             return entry;
@@ -85,7 +85,7 @@ const struct ahb_texture *ngli_ahb_texture_cache_get(struct ahb_texture_cache *s
     if (s->entries.count == max_entries[s->type]) {
         if (s->type == AHB_TEXTURE_CACHE_MEDIACODEC) {
             LOG(WARNING, "more than %zu buffers in the image reader queue", s->entries.count);
-            ngli_darray_clear(&s->entries);
+            npriv_darray_clear(&s->entries);
         } else {
             evict_lru_ahb_texture(s);
         }
@@ -98,7 +98,7 @@ int ngli_ahb_texture_cache_add(struct ahb_texture_cache *s, struct ahb_texture e
     /* Hold a buffer reference so its address remains a valid cache key. */
     s->android_ctx->AHardwareBuffer_acquire(entry.buffer);
     entry.last_map_index = s->map_index;
-    if (ngli_darray_try_push(&s->entries, entry) < 0) {
+    if (npriv_darray_try_push(&s->entries, entry) < 0) {
         reset_ahb_texture(s->android_ctx, &entry);
         return NGL_ERROR_MEMORY;
     }

@@ -255,7 +255,7 @@ static void mc_uninit(struct hwmap *hwmap)
 {
     struct hwmap_mc *mc = hwmap->hwmap_priv_data;
 
-    ngli_darray_reset(&mc->ahb_cache.entries);
+    npriv_darray_reset(&mc->ahb_cache.entries);
     release_frame(hwmap->ctx, &mc->frame);
     ngpu_ycbcr_sampler_vk_unrefp(&mc->ycbcr_sampler);
 }

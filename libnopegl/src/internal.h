@@ -67,19 +67,19 @@ struct ngli_ahardware_buffer {
 #include "nopegl/nopegl.h"
 #include "params.h"
 #include "timerange.h"
-#include "utils/darray.h"
-#include "utils/hmap.h"
+#include "libnopeutil/darray.h"
+#include "libnopeutil/hmap.h"
 #include "utils/job_queue.h"
-#include "utils/pthread_compat.h"
-#include "utils/refcount.h"
-#include "utils/utils.h"
+#include "libnopeutil/pthread_compat.h"
+#include "libnopeutil/refcount.h"
+#include "libnopeutil/utils.h"
 
 struct node_class;
 
-NGLI_DECLARE_DARRAY_WITH_NAME(ngli_mat4_darray, struct ngli_mat4);
-NGLI_DECLARE_DARRAY_WITH_NAME(ngli_f64_darray, double);
-NGLI_DECLARE_DARRAY_WITH_NAME(ngli_node_darray, struct ngl_node *);
-NGLI_DEFINE_DARRAY_FIND(ngli_node_darray)
+NPRIV_DECLARE_DARRAY_WITH_NAME(ngli_mat4_darray, struct ngli_mat4);
+NPRIV_DECLARE_DARRAY_WITH_NAME(ngli_f64_darray, double);
+NPRIV_DECLARE_DARRAY_WITH_NAME(ngli_node_darray, struct ngl_node *);
+NPRIV_DEFINE_DARRAY_FIND(ngli_node_darray)
 
 struct api_impl {
     int (*configure)(struct ngl_ctx *s, const struct ngl_config *config);
@@ -172,7 +172,7 @@ struct ngl_ctx {
 #endif
 #if defined(TARGET_ANDROID)
     struct android_ctx android_ctx;
-    NGLI_DARRAY(struct ngli_ahardware_buffer) ahardware_buffers;
+    NPRIV_DARRAY(struct ngli_ahardware_buffer) ahardware_buffers;
     struct customtexture_priv *custom_textures;
 #endif
     struct hud *hud;
@@ -288,11 +288,11 @@ struct ngl_node {
     void *priv_data;
 };
 
-NGLI_DECLARE_DARRAY_WITH_NAME(ngli_str_darray, char *);
-NGLI_DECLARE_DARRAY_WITH_NAME(ngli_ptr_darray, uint8_t *);
+NPRIV_DECLARE_DARRAY_WITH_NAME(ngli_str_darray, char *);
+NPRIV_DECLARE_DARRAY_WITH_NAME(ngli_ptr_darray, uint8_t *);
 
 struct ngl_scene {
-    struct ngli_rc rc;
+    struct npriv_rc rc;
     struct ngl_ctx *ctx;
     struct ngl_scene_params params;
     struct ngli_node_darray nodes; // set of all the nodes in the graph

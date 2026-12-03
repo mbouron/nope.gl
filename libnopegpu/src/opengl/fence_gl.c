@@ -26,8 +26,8 @@
 #include "opengl/fence_gl.h"
 #include "nopegpu/nopegpu_opengl.h"
 #include "opengl/priv_gl.h"
-#include "utils/memory.h"
-#include "utils/utils.h"
+#include "libnopeutil/memory.h"
+#include "libnopeutil/utils.h"
 
 #if defined(TARGET_ANDROID)
 #include "opengl/egl.h"
@@ -41,16 +41,16 @@ static void fence_gl_release(void **sp)
 
     ngpu_fence_reset(s);
 
-    ngpu_freep(sp);
+    npriv_freep(sp);
 }
 
 struct ngpu_fence *ngpu_fence_gl_create(struct ngpu_ctx *ctx)
 {
-    struct ngpu_fence_gl *s = ngpu_try_calloc(1, sizeof(*s));
+    struct ngpu_fence_gl *s = npriv_try_calloc(1, sizeof(*s));
     if (!s)
         return NULL;
 
-    s->parent.rc = NGPU_RC_CREATE(fence_gl_release);
+    s->parent.rc = NPRIV_RC_CREATE(fence_gl_release);
     s->parent.gpu_ctx = ctx;
 
     return (struct ngpu_fence *)s;
@@ -76,7 +76,7 @@ int ngpu_fence_gl_insert(struct ngpu_fence *s)
     struct ngpu_ctx_gl *gpu_ctx_gl = NGPU_PRIV_GL(s->gpu_ctx);
     struct glcontext *gl = gpu_ctx_gl->glcontext;
 
-    ngpu_assert(s_priv->fence == 0);
+    npriv_assert(s_priv->fence == 0);
     s_priv->fence = gl->funcs.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
 
     /*
@@ -147,7 +147,7 @@ int ngpu_fence_gl_export_sync_file(struct ngpu_fence *s, int *fdp)
     if (!s_priv->fence)
         return NGPU_ERROR_INVALID_USAGE;
 
-    if (!NGPU_HAS_ALL_FLAGS(gl->features, NGPU_FEATURE_GL_EGL_ANDROID_NATIVE_FENCE_SYNC))
+    if (!NPRIV_HAS_ALL_FLAGS(gl->features, NGPU_FEATURE_GL_EGL_ANDROID_NATIVE_FENCE_SYNC))
         return NGPU_ERROR_GRAPHICS_UNSUPPORTED;
 
     EGLSyncKHR sync = ngpu_eglCreateSyncKHR(gl, EGL_SYNC_NATIVE_FENCE_ANDROID, NULL);
@@ -171,7 +171,7 @@ int ngpu_fence_gl_export_sync_file(struct ngpu_fence *s, int *fdp)
 #endif
 }
 
-void ngpu_fence_gl_freep(struct ngpu_fence **sp) { NGPU_RC_UNREFP(sp); }
+void ngpu_fence_gl_freep(struct ngpu_fence **sp) { NPRIV_RC_UNREFP(sp); }
 
 void *ngpu_fence_gl_get_sync(const struct ngpu_fence *s)
 {
