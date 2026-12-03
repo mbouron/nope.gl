@@ -816,8 +816,10 @@ float ngli_draw2d_get_units_per_pixel(const struct ngl_ctx *ctx, const struct ng
     const float sum = l[0] * l[0] + l[1] * l[1] + l[2] * l[2] + l[3] * l[3];
     const float det = l[0] * l[3] - l[2] * l[1];
     const float disc = sqrtf(NGLI_MAX(sum * sum - 4.f * det * det, 0.f));
-    const float sigma_min = sqrtf(NGLI_MAX((sum - disc) * .5f, 0.f));
-    return sigma_min > 0.f ? 1.f / sigma_min : 0.f;
+    const float sigma_max = sqrtf((sum + disc) * .5f);
+    /* 1 / sigma_min = sigma_max / |det|: sqrt((sum - disc) / 2) cancels out on the squashed maps */
+    const float units = det != 0.f ? sigma_max / fabsf(det) : 0.f;
+    return isfinite(units) ? units : 0.f;
 }
 
 /*
