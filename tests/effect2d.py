@@ -113,6 +113,44 @@ def effect2d_uncropped(cfg: ngl.SceneCfg):
     return _canvas(cfg, effect)
 
 
+@test_render()
+@ngl.scene(width=W, height=H)
+def effect2d_uncropped_detail(cfg: ngl.SceneCfg):
+    """Check that an uncropped effect preserves one-pixel grid lines in a small viewport.
+
+    Pan a 2048x2048 grid by 1024 pixels into the 256x256 viewport. The image
+    should contain white lines every 16 pixels on a black background. A cap
+    of twice the viewport would reduce the input to 512x512 and lose the
+    lines before the shader samples it.
+    """
+    paint = ngl.CustomPaint(
+        glsl=textwrap.dedent("""
+            vec4 main(const ngl_FragmentInput frag) {
+                vec2 p = floor(frag.rect_uv * 2048.0);
+                vec2 cell = mod(p, 16.0);
+                float line = 1.0 - step(1.0, min(cell.x, cell.y));
+                return vec4(vec3(line), 1.0);
+            }
+        """),
+    )
+    grid = ngl.DrawRect2D(rect=(0, 0, 2048, 2048), fill=paint)
+    shader = ngl.Effect2DShader(
+        glsl=textwrap.dedent("""
+            vec4 main(const ngl_FragmentInput frag) {
+                return ngl_texture_sample(frag, frag.rect_uv + vec2(0.5));
+            }
+        """),
+    )
+    effect = ngl.Effect2D(
+        children=[grid],
+        bounds="rect",
+        rect=(0, 0, 2048, 2048),
+        crop=False,
+        shaders=[shader],
+    )
+    return _canvas(cfg, effect)
+
+
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_opacity(cfg: ngl.SceneCfg):

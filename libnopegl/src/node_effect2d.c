@@ -53,6 +53,7 @@
 /* GLSL fragments as string */
 #include "effect2d_composite_vert.h"
 
+#define MIN_LAYER_DIM_LIMIT 2048.0
 
 struct uniform_map {
     int32_t index;
@@ -1301,16 +1302,24 @@ static void effect2d_pre_draw(struct ngl_node *node)
     const float scale_x = canvas_w > 0.f ? rt_w / canvas_w : 1.f;
     const float scale_y = canvas_h > 0.f ? rt_h / canvas_h : 1.f;
 
-    /* Compute and clamp final dimension to the device's max 2D texture dimension. */
+    /*
+     * Follow Skia's initial layer dimension limit. Its floor retains more
+     * off-canvas detail on small viewports, where uncropped effects may
+     * still sample the input at its original scale.
+     * https://skia.googlesource.com/skia/+/93912d50850d/src/core/SkCanvas.cpp#620
+     */
     const struct ngpu_limits *limits = ngpu_ctx_get_limits(gpu_ctx);
-    const uint32_t max_dim = limits->max_texture_dimension_2d;
+    const double layer_dim = fmax(2.0 * ceil((double)NGLI_MAX(rt_w, rt_h)), MIN_LAYER_DIM_LIMIT);
+    const uint32_t max_texture_dim = limits->max_texture_dimension_2d;
+    const double max_w = fmin(layer_dim, (double)NGLI_MIN(max_texture_dim, limits->max_framebuffer_width));
+    const double max_h = fmin(layer_dim, (double)NGLI_MIN(max_texture_dim, limits->max_framebuffer_height));
     const double scaled_w = ceil((double)qw * (double)scale_x);
     const double scaled_h = ceil((double)qh * (double)scale_y);
     if (!isfinite(scaled_w) || !isfinite(scaled_h) || scaled_w <= 0.0 || scaled_h <= 0.0)
         return;
 
-    const uint32_t w = scaled_w >= max_dim ? max_dim : (uint32_t)scaled_w;
-    const uint32_t h = scaled_h >= max_dim ? max_dim : (uint32_t)scaled_h;
+    const uint32_t w = (uint32_t)fmin(scaled_w, max_w);
+    const uint32_t h = (uint32_t)fmin(scaled_h, max_h);
 
     int ret = resize_rtt(&s->rtt, s->input_image, ctx, w, h, &s->rtt_layout);
     if (ret < 0)
