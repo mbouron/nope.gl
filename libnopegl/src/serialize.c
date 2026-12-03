@@ -480,6 +480,11 @@ static int serialize(struct hmap *nlist,
 
 char *ngli_scene_serialize(const struct ngl_scene *s)
 {
+    if (!s->params.root) {
+        LOG(ERROR, "cannot serialize a scene without root node");
+        return NULL;
+    }
+
     char *str = NULL;
     struct hmap *nlist = ngli_hmap_try_create(NGLI_HMAP_TYPE_U64);
     struct bstr *b = ngli_bstr_create();
