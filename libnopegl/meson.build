@@ -812,6 +812,10 @@ test_progs = {
     'exe': 'test_hmap_custom',
     'src': files(libnopeutil_dir / 'tests/test_hmap_custom.c') + utils_src,
   },
+  'Math utils': {
+    'exe': 'test_math_utils',
+    'src': files('src/test_math_utils.c') + math_utils_src,
+  },
   'Noise': {
     'exe': 'test_noise',
     'src': files('src/test_noise.c', 'src/noise.c', 'src/log.c') + utils_src,

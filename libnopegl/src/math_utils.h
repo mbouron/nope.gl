@@ -23,6 +23,8 @@
 #ifndef MATH_UTILS_H
 #define MATH_UTILS_H
 
+#include <stdint.h>
+
 #include "config.h"
 #include "libnopeutil/utils.h"
 
@@ -179,5 +181,8 @@ void ngli_mat4_mul_vec4_sse(float *dst, const float *m, const float *v);
 #define NGLI_QUAT_IDENTITY {0.0f, 0.0f, 0.0f, 1.0f}
 
 void ngli_quat_slerp(float * restrict dst, const float *q1, const float *q2, float t);
+
+/* Two floats as IEEE 754 half floats, rounded to nearest even, x in the low bits as GLSL packHalf2x16 */
+uint32_t ngli_pack_half2x16(float x, float y);
 
 #endif

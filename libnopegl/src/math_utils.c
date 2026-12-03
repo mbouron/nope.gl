@@ -586,3 +586,40 @@ void ngli_quat_slerp(float * restrict dst, const float *q1, const float *q2, flo
     ngli_vec4_scale(tmp2, tmp, sinf(theta));
     ngli_vec4_add(dst, tmp1, tmp2);
 }
+
+/* IEEE 754 binary16 nearest to a float, ties to even */
+static uint32_t f32_to_f16(float value)
+{
+    uint32_t bits;
+    memcpy(&bits, &value, sizeof(bits));
+    const uint32_t sign = (bits >> 16) & 0x8000U;
+    const uint32_t abs = bits & 0x7fffffffU;
+    const uint32_t exponent = abs >> 23;
+    const uint32_t mantissa = abs & 0x7fffffU;
+
+    if (exponent == 0xffU) /* infinity, or a quiet NaN */
+        return sign | 0x7c00U | (mantissa ? 0x200U : 0U);
+    if (abs >= 0x477ff000U) /* 65520 and above round to infinity */
+        return sign | 0x7c00U;
+    if (exponent >= 113U) {
+        /* Normal half, from 2^-14: a carry of the rounding moves to the exponent */
+        const uint32_t half = (exponent - 112U) << 10 | mantissa >> 13;
+        const uint32_t rest = mantissa & 0x1fffU;
+        return sign | (half + (uint32_t)(rest > 0x1000U || (rest == 0x1000U && (half & 1U))));
+    }
+    if (exponent < 102U) /* below half the smallest subnormal half, 2^-24 */
+        return sign;
+
+    /* Subnormal half: a multiple of 2^-24, the largest rounding up to the smallest normal */
+    const uint32_t shift = 126U - exponent;
+    const uint32_t significand = mantissa | 0x800000U;
+    const uint32_t half = significand >> shift;
+    const uint32_t rest = significand & ((1U << shift) - 1U);
+    const uint32_t tie = 1U << (shift - 1U);
+    return sign | (half + (uint32_t)(rest > tie || (rest == tie && (half & 1U))));
+}
+
+uint32_t ngli_pack_half2x16(float x, float y)
+{
+    return f32_to_f16(x) | f32_to_f16(y) << 16;
+}
