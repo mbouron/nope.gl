@@ -41,7 +41,7 @@ struct text2d_part {
     double start;    /* time its animation starts */
 };
 
-/* Transform, opacity, clip window and paints of a part, or of a glyph under several effects */
+/* Transform, opacity, clip window, paints and blur of a part, or of a glyph under several effects */
 struct text2d_part_state {
     float matrix[4]; /* column-major: position = matrix * position at rest + offset */
     float offset[2];
@@ -52,6 +52,7 @@ struct text2d_part_state {
     float stroke_color[4]; /* over the stroke paint color, likewise */
     float fill_opacity;
     float stroke_opacity;
+    float blur;      /* standard deviation of the Gaussian blur at rest, in pixels */
 };
 
 NGLI_DECLARE_DARRAY_WITH_NAME(text2d_part_darray, struct text2d_part);
@@ -90,6 +91,7 @@ void ngli_text2d_part_state_apply(struct text2d_part_state *s, const struct text
 
 int ngli_text2deffect_is_active(const struct ngl_node *node, double t);
 enum text2d_layer ngli_text2deffect_get_layer(const struct ngl_node *node);
+int ngli_text2deffect_has_blur(const struct ngl_node *node);
 int ngli_text2deffect_get_parts(const struct ngl_node *node, const struct text2d_layout *layout,
                                 const float *box, struct text2d_parts *dst);
 int ngli_text2deffect_get_state(struct ngl_node *node, const struct text2d_part *part, double t,

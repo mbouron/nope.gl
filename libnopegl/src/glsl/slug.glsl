@@ -25,6 +25,8 @@
  * https://jcgt.org/published/0006/02/02/paper.pdf
  */
 
+#include gaussian.glsl
+
 #define kLogBandTextureWidth 12
 
 /*
@@ -545,4 +547,210 @@ float SlugStroke(vec2 renderCoord, vec4 cellTransform, ivec4 glyphData, float hw
         }
     }
     return coverage;
+}
+
+/*
+ * Blur: the coverage convolved with a Gaussian of standard deviation sigma,
+ * past which the reach of a contribution is SLUG_BLUR_REACH sigmas.
+ */
+#define SLUG_BLUR_REACH 3.5
+
+/* Standard normal distribution and density */
+float SlugNormalCdf(float x)
+{
+    return 0.5 + 0.5 * ngli_erf(x * 0.70710678);
+}
+
+float SlugNormalPdf(float x)
+{
+    return 0.39894228 * exp(-0.5 * x * x);
+}
+
+/*
+ * Parameter in [ta, tb] where the coordinate c(t) = c0 + 2 (c1 - c0) t + a t^2
+ * of a curve, monotonic over [ta, tb], takes the value v
+ */
+float SlugBlurSolve(float c0, float c1, float a, float v, float ta, float tb)
+{
+    vec2 r = SolveCurveRoots(c0 - v, c0 - c1, a);
+    float mid = 0.5 * (ta + tb);
+    return clamp(abs(r.x - mid) < abs(r.y - mid) ? r.x : r.y, ta, tb);
+}
+
+/*
+ * Integral of Phi(q x) dPhi(y) over the part [ta, tb] of a curve within the
+ * reach, Phi being the standard normal distribution, in units of sigma from
+ * the fragment: the integrand is smooth along the curve, composite
+ * Gauss-Legendre quadrature, two nodes for every 1.5 sigmas of its travel.
+ */
+float SlugBlurQuadrature(vec2 p0, vec2 c, vec2 a, float ta, float tb, float travel, float q)
+{
+    int nb = clamp(int(ceil(travel / 1.5)), 1, 10);
+    float h = (tb - ta) / float(nb);
+    float sum = 0.0;
+    for (int i = 0; i < nb; i++) {
+        for (int j = 0; j < 2; j++) {
+            float t = ta + h * (float(i) + (j == 0 ? 0.21132487 : 0.78867513));
+            vec2 p = p0 + (c + a * t) * t;
+            sum += SlugNormalCdf(q * p.x) * SlugNormalPdf(p.y) * (c.y + 2.0 * a.y * t);
+        }
+    }
+    return 0.5 * h * sum;
+}
+
+/*
+ * SlugBlurQuadrature() over the part [ta, tb] of a curve along which both
+ * coordinates are monotonic, within the slice [lo, hi] of y: past the reach,
+ * Phi(q x) is 1 and the integral the rise of Phi(y), or 0.
+ */
+float SlugBlurPiece(vec2 p0, vec2 p1, vec2 a, float ta, float tb, float lo, float hi, float q)
+{
+    vec2 c = 2.0 * (p1 - p0);
+    float ya = p0.y + (c.y + a.y * ta) * ta;
+    float yb = p0.y + (c.y + a.y * tb) * tb;
+    if (ya == yb || max(ya, yb) <= lo || min(ya, yb) >= hi)
+        return 0.0;
+    float t0 = ya < lo || ya > hi ? SlugBlurSolve(p0.y, p1.y, a.y, ya < lo ? lo : hi, ta, tb) : ta;
+    float t1 = yb < lo || yb > hi ? SlugBlurSolve(p0.y, p1.y, a.y, yb < lo ? lo : hi, ta, tb) : tb;
+
+    const float reach = SLUG_BLUR_REACH;
+    float xa = q * (p0.x + (c.x + a.x * t0) * t0);
+    float xb = q * (p0.x + (c.x + a.x * t1) * t1);
+    if (max(xa, xb) <= -reach)
+        return 0.0;
+    float y0 = p0.y + (c.y + a.y * t0) * t0;
+    float y1 = p0.y + (c.y + a.y * t1) * t1;
+    if (min(xa, xb) >= reach)
+        return SlugNormalCdf(y1) - SlugNormalCdf(y0);
+    float n0 = t0;
+    float n1 = t1;
+    float coverage = 0.0;
+    if (max(xa, xb) > reach) {
+        float t = SlugBlurSolve(p0.x, p1.x, a.x, q * reach, t0, t1);
+        float y = p0.y + (c.y + a.y * t) * t;
+        if (xa > xb) {
+            coverage = SlugNormalCdf(y) - SlugNormalCdf(y0);
+            n0 = t;
+        } else {
+            coverage = SlugNormalCdf(y1) - SlugNormalCdf(y);
+            n1 = t;
+        }
+    }
+    if (min(xa, xb) < -reach) {
+        float t = SlugBlurSolve(p0.x, p1.x, a.x, -q * reach, t0, t1);
+        if (xa < xb)
+            n0 = t;
+        else
+            n1 = t;
+    }
+
+    vec2 pn0 = p0 + (c + a * n0) * n0;
+    vec2 pn1 = p0 + (c + a * n1) * n1;
+    vec2 d = abs(pn1 - pn0);
+    return coverage + SlugBlurQuadrature(p0, c, a, n0, n1, d.x + d.y, q);
+}
+
+/*
+ * SlugBlurPiece() over a curve, cut at the extrema of its coordinates, or the
+ * quadrature over all of it when its control points are within the slice and
+ * the reach, its travel within that of its control polygon
+ */
+float SlugBlurCurve(vec2 p0, vec2 p1, vec2 p2, vec2 a, float lo, float hi, float q)
+{
+    const float reach = SLUG_BLUR_REACH;
+    vec3 x = q * vec3(p0.x, p1.x, p2.x);
+    vec3 y = vec3(p0.y, p1.y, p2.y);
+    if (min(min(y.x, y.y), y.z) >= lo && max(max(y.x, y.y), y.z) <= hi &&
+        min(min(x.x, x.y), x.z) >= -reach && max(max(x.x, x.y), x.z) <= reach) {
+        vec2 d = abs(p1 - p0) + abs(p2 - p1);
+        return SlugBlurQuadrature(p0, 2.0 * (p1 - p0), a, 0.0, 1.0, d.x + d.y, q);
+    }
+
+    vec2 te = vec2(a.x != 0.0 ? (p0.x - p1.x) / a.x : 0.0, a.y != 0.0 ? (p0.y - p1.y) / a.y : 0.0);
+    te = clamp(te, 0.0, 1.0);
+    float s1 = min(te.x, te.y);
+    float s2 = max(te.x, te.y);
+    float coverage = 0.0;
+    if (s1 > 0.0)
+        coverage += SlugBlurPiece(p0, p1, a, 0.0, s1, lo, hi, q);
+    if (s2 > s1)
+        coverage += SlugBlurPiece(p0, p1, a, s1, s2, lo, hi, q);
+    if (s2 < 1.0)
+        coverage += SlugBlurPiece(p0, p1, a, s2, 1.0, lo, hi, q);
+    return coverage;
+}
+
+/*
+ * Coverage of a fill (nonzero rule) blurred by a Gaussian of standard
+ * deviation sigma, in render units.
+ *
+ * In units of sigma from the fragment, the separable Gaussian blur is the
+ * Gaussian blur along x of each horizontal line, a crossing at x contributing
+ * Phi(x), weighted by the density at the height of the line. Integrated over
+ * the heights, it is the integral of Phi(x) dPhi(y) along the curves (Green's
+ * theorem): unlike the integrand over the heights, which jumps where the
+ * lines pass horizontal edges or the tops of round contours, this one is
+ * smooth along each curve.
+ *
+ * Over a closed outline, the integral of dPhi(y) cancels out: Phi(x) can be
+ * replaced with Phi(x) - 1 = -Phi(-x). As for the coverage, the curves are
+ * walked from the nearer side of the glyph, q being the sign of the walk,
+ * with Phi(q x): the curves past the reach on the far side count for
+ * nothing, the walk of a band stops at them. The horizontal bands within the
+ * reach list a curve in each band it overlaps: it counts in the band of its
+ * lowest point, nudged up past the rounding of the band bounds, or the
+ * nearest one walked.
+ *
+ * The curves must bound the shape once and with one orientation: where the
+ * contours overlap, the glyph holds the boundary of their union instead
+ * (path2d_boundary.h).
+ */
+float SlugBlur(vec2 renderCoord, float sigma, vec4 bandTransform, ivec4 glyphData)
+{
+    if (bandTransform.y <= 0.0)
+        return 0.0;
+    ivec2 bandMax = glyphData.zw;
+    bandMax.y &= 0x00FF;
+    ivec2 glyphLoc = glyphData.xy;
+
+    const float reach = SLUG_BLUR_REACH;
+    float k = 1.0 / sigma;
+    float y = renderCoord.y * bandTransform.y + bandTransform.w;
+    float bandReach = reach * sigma * bandTransform.y;
+    int first = clamp(int(floor(y - bandReach)), 0, bandMax.y);
+    int last = clamp(int(floor(y + bandReach)), 0, bandMax.y);
+    bool start = renderCoord.x * bandTransform.x + bandTransform.z < 0.5 * float(bandMax.x + 1);
+    float q = start ? -1.0 : 1.0;
+
+    float coverage = 0.0;
+    for (int band = first; band <= last; band++) {
+        vec4 bandData = texelFetch(band_tex, ivec2(glyphLoc.x + band, glyphLoc.y), 0);
+        int count = int(bandData.x);
+        ivec2 bandLoc = CalcBandLoc(glyphLoc, int(start ? bandData.z : bandData.y));
+        for (int i = 0; i < count; i++) {
+            ivec2 curveLoc = ivec2(texelFetch(band_tex, ivec2(bandLoc.x + i, bandLoc.y), 0).xy);
+            vec4 t0 = texelFetch(curve_tex, curveLoc, 0);
+            vec4 t1 = texelFetch(curve_tex, ivec2(curveLoc.x + 1, curveLoc.y), 0);
+            vec2 p0 = (t0.xy - renderCoord) * k;
+            vec2 p1 = (t0.zw - renderCoord) * k;
+            vec2 p2 = (t1.xy - renderCoord) * k;
+            vec3 x = q * vec3(p0.x, p1.x, p2.x);
+            if (max(max(x.x, x.y), x.z) <= -reach)
+                break;
+            float lowest = min(min(t0.y, t0.w), t1.y) * bandTransform.y + bandTransform.w;
+            float highest = max(max(t0.y, t0.w), t1.y) * bandTransform.y + bandTransform.w;
+            int home = int(floor(lowest + 1e-3));
+            if (highest < float(home))
+                home--;
+            if (clamp(home, first, last) != band)
+                continue;
+            if (max(max(p0.y, p1.y), p2.y) <= -reach || min(min(p0.y, p1.y), p2.y) >= reach)
+                continue;
+            if (min(min(x.x, x.y), x.z) >= reach)
+                coverage += SlugNormalCdf(clamp(p2.y, -reach, reach)) - SlugNormalCdf(clamp(p0.y, -reach, reach));
+            else
+                coverage += SlugBlurCurve(p0, p1, p2, t1.zw * k, -reach, reach, q);
+        }
+    }
+    return clamp(abs(coverage), 0.0, 1.0);
 }

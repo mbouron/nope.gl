@@ -20,6 +20,7 @@
  */
 
 
+#include gaussian.glsl
 #include text2d_part.glsl
 
 /* Coverage of the rounded box, scaled by the effects */
@@ -40,6 +41,11 @@ ngli_coverage_info ngli_coverage()
     vec2 across = q.x > 0.0 && q.y > 0.0 ? normalize(q) : q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
     float aa = max(length(fwidth(pos) * across) * 0.5, 1e-6);
     float fill = 1.0 - smoothstep(-aa, aa, d);
+    if (ngli_v_part_blur > 0.0) {
+        /* Combined with the pixel, a box of variance 1/12, as for the blur of DrawRect2D */
+        float sigma = sqrt(ngli_v_part_blur * ngli_v_part_blur + aa * aa / 3.0);
+        fill = ngli_blurred_box(center_pos, half_size, vec2(radius), sigma);
+    }
     float alpha = text2d_part_alpha(ngli_v_part_pos, ngli_v_part_clip, ngli_v_part_feather, ngli_v_part_opacity);
     return ngli_coverage_info(fill, 0.0, alpha);
 }

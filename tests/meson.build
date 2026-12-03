@@ -657,6 +657,10 @@ foreach backend : backends
     'effect_part_starts_live',
     'effect_parts',
     'effect_parts_live',
+    'effect_blur',
+    'effect_blur_animated',
+    'effect_blur_background',
+    'effect_blur_stroke',
   ]
 
   tests_textpath2d = [

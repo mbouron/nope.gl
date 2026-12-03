@@ -1009,3 +1009,88 @@ def _get_effect_parts_live_function():
 
 
 text2d_effect_parts_live = _get_effect_parts_live_function()
+
+
+@test_render(tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_effect_blur(cfg: ngl.SceneCfg):
+    """Blurred fills: a pixel, a few pixels, the variances of two effects adding up, and color glyphs (bitmap,
+    layers painted with the foreground color) next to a letter"""
+    texts = [
+        dict(text="Rag&", font_size=40, effects=[ngl.Text2DEffect(blur=1)]),
+        dict(text="Rag&", font_size=40, effects=[ngl.Text2DEffect(blur=3)]),
+        dict(text="Rag&", font_size=40, effects=[ngl.Text2DEffect(blur=3), ngl.Text2DEffect(blur=4)]),
+        dict(text="A\U0001F600", font_size=36, effects=[ngl.Text2DEffect(blur=2)]),
+    ]
+    draws = [
+        ngl.Text2D(font_faces=_fonts(_LATIN, _EMOJI, _COLR_FOREGROUND), box=_tile_box(i), halign="center",
+                   valign="center", fill=_color(_RED if i == 3 else _WHITE), **kwargs)
+        for i, kwargs in enumerate(texts)
+    ]
+    return _canvas(cfg, *draws)
+
+
+@test_render(keyframes=(0.2, 0.5, 0.8, 1.4), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_effect_blur_animated(cfg: ngl.SceneCfg):
+    """Characters coming into focus one after the other, scaling down as they do"""
+    focus = ngl.Text2DEffect(
+        target="char",
+        char_delay=0.08,
+        blur=_anim_f((0, 12, "linear"), (0.6, 0, "quadratic_out")),
+        opacity=_anim_f((0, 0, "linear"), (0.3, 1, "linear")),
+        scale=_anim_v2((0, (1.6, 1.6), "linear"), (0.6, (1, 1), "quadratic_out")),
+    )
+    text = ngl.Text2D(
+        text="Focus\nin turn",
+        font_faces=_fonts(_LATIN),
+        font_size=44,
+        box=(8, 8, W - 16, H - 16),
+        halign="center",
+        valign="center",
+        fill=_color(_WHITE),
+        effects=[focus],
+    )
+    return _canvas(cfg, text, duration=1.5)
+
+
+@test_render(tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_effect_blur_background(cfg: ngl.SceneCfg):
+    """Blurred background boxes of the words, rounded or not, under sharp letters, and the letters blurred
+    over sharp boxes"""
+    boxes = ngl.Text2DEffect(layer="background", target="word", blur=3)
+    letters = ngl.Text2DEffect(blur=2)
+    texts = [
+        dict(text="soft pills", background_corner_radius=8, effects=[boxes]),
+        dict(text="soft boxes", background_corner_radius=0, effects=[boxes]),
+        dict(text="sharp pills", background_corner_radius=8, effects=[letters]),
+        dict(text="both soft", background_corner_radius=8, effects=[boxes, letters]),
+    ]
+    draws = [
+        ngl.Text2D(font_faces=_fonts(_LATIN), font_size=22, box=_tile_box(i), halign="center", valign="center",
+                   fill=_color(_WHITE), background=_color(_BLUE), background_target="word",
+                   background_padding=(4, 2, 4, 2), **kwargs)
+        for i, kwargs in enumerate(texts)
+    ]
+    return _canvas(cfg, *draws)
+
+
+@test_render(tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_effect_blur_stroke(cfg: ngl.SceneCfg):
+    """Blurred strokes: centered with round joins over a fill, inside, outside with miter joins, and a thin stroke
+    with bevel joins"""
+    blur = ngl.Text2DEffect(blur=1.5)
+    texts = [
+        dict(text="Rag", fill=_color(_BLUE), stroke=ngl.Stroke2D(paint=_color(_WHITE), width=3, join="round")),
+        dict(text="Rag", stroke=ngl.Stroke2D(paint=_color(_WHITE), width=4, alignment="inside")),
+        dict(text="AVM", stroke=ngl.Stroke2D(paint=_color(_WHITE), width=3, alignment="outside", join="miter")),
+        dict(text="AVW", stroke=ngl.Stroke2D(paint=_color(_WHITE), width=1, join="bevel")),
+    ]
+    draws = [
+        ngl.Text2D(font_faces=_fonts(_LATIN), font_size=40, box=_tile_box(i), halign="center", valign="center",
+                   effects=[blur], **kwargs)
+        for i, kwargs in enumerate(texts)
+    ]
+    return _canvas(cfg, *draws)

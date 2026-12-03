@@ -4397,6 +4397,14 @@
           "desc": "rotation of the parts around the anchor, in degrees"
         },
         {
+          "name": "blur",
+          "type": "f32",
+          "default": 0.000000,
+          "node_types": ["AnimatedFloat"],
+          "flags": ["live", "node"],
+          "desc": "standard deviation in pixels of the Gaussian blurring the coverage of the parts, as Skia's normal blur mask filter, before the transforms of the effects; the blurs of several effects add their variances"
+        },
+        {
           "name": "padding",
           "type": "vec4",
           "default": [0.000000,0.000000,0.000000,0.000000],

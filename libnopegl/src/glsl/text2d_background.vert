@@ -30,14 +30,15 @@ const vec2 corners[] = vec2[](
 void ngli_vertex()
 {
     /*
-     * The box with an anti-aliasing fringe of a pixel, then moved by the
-     * effects. The paint stays on the box as it moves.
+     * The box with an anti-aliasing fringe of a pixel and the reach of the
+     * blur, then moved by the effects. The paint stays on the box as it moves.
      */
-    float margin = ngli_margin * ngli_box_part_offset.w;
+    float margin = ngli_margin * ngli_box_part_offset.w + 3.0 * ngli_box_part_blur;
     vec2 rest_pos = mix(ngli_box_rect.xy - margin, ngli_box_rect.zw + margin, corners[ngl_vertex_index]);
     vec2 local_pos = mat2(ngli_box_part_matrix) * rest_pos + ngli_box_part_offset.xy;
     ngli_v_box_pos = rest_pos;
     ngli_v_box_rect = ngli_box_rect;
+    ngli_v_part_blur = ngli_box_part_blur;
     ngli_v_part_pos = local_pos;
     ngli_v_part_opacity = ngli_box_part_offset.z;
     ngli_v_part_clip = ngli_box_part_clip;

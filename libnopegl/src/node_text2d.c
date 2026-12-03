@@ -43,6 +43,7 @@
 #include "image_atlas.h"
 #include "math_utils.h"
 #include "path2d.h"
+#include "path2d_boundary.h"
 #include "path2d_measure.h"
 #include "path2d_stroke.h"
 #include "resource.h"
@@ -345,11 +346,11 @@ struct glyph_instance {
     /* Scalars, read as one vec4 */
     float image_layer_offset; /* u distance between the layers of a color glyph of the foreground, 0 without */
     float part_paint_opacity[2]; /* effects fill and stroke opacities */
-    float spare;          /* free */
+    float part_blur;      /* effects blur: standard deviation at rest, in pixels */
     uint32_t part_tints[4]; /* effects colors over the fill and stroke paints, premultiplied, as half floats */
 };
 
-NGLI_STATIC_ASSERT(offsetof(struct glyph_instance, spare) ==
+NGLI_STATIC_ASSERT(offsetof(struct glyph_instance, part_blur) ==
                    offsetof(struct glyph_instance, image_layer_offset) + 3 * sizeof(float), "glyph_instance_scalars");
 
 #define INSTANCE_ATTRIBUTE(attr_name, attr_type, attr_format, field) { \
@@ -394,7 +395,7 @@ static const struct ngpu_pgcraft_iovar varyings[] = {
     {.name = "ngli_v_fill_glyph",   .type = NGPU_TYPE_IVEC4},
     {.name = "ngli_v_stroke_glyph", .type = NGPU_TYPE_IVEC4},
     {.name = "ngli_v_part_pos",     .type = NGPU_TYPE_VEC2},
-    {.name = "ngli_v_part_opacities", .type = NGPU_TYPE_VEC3},
+    {.name = "ngli_v_part_opacities", .type = NGPU_TYPE_VEC4},
     {.name = "ngli_v_part_clip",    .type = NGPU_TYPE_VEC4},
     {.name = "ngli_v_part_feather", .type = NGPU_TYPE_VEC4},
     {.name = "ngli_v_image_uv",     .type = NGPU_TYPE_VEC2},
@@ -435,22 +436,24 @@ struct background_instance {
     float part_clip[4];   /* effects clip window: x0, y0, x1, y1 */
     float part_feather[4]; /* widths of its soft edges: left, top, right, bottom */
     float part_fill[4];   /* effects color over the paint, premultiplied */
+    float part_blur;      /* effects blur: standard deviation at rest, in pixels */
 };
 
-#define BACKGROUND_ATTRIBUTE(attr_name, field) {                       \
+#define BACKGROUND_ATTRIBUTE(attr_name, attr_type, attr_format, field) { \
     .name   = attr_name,                                               \
-    .type   = NGPU_TYPE_VEC4,                                          \
-    .format = NGPU_FORMAT_R32G32B32A32_SFLOAT,                         \
+    .type   = attr_type,                                               \
+    .format = attr_format,                                             \
     .offset = offsetof(struct background_instance, field),             \
 }
 
 static const struct ngpu_pgcraft_attribute background_attributes[] = {
-    BACKGROUND_ATTRIBUTE("ngli_box_rect",        rect),
-    BACKGROUND_ATTRIBUTE("ngli_box_part_matrix", part_matrix),
-    BACKGROUND_ATTRIBUTE("ngli_box_part_offset", part_offset),
-    BACKGROUND_ATTRIBUTE("ngli_box_part_clip",   part_clip),
-    BACKGROUND_ATTRIBUTE("ngli_box_part_feather", part_feather),
-    BACKGROUND_ATTRIBUTE("ngli_box_part_fill",   part_fill),
+    BACKGROUND_ATTRIBUTE("ngli_box_rect",         NGPU_TYPE_VEC4, NGPU_FORMAT_R32G32B32A32_SFLOAT, rect),
+    BACKGROUND_ATTRIBUTE("ngli_box_part_matrix",  NGPU_TYPE_VEC4, NGPU_FORMAT_R32G32B32A32_SFLOAT, part_matrix),
+    BACKGROUND_ATTRIBUTE("ngli_box_part_offset",  NGPU_TYPE_VEC4, NGPU_FORMAT_R32G32B32A32_SFLOAT, part_offset),
+    BACKGROUND_ATTRIBUTE("ngli_box_part_clip",    NGPU_TYPE_VEC4, NGPU_FORMAT_R32G32B32A32_SFLOAT, part_clip),
+    BACKGROUND_ATTRIBUTE("ngli_box_part_feather", NGPU_TYPE_VEC4, NGPU_FORMAT_R32G32B32A32_SFLOAT, part_feather),
+    BACKGROUND_ATTRIBUTE("ngli_box_part_fill",    NGPU_TYPE_VEC4, NGPU_FORMAT_R32G32B32A32_SFLOAT, part_fill),
+    BACKGROUND_ATTRIBUTE("ngli_box_part_blur",    NGPU_TYPE_F32,  NGPU_FORMAT_R32_SFLOAT,          part_blur),
 };
 
 /* The boxes, interleaved in a single buffer */
@@ -466,6 +469,7 @@ static const struct ngpu_pgcraft_vertex_buffer_layout background_vertex_buffer_l
 static const struct ngpu_pgcraft_iovar background_varyings[] = {
     {.name = "ngli_v_box_pos",      .type = NGPU_TYPE_VEC2},
     {.name = "ngli_v_box_rect",     .type = NGPU_TYPE_VEC4},
+    {.name = "ngli_v_part_blur",    .type = NGPU_TYPE_F32},
     {.name = "ngli_v_part_pos",     .type = NGPU_TYPE_VEC2},
     {.name = "ngli_v_part_opacity", .type = NGPU_TYPE_F32},
     {.name = "ngli_v_part_clip",    .type = NGPU_TYPE_VEC4},
@@ -509,6 +513,8 @@ static const struct ngpu_block_field frag_fields[] = {
 struct atlas_glyph {
     int32_t fill;   /* slug glyph index, -1 without outline */
     int32_t stroke; /* -1 without stroke */
+    int32_t blur_fill;   /* boundary of the fill, blurred, -1 without */
+    int32_t blur_stroke; /* boundary of the stroke, aligned, blurred, -1 without */
     float bounds[4]; /* em, fill and stroke reach */
     int32_t image;  /* a color glyph, in the image atlas */
     uint32_t image_texels[4];
@@ -526,6 +532,16 @@ struct color_glyph {
 
 NGLI_DECLARE_DARRAY_WITH_NAME(atlas_glyph_darray, struct atlas_glyph);
 NGLI_DECLARE_DARRAY_WITH_NAME(color_glyph_darray, struct color_glyph);
+
+/* The slug glyphs of a glyph instance, blurred */
+struct blur_glyph {
+    float fill_band[4];
+    int32_t fill_glyph[4];
+    float stroke_band[4];
+    int32_t stroke_glyph[4];
+};
+
+NGLI_DECLARE_DARRAY_WITH_NAME(blur_glyph_darray, struct blur_glyph);
 NGLI_DECLARE_DARRAY_WITH_NAME(u32_darray, uint32_t);
 NGLI_DECLARE_DARRAY_WITH_NAME(glyph_instance_darray, struct glyph_instance);
 NGLI_DECLARE_DARRAY_WITH_NAME(part_state_darray, struct text2d_part_state);
@@ -546,6 +562,7 @@ struct text2d_priv {
 
     struct text2d_node_layout text_layout;
     float stroke_width;
+    int has_blur; /* the effects can blur the glyphs */
     int built;
     float bounds[4]; /* glyph quads, without margin */
 
@@ -576,8 +593,11 @@ struct text2d_priv {
     struct path2d path;
     struct path2d_quad_darray quads;
     struct path2d_stroke_element_darray stroke_elements;
+    struct path2d_boundary regions;
+    struct path2d_quad_darray boundary;
 
     struct glyph_instance_darray glyph_instances; /* at rest */
+    struct blur_glyph_darray blur_glyphs;         /* of each glyph instance */
     struct u32_darray instance_glyphs;            /* layout glyph of each glyph instance */
     struct text2d_parts parts;
     struct part_state_darray part_states;
@@ -731,6 +751,61 @@ static uint32_t get_font_index(const struct text2d_priv *s, const struct text2d_
     return 0;
 }
 
+/*
+ * The blur integrates the outlines of the shapes (SlugBlur() in slug.glsl):
+ * where the contours of the fill overlap, the boundary of their union
+ */
+static int add_blur_fill(struct text2d_priv *s, struct atlas_glyph *entry)
+{
+    ngli_path2d_boundary_clear(&s->regions);
+    ngli_darray_clear(&s->boundary);
+    int ret = ngli_path2d_boundary_add_region(&s->regions, s->quads.data, s->quads.count, 0);
+    if (ret < 0)
+        return ret;
+    ret = ngli_path2d_boundary_get(&s->regions, NGLI_PATH2D_BOUNDARY_OP_UNION, &s->boundary);
+    if (ret < 0)
+        return ret;
+    const size_t size = s->quads.count * sizeof(*s->quads.data);
+    if (s->boundary.count == s->quads.count && !memcmp(s->boundary.data, s->quads.data, size)) {
+        entry->blur_fill = entry->fill;
+        return 0;
+    }
+    if (!s->boundary.count)
+        return 0;
+    entry->blur_fill = ngli_slug_add_curves(s->slug, s->boundary.data, s->boundary.count);
+    if (entry->blur_fill < 0)
+        return entry->blur_fill;
+    return 0;
+}
+
+/* The boundary of the union of the stroke elements, within or outside the fill as the alignment wants */
+static int add_blur_stroke(struct text2d_priv *s, float half_width, struct atlas_glyph *entry)
+{
+    ngli_path2d_boundary_clear(&s->regions);
+    ngli_darray_clear(&s->boundary);
+    int ret = ngli_path2d_stroke_add_regions(s->stroke_elements.data, s->stroke_elements.count, half_width,
+                                             CURVE_TOLERANCE, &s->regions);
+    if (ret < 0)
+        return ret;
+    enum path2d_boundary_op op = NGLI_PATH2D_BOUNDARY_OP_UNION;
+    if (s->stroke->alignment != NGLI_STROKE2D_ALIGNMENT_CENTER) {
+        ret = ngli_path2d_boundary_add_region(&s->regions, s->quads.data, s->quads.count, 1);
+        if (ret < 0)
+            return ret;
+        op = s->stroke->alignment == NGLI_STROKE2D_ALIGNMENT_INSIDE ? NGLI_PATH2D_BOUNDARY_OP_INTERSECT
+                                                                    : NGLI_PATH2D_BOUNDARY_OP_SUBTRACT;
+    }
+    ret = ngli_path2d_boundary_get(&s->regions, op, &s->boundary);
+    if (ret < 0)
+        return ret;
+    if (!s->boundary.count)
+        return 0;
+    entry->blur_stroke = ngli_slug_add_curves(s->slug, s->boundary.data, s->boundary.count);
+    if (entry->blur_stroke < 0)
+        return entry->blur_stroke;
+    return 0;
+}
+
 /* The fill and the stroke of the outline of a glyph, in the slug data */
 static int add_outline(struct text2d_priv *s, const struct text2d_glyph *glyph, float stroke_width,
                        struct atlas_glyph *entry)
@@ -745,6 +820,11 @@ static int add_outline(struct text2d_priv *s, const struct text2d_glyph *glyph, 
         return ret;
     if (s->quads.count && (entry->fill = ngli_slug_add_curves(s->slug, s->quads.data, s->quads.count)) < 0)
         return entry->fill;
+    if (s->has_blur && s->quads.count) {
+        ret = add_blur_fill(s, entry);
+        if (ret < 0)
+            return ret;
+    }
     if (stroke_width <= 0.f)
         return 0;
 
@@ -763,6 +843,11 @@ static int add_outline(struct text2d_priv *s, const struct text2d_glyph *glyph, 
                                              params.width / 2.f);
         if (entry->stroke < 0)
             return entry->stroke;
+        if (s->has_blur) {
+            ret = add_blur_stroke(s, params.width / 2.f, entry);
+            if (ret < 0)
+                return ret;
+        }
     }
     return 0;
 }
@@ -935,7 +1020,7 @@ static int add_glyphs(struct text2d_priv *s, float stroke_width, int grow_images
             continue;
         }
 
-        struct atlas_glyph entry = {.fill = -1, .stroke = -1};
+        struct atlas_glyph entry = {.fill = -1, .stroke = -1, .blur_fill = -1, .blur_stroke = -1};
         ret = add_image(s, glyph, grow_images, &entry);
         if (ret < 0)
             return ret;
@@ -998,16 +1083,28 @@ static int build_atlas(struct text2d_priv *s, float stroke_width)
     /* Bounds of the strokes, known after the finalization */
     for (size_t i = 0; i < s->atlas_glyphs.count; i++) {
         struct atlas_glyph *entry = &s->atlas_glyphs.data[i];
-        if (entry->stroke < 0)
-            continue;
-        struct slug_glyph_data data;
-        ngli_slug_get_glyph_data(s->slug, entry->stroke, &data);
-        entry->bounds[0] = NGLI_MIN(entry->bounds[0], data.em_bounds[0]);
-        entry->bounds[1] = NGLI_MIN(entry->bounds[1], data.em_bounds[1]);
-        entry->bounds[2] = NGLI_MAX(entry->bounds[2], data.em_bounds[2]);
-        entry->bounds[3] = NGLI_MAX(entry->bounds[3], data.em_bounds[3]);
+        const int32_t strokes[] = {entry->stroke, entry->blur_stroke};
+        for (size_t j = 0; j < NGLI_ARRAY_SIZE(strokes); j++) {
+            if (strokes[j] < 0)
+                continue;
+            struct slug_glyph_data data;
+            ngli_slug_get_glyph_data(s->slug, strokes[j], &data);
+            entry->bounds[0] = NGLI_MIN(entry->bounds[0], data.em_bounds[0]);
+            entry->bounds[1] = NGLI_MIN(entry->bounds[1], data.em_bounds[1]);
+            entry->bounds[2] = NGLI_MAX(entry->bounds[2], data.em_bounds[2]);
+            entry->bounds[3] = NGLI_MAX(entry->bounds[3], data.em_bounds[3]);
+        }
     }
     return 0;
+}
+
+static void get_slug_glyph(const struct slug *slug, int32_t index, float *band, int32_t *glyph)
+{
+    struct slug_glyph_data data;
+    ngli_slug_get_glyph_data(slug, index, &data);
+    memcpy(band, data.band_transform, sizeof(data.band_transform));
+    memcpy(glyph, data.glyph_loc, sizeof(data.glyph_loc));
+    memcpy(glyph + 2, data.band_max, sizeof(data.band_max));
 }
 
 /* Smallest scale factor of a 2x2 matrix: its smallest singular value */
@@ -1022,7 +1119,7 @@ static float get_min_scale(const float *m)
 }
 
 /* Effects state of an instance, false when it hides the instance */
-static int set_part_state(float *matrix, float *offset, float *clip, float *feather,
+static int set_part_state(float *matrix, float *offset, float *clip, float *feather, float *blur,
                           const struct text2d_part_state *state)
 {
     const float min_scale = get_min_scale(state->matrix);
@@ -1036,12 +1133,13 @@ static int set_part_state(float *matrix, float *offset, float *clip, float *feat
     offset[3] = 1.f / min_scale; /* the fringe stays a pixel wide on the shrunk instances */
     memcpy(clip, state->clip, 4 * sizeof(*clip));
     memcpy(feather, state->feather, 4 * sizeof(*feather));
+    *blur = state->blur;
     return 1;
 }
 
 #define SET_PART_STATE(instance, state) \
     set_part_state((instance)->part_matrix, (instance)->part_offset, (instance)->part_clip, \
-                   (instance)->part_feather, (state))
+                   (instance)->part_feather, &(instance)->part_blur, (state))
 
 /* Colors of the effects over the fill and stroke paints, as half floats the vertex shader unpacks */
 static void pack_tints(uint32_t *dst, const float *fill, const float *stroke)
@@ -1056,6 +1154,7 @@ static int build_instances(struct text2d_priv *s, float stroke_width, const floa
 {
     const struct text2d_layout *layout = &s->text_layout.layout;
     ngli_darray_clear(&s->glyph_instances);
+    ngli_darray_clear(&s->blur_glyphs);
     ngli_darray_clear(&s->instance_glyphs);
     s->bounds[0] = s->bounds[1] = FLT_MAX;
     s->bounds[2] = s->bounds[3] = -FLT_MAX;
@@ -1074,27 +1173,28 @@ static int build_instances(struct text2d_priv *s, float stroke_width, const floa
             .path         = {1.f, 0.f, 0.f, 0.f}, /* in place */
             .image_rect   = {-1.f, -1.f, -1.f, -1.f},
         };
-        struct slug_glyph_data data;
         if (entry->image) {
             ngli_image_atlas_get_uv(&s->images, entry->image_texels, instance.image_rect);
             if (entry->image_layers > 1)
                 instance.image_layer_offset = ngli_image_atlas_get_layer_offset(&s->images, entry->image_texels);
         } else {
-            ngli_slug_get_glyph_data(s->slug, entry->fill, &data);
-            memcpy(instance.fill_band, data.band_transform, sizeof(instance.fill_band));
-            memcpy(instance.fill_glyph, data.glyph_loc, sizeof(data.glyph_loc));
-            memcpy(instance.fill_glyph + 2, data.band_max, sizeof(data.band_max));
+            get_slug_glyph(s->slug, entry->fill, instance.fill_band, instance.fill_glyph);
         }
-        if (entry->stroke >= 0) {
-            ngli_slug_get_glyph_data(s->slug, entry->stroke, &data);
-            memcpy(instance.stroke_band, data.band_transform, sizeof(instance.stroke_band));
-            memcpy(instance.stroke_glyph, data.glyph_loc, sizeof(data.glyph_loc));
-            memcpy(instance.stroke_glyph + 2, data.band_max, sizeof(data.band_max));
-        }
+        if (entry->stroke >= 0)
+            get_slug_glyph(s->slug, entry->stroke, instance.stroke_band, instance.stroke_glyph);
+        struct blur_glyph blur = {
+            .fill_glyph   = {0, 0, -1, -1},
+            .stroke_glyph = {0, 0, -1, -1},
+        };
+        if (entry->blur_fill >= 0)
+            get_slug_glyph(s->slug, entry->blur_fill, blur.fill_band, blur.fill_glyph);
+        if (entry->blur_stroke >= 0)
+            get_slug_glyph(s->slug, entry->blur_stroke, blur.stroke_band, blur.stroke_glyph);
         struct text2d_part_state state;
         ngli_text2d_part_state_init(&state);
         SET_PART_STATE(&instance, &state);
         if (ngli_darray_try_push(&s->glyph_instances, instance) < 0 ||
+            ngli_darray_try_push(&s->blur_glyphs, blur) < 0 ||
             ngli_darray_try_push(&s->instance_glyphs, (uint32_t)i) < 0)
             return NGL_ERROR_MEMORY;
 
@@ -1392,6 +1492,16 @@ static int build_drawn_instances(struct ngl_node *node, double t)
             if (!get_path_placement(s, ref, pos, instance.path))
                 continue;
         }
+        /* The blurred glyphs integrate the boundaries of their shapes */
+        if (instance.part_blur > 0.f && s->has_blur) {
+            const struct blur_glyph *blur = &s->blur_glyphs.data[i];
+            memcpy(instance.fill_band, blur->fill_band, sizeof(instance.fill_band));
+            memcpy(instance.fill_glyph, blur->fill_glyph, sizeof(instance.fill_glyph));
+            memcpy(instance.stroke_band, blur->stroke_band, sizeof(instance.stroke_band));
+            memcpy(instance.stroke_glyph, blur->stroke_glyph, sizeof(instance.stroke_glyph));
+        } else {
+            instance.part_blur = 0.f;
+        }
         if (ngli_darray_try_push(&s->instances, instance) < 0)
             return NGL_ERROR_MEMORY;
     }
@@ -1581,9 +1691,16 @@ static int text2d_update(struct ngl_node *node, double t)
     const int relayout = ret;
     const float stroke_width = get_stroke_width(s->stroke);
     const float *box = s->text_layout.key.box;
-    const int rebuild = relayout || !s->built || stroke_width != s->stroke_width;
+    int has_blur = 0;
+    for (size_t i = 0; i < o->effects.count; i++) {
+        const struct ngl_node *effect = o->effects.data[i];
+        if (ngli_text2deffect_get_layer(effect) == NGLI_TEXT2D_LAYER_GLYPHS && ngli_text2deffect_has_blur(effect))
+            has_blur = 1;
+    }
+    const int rebuild = relayout || !s->built || stroke_width != s->stroke_width || has_blur != s->has_blur;
     if (rebuild) {
         s->stroke_width = stroke_width;
+        s->has_blur = has_blur;
         if ((ret = build_atlas(s, stroke_width)) < 0 ||
             (ret = build_instances(s, stroke_width, box)) < 0 ||
             (o->path_node && (ret = build_path_refs(s, box)) < 0))
@@ -1647,18 +1764,19 @@ static void text2d_pre_draw(struct ngl_node *node)
     compute_modelview(node, &modelview);
     node2d_info->transform_matrix = modelview;
 
-    /* The drawn quads, as the vertex shader places them */
+    /* The drawn quads, as the vertex shader places them, the reach of every blur included */
     const float margin = ngli_draw2d_get_units_per_pixel(node->ctx, &modelview);
     float b[4] = {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX};
     for (size_t i = 0; i < s->instances.count; i++) {
         const struct glyph_instance *instance = &s->instances.data[i];
-        grow_glyph_bounds(b, instance, margin * instance->part_offset[3] / instance->origin[2]);
+        const float grow = margin * instance->part_offset[3] + 3.f * instance->part_blur;
+        grow_glyph_bounds(b, instance, grow / instance->origin[2]);
     }
     for (size_t i = 0; i < s->background_instances.count; i++) {
         const struct background_instance *instance = &s->background_instances.data[i];
         const float *m = instance->part_matrix;
         const float *offset = instance->part_offset;
-        const float box_margin = margin * offset[3];
+        const float box_margin = margin * offset[3] + 3.f * instance->part_blur;
         for (int j = 0; j < 4; j++) {
             const float x = j & 1 ? instance->rect[2] + box_margin : instance->rect[0] - box_margin;
             const float y = j & 2 ? instance->rect[3] + box_margin : instance->rect[1] - box_margin;
@@ -1827,6 +1945,7 @@ static void text2d_uninit(struct ngl_node *node)
     ngli_darray_reset(&s->color_glyphs);
     ngli_darray_reset(&s->glyph_entries);
     ngli_darray_reset(&s->glyph_instances);
+    ngli_darray_reset(&s->blur_glyphs);
     ngli_darray_reset(&s->instance_glyphs);
     ngli_text2d_parts_reset(&s->parts);
     ngli_darray_reset(&s->part_states);
@@ -1834,6 +1953,8 @@ static void text2d_uninit(struct ngl_node *node)
     ngli_darray_reset(&s->instances);
     ngli_darray_reset(&s->quads);
     ngli_darray_reset(&s->stroke_elements);
+    ngli_path2d_boundary_reset(&s->regions);
+    ngli_darray_reset(&s->boundary);
     ngli_path2d_reset(&s->path);
     ngli_path2d_measure_reset(&s->path_measure);
     ngli_darray_reset(&s->path_refs);

@@ -118,6 +118,8 @@ struct text2deffect_opts {
     float scale[2];
     struct ngl_node *rotation_node;
     float rotation;
+    struct ngl_node *blur_node;
+    float blur;
     float padding[4];
     float anchor[2];
     int32_t clip;
@@ -299,6 +301,16 @@ static const struct node_param text2deffect_params[] = {
         .desc       = NGLI_DOCSTRING("rotation of the parts around the anchor, in degrees"),
     },
     {
+        .key        = "blur",
+        .type       = NGLI_PARAM_TYPE_F32,
+        .offset     = OFFSET(blur_node),
+        .flags      = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .node_types = (const uint32_t[]){NGL_NODE_ANIMATEDFLOAT, NGLI_NODE_NONE},
+        .desc       = NGLI_DOCSTRING("standard deviation in pixels of the Gaussian blurring the coverage of the "
+                                     "parts, as Skia's normal blur mask filter, before the transforms of the "
+                                     "effects; the blurs of several effects add their variances"),
+    },
+    {
         .key    = "padding",
         .type   = NGLI_PARAM_TYPE_VEC4,
         .offset = OFFSET(padding),
@@ -457,6 +469,7 @@ void ngli_text2d_part_state_apply(struct text2d_part_state *s, const struct text
     memcpy(s->matrix, matrix, sizeof(matrix));
     memcpy(s->offset, offset, sizeof(offset));
     s->opacity *= effect->opacity;
+    s->blur = sqrtf(s->blur * s->blur + effect->blur * effect->blur);
     for (size_t i = 0; i < 4; i++) {
         const float edge = effect->clip[i];
         const int inside = i < 2 ? edge > s->clip[i] : edge < s->clip[i];
@@ -477,6 +490,13 @@ enum text2d_layer ngli_text2deffect_get_layer(const struct ngl_node *node)
 {
     const struct text2deffect_opts *o = node->opts;
     return (enum text2d_layer)o->layer;
+}
+
+/* Whether the effect can blur its parts */
+int ngli_text2deffect_has_blur(const struct ngl_node *node)
+{
+    const struct text2deffect_opts *o = node->opts;
+    return o->blur_node || o->blur > 0.f;
 }
 
 int ngli_text2deffect_is_active(const struct ngl_node *node, double t)
@@ -801,13 +821,14 @@ int ngli_text2deffect_get_state(struct ngl_node *node, const struct text2d_part 
     const struct text2deffect_opts *o = node->opts;
     const double part_time = t - part->start;
 
-    float opacity, translate[2], gather[2], scale[2], rotation, clip_rect[4], feather[4];
+    float opacity, translate[2], gather[2], scale[2], rotation, blur, clip_rect[4], feather[4];
     int ret;
     if ((ret = evaluate(o->opacity_node, &o->opacity, sizeof(opacity), part_time, &opacity)) < 0 ||
         (ret = evaluate(o->translate_node, o->translate, sizeof(translate), part_time, translate)) < 0 ||
         (ret = evaluate(o->gather_node, o->gather, sizeof(gather), part_time, gather)) < 0 ||
         (ret = evaluate(o->scale_node, o->scale, sizeof(scale), part_time, scale)) < 0 ||
         (ret = evaluate(o->rotation_node, &o->rotation, sizeof(rotation), part_time, &rotation)) < 0 ||
+        (ret = evaluate(o->blur_node, &o->blur, sizeof(blur), part_time, &blur)) < 0 ||
         (ret = evaluate(o->clip_rect_node, o->clip_rect, sizeof(clip_rect), part_time, clip_rect)) < 0 ||
         (ret = evaluate(o->clip_feather_node, o->clip_feather, sizeof(feather), part_time, feather)) < 0)
         return ret;
@@ -837,6 +858,7 @@ int ngli_text2deffect_get_state(struct ngl_node *node, const struct text2d_part 
     dst->offset[0] = pivot[0] + translate[0] - (dst->matrix[0] * pivot[0] + dst->matrix[2] * pivot[1]);
     dst->offset[1] = pivot[1] + translate[1] - (dst->matrix[1] * pivot[0] + dst->matrix[3] * pivot[1]);
     dst->opacity = NGLI_CLAMP(opacity, 0.f, 1.f);
+    dst->blur = NGLI_MAX(blur, 0.f);
 
     float fill_opacity, stroke_opacity;
     ret = get_paint_color(o->fill_color_node, o->fill_color, o->fill_color_mix_node, &o->fill_color_mix,

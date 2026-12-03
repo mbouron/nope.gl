@@ -29,12 +29,13 @@ const vec2 corners[] = vec2[](
 void ngli_vertex()
 {
     /*
-     * The glyph quad in em, with an anti-aliasing fringe of a pixel, moved by
-     * the effects in the text laid out straight, where they clip it, then
-     * placed on the path. The paints stay on the glyph as it moves.
+     * The glyph quad in em, with an anti-aliasing fringe of a pixel and the
+     * reach of the blur, moved by the effects in the text laid out straight,
+     * where they clip it, then placed on the path. The paints stay on the
+     * glyph as it moves.
      */
     float size = ngli_glyph_origin.z;
-    float margin = ngli_margin * ngli_glyph_part_offset.w / size;
+    float margin = (ngli_margin * ngli_glyph_part_offset.w + 3.0 * ngli_glyph_scalars.w) / size;
     vec2 em = mix(ngli_glyph_rect.xy - margin, ngli_glyph_rect.zw + margin, corners[ngl_vertex_index]);
     vec2 rest_pos = ngli_glyph_origin.xy + em * size;
     mat2 part_matrix = mat2(ngli_glyph_part_matrix);
@@ -55,7 +56,7 @@ void ngli_vertex()
     ngli_v_fill_glyph = ngli_glyph_fill_glyph;
     ngli_v_stroke_glyph = ngli_glyph_stroke_glyph;
     ngli_v_part_pos = part_pos;
-    ngli_v_part_opacities = vec3(ngli_glyph_part_offset.z, ngli_glyph_scalars.yz);
+    ngli_v_part_opacities = vec4(ngli_glyph_part_offset.z, ngli_glyph_scalars.yz, ngli_glyph_scalars.w / size);
     ngli_v_part_clip = ngli_glyph_part_clip;
     ngli_v_part_feather = ngli_glyph_part_feather;
     /* Color glyphs: the image over the glyph quad, the fringe past it */
