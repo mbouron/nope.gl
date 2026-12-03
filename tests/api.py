@@ -3285,3 +3285,41 @@ def api_effect2d_zero_opacity_bounds():
             else:
                 assert result == reference, (rect_x, local_opacity, group_opacity)
     assert ctx.set_scene(None) == 0
+
+
+def api_2d_mask_invert_color():
+    """Inverting mask coverage scales premultiplied color and alpha together."""
+    size = 32
+    capture = bytearray(size * size * 4)
+    ctx = ngl.Context()
+    assert (
+        ctx.configure(
+            ngl.Config(
+                offscreen=True,
+                width=size,
+                height=size,
+                backend=_backend,
+                capture_buffer=capture,
+                clear_color=(0, 0, 0, 0),
+            )
+        )
+        == 0
+    )
+    mask_values = (64, 128, 192, 128)
+    coverage_by_channel = dict(zip(("red", "green", "blue", "alpha"), (v / 255 for v in mask_values)))
+    coverage_by_channel["luminance"] = sum(v * w for v, w in zip(mask_values, (0.2126, 0.7152, 0.0722))) / 255
+    for channel, coverage in coverage_by_channel.items():
+        for alpha, invert in itertools.product((0.25, 1), (False, True)):
+            fill = ngl.ColorPaint(color=(1, 0.5, 0.25, alpha))
+            child = ngl.DrawRect2D(rect=(0, 0, size, size), fill=fill)
+            texture = ngl.Texture2D(width=1, height=1, data_src=ngl.BufferUBVec4(data=array.array("B", mask_values)))
+            masked = ngl.Mask2D(children=[child], mask=texture, channel=channel, invert=invert)
+            canvas = ngl.Canvas2D(width=size, height=size, children=[masked])
+            assert ctx.set_scene(ngl.Scene.from_params(canvas)) == 0
+            assert ctx.draw(0) == 0
+            factor = 1 - coverage if invert else coverage
+            expected = [round(c * alpha * factor * 255) for c in (1, 0.5, 0.25, 1)]
+            offset = (size // 2 * size + size // 2) * 4
+            actual = capture[offset : offset + 4]
+            assert all(abs(a - b) <= 1 for a, b in zip(actual, expected)), (channel, alpha, invert, actual, expected)
+            assert ctx.set_scene(None) == 0

@@ -3500,6 +3500,13 @@
           "desc": "channel of mask used as coverage; luminance uses the sRGB / BT.709 weights"
         },
         {
+          "name": "invert",
+          "type": "bool",
+          "default": 0,
+          "flags": [],
+          "desc": "use 1 minus the channel as coverage: the children show where the mask does not, and stay cut outside of `mask_rect`"
+        },
+        {
           "name": "mask_children",
           "type": "node_list",
           "node_types": ["Canvas2D", "Clip2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],

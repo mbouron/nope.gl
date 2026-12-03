@@ -59,6 +59,7 @@ foreach backend : backends
     '2d_clip_layer_mask',
     '2d_effect_crop',
     '2d_mask_children',
+    '2d_mask_invert_color',
     'drawrect2d_blur_zero_corner_radius',
     'gaussian_blur_resize',
     'custompaint_mrt_opacity',
@@ -602,6 +603,7 @@ foreach backend : backends
 
   tests_layers2d = [
     'mask',
+    'mask_invert',
     'layer_clip',
   ]
 

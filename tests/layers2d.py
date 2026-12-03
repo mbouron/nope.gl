@@ -120,6 +120,24 @@ def layers2d_mask(cfg: ngl.SceneCfg):
 
 
 @test_render()
+@ngl.scene(width=4 * T, height=T)
+def layers2d_mask_invert(cfg: ngl.SceneCfg):
+    """Inverted Mask2D: the children show where the mask texture, its luminance or the mask children do not, and
+    stay cut outside of the mask rect
+    """
+    cfg.duration = 1.0
+
+    children = [
+        ngl.Mask2D(children=[_rect(_tile(0, 0))], mask=_ramp_mask(), invert=True),
+        ngl.Mask2D(children=[_rect(_tile(1, 0))], mask=_rgb_ramp_mask(), channel="luminance", invert=True),
+        ngl.Mask2D(children=[_rect(_tile(2, 0))], mask_rect=_inset(_tile(2, 0)), mask=_ramp_mask(), invert=True),
+        ngl.Mask2D(children=[_rect(_tile(3, 0))], mask_children=[_ramp_rect(_inset(_tile(3, 0)))], invert=True),
+    ]
+
+    return ngl.Canvas2D(width=4 * T, height=T, children=children)
+
+
+@test_render()
 @ngl.scene(width=2 * T, height=T)
 def layers2d_layer_clip(cfg: ngl.SceneCfg):
     """Layer2D opacity applied to the composited overlapping children, and Clip2D clipping."""
