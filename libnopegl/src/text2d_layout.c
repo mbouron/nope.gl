@@ -465,6 +465,7 @@ static int lay_line(struct layout_ctx *s, size_t para_start, size_t para_end, ui
     *right = 0.f;
     for (size_t r = 0; r < nb_runs; r++) {
         const struct run *run = &runs[r];
+        const int rtl = run->level & 1;
         hb_glyph_info_t *infos;
         hb_glyph_position_t *positions;
         unsigned int n;
@@ -473,11 +474,14 @@ static int lay_line(struct layout_ctx *s, size_t para_start, size_t para_end, ui
         for (unsigned int i = 0; i < n; i++) {
             const struct cp_info *c = &s->cps[para_start + infos[i].cluster];
             const float scale = c->style->size / c->font->units_per_em;
+            const float spacing = c->style->letter_spacing;
+            const float dx = s->params->letter_spacing_mode == NGLI_TEXT2D_LETTER_SPACING_SPLIT ? spacing / 2.f
+                           : rtl ? spacing : 0.f;
             const struct text2d_glyph glyph = {
                 .font      = c->font,
                 .id        = infos[i].codepoint,
                 .x         = x + (float)positions[i].x_offset * scale,
-                .dx        = c->style->letter_spacing / 2.f,
+                .dx        = dx,
                 .y         = -(float)positions[i].y_offset * scale,
                 .size      = c->style->size,
                 .advance   = glyph_advance(s, para_start, infos, positions, i, n),

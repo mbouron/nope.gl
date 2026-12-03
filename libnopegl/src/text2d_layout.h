@@ -61,11 +61,17 @@ enum text2d_wrap {
     NGLI_TEXT2D_WRAP_ANYWHERE, /* at line break opportunities, then between graphemes */
 };
 
+/* Side of the graphemes their letter spacing goes, in their advance either way */
+enum text2d_letter_spacing_mode {
+    NGLI_TEXT2D_LETTER_SPACING_SPLIT, /* half before and half after, as Android */
+    NGLI_TEXT2D_LETTER_SPACING_AFTER, /* after in reading order, as Core Text and CSS */
+};
+
 struct text2d_style {
     const struct text2d_font *const *fonts; /* fallback order */
     size_t nb_fonts;
     float size;           /* em size in pixels */
-    float letter_spacing; /* pixels added to each grapheme, half before and half after it */
+    float letter_spacing; /* pixels added to each grapheme */
     float word_spacing;   /* pixels added to each space */
     uint32_t user;        /* opaque, carried to the glyphs */
 };
@@ -88,6 +94,7 @@ struct text2d_layout_params {
     enum text2d_valign valign;
     enum text2d_direction direction;
     enum text2d_wrap wrap;
+    enum text2d_letter_spacing_mode letter_spacing_mode;
     float line_height; /* factor of the ascender and descender: the extra height goes below each line but the last */
     size_t max_lines;  /* 0 for no limit */
     int ellipsis;      /* text cut by max_lines ends with an ellipsis */
@@ -97,7 +104,7 @@ struct text2d_glyph {
     const struct text2d_font *font;
     uint32_t id;       /* glyph index in the font */
     float x, y;        /* origin, on the baseline */
-    float dx;          /* offset of its drawing from its origin: half the letter spacing */
+    float dx;          /* offset of its drawing from its origin: the letter spacing before it */
     float size;        /* em size in pixels */
     float advance;     /* pixels, letter and word spacing included */
     uint32_t cluster;  /* byte offset of its cluster in the text */

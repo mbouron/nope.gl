@@ -674,6 +674,16 @@
         "desc": "right to left"
       }
     ],
+    "text2d_letter_spacing_mode": [
+      {
+        "name": "split",
+        "desc": "half before and half after each letter, as on Android"
+      },
+      {
+        "name": "after",
+        "desc": "after each letter in reading order, as Core Text (iOS) and CSS: the spacing after the last letter of a line counts in its extent, a centered line sits half a spacing toward its start"
+      }
+    ],
     "text2d_background_target": [
       {
         "name": "line",
@@ -3963,7 +3973,15 @@
           "type": "f32",
           "default": 0.000000,
           "flags": ["live", "node"],
-          "desc": "pixels added to each letter, half before and half after it, as on Android"
+          "desc": "pixels added to each letter, on the sides letter_spacing_mode gives, counting in the line extents and wrapping"
+        },
+        {
+          "name": "letter_spacing_mode",
+          "type": "select",
+          "default": "split",
+          "choices": "text2d_letter_spacing_mode",
+          "flags": ["live"],
+          "desc": "side of each letter its spacing goes"
         },
         {
           "name": "word_spacing",

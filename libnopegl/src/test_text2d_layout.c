@@ -87,6 +87,12 @@ static void test_single_line(void)
     CHECK(ngli_text2d_layout_build(&spaced, &ps) == 0);
     CHECK(NEAR(spaced.width, l.width + 2.f * 11.f)); /* to each grapheme, the last one included */
     CHECK(NEAR(spaced.glyphs.data[0].x, l.glyphs.data[0].x) && NEAR(spaced.glyphs.data[0].dx, 1.f)); /* half before */
+
+    /* Letter spacing after each grapheme: the same advances, drawn from their origin */
+    ps.letter_spacing_mode = NGLI_TEXT2D_LETTER_SPACING_AFTER;
+    CHECK(ngli_text2d_layout_build(&spaced, &ps) == 0);
+    CHECK(NEAR(spaced.width, l.width + 2.f * 11.f));
+    CHECK(NEAR(spaced.glyphs.data[0].x, l.glyphs.data[0].x) && NEAR(spaced.glyphs.data[0].dx, 0.f));
     ngli_text2d_layout_reset(&spaced);
     ngli_text2d_layout_reset(&l);
 }
@@ -328,6 +334,62 @@ static void test_emoji(void)
     ngli_text2d_layout_reset(&l);
 }
 
+/* Letter spacing modes: the same advances, extents and line breaks, the glyphs of a grapheme together */
+static void test_letter_spacing(void)
+{
+    struct text2d_layout split, after;
+    ngli_text2d_layout_init(&split);
+    ngli_text2d_layout_init(&after);
+
+    const struct text2d_font *fonts[] = {&latin};
+    struct text2d_layout_params p = params_for("The quick brown fox jumps over the lazy dog", fonts, 1);
+    p.box_width = 200.f;
+    p.align = NGLI_TEXT2D_ALIGN_CENTER;
+    p.style.letter_spacing = 6.f;
+    CHECK(ngli_text2d_layout_build(&split, &p) == 0);
+    p.letter_spacing_mode = NGLI_TEXT2D_LETTER_SPACING_AFTER;
+    CHECK(ngli_text2d_layout_build(&after, &p) == 0);
+    CHECK(split.lines.count > 2 && split.lines.count == after.lines.count && split.glyphs.count == after.glyphs.count);
+    for (size_t i = 0; i < split.lines.count && i < after.lines.count; i++) {
+        const struct text2d_line *a = &split.lines.data[i], *b = &after.lines.data[i];
+        CHECK(a->text_start == b->text_start && a->text_end == b->text_end);
+        CHECK(NEAR(a->left, b->left) && NEAR(a->right, b->right));
+    }
+    /* The spacing after the last letter counts in the centered extent: the letters sit half a spacing left */
+    for (size_t i = 0; i < split.glyphs.count && i < after.glyphs.count; i++) {
+        const struct text2d_glyph *a = &split.glyphs.data[i], *b = &after.glyphs.data[i];
+        CHECK(NEAR(a->x, b->x) && NEAR(a->advance, b->advance) && NEAR(a->dx - b->dx, 3.f));
+    }
+
+    /* Right-to-left: the marks stay on their letters, the spacing after them is on their left */
+    const struct text2d_font *arabic_fonts[] = {&arabic};
+    struct text2d_layout plain;
+    ngli_text2d_layout_init(&plain);
+    p = params_for("\xd8\xa8\xd9\x8e\xd8\xaa\xd9\x8e", arabic_fonts, 1); /* beh fatha teh fatha */
+    CHECK(ngli_text2d_layout_build(&plain, &p) == 0);
+    p.style.letter_spacing = 10.f;
+    CHECK(ngli_text2d_layout_build(&split, &p) == 0);
+    p.letter_spacing_mode = NGLI_TEXT2D_LETTER_SPACING_AFTER;
+    CHECK(ngli_text2d_layout_build(&after, &p) == 0);
+    CHECK(plain.nb_graphemes == 2 && plain.glyphs.count == 4);
+    CHECK(split.glyphs.count == plain.glyphs.count && after.glyphs.count == plain.glyphs.count);
+    for (size_t i = 0; i + 1 < plain.glyphs.count && plain.glyphs.count == split.glyphs.count &&
+                       plain.glyphs.count == after.glyphs.count; i++) {
+        const struct text2d_glyph *g = &plain.glyphs.data[i];
+        if (g->grapheme != plain.glyphs.data[i + 1].grapheme)
+            continue;
+        const float distance = plain.glyphs.data[i + 1].x - g->x;
+        CHECK(NEAR(split.glyphs.data[i + 1].x - split.glyphs.data[i].x, distance));
+        CHECK(NEAR(after.glyphs.data[i + 1].x - after.glyphs.data[i].x, distance));
+    }
+    for (size_t i = 0; i < split.glyphs.count && i < after.glyphs.count; i++)
+        CHECK(NEAR(split.glyphs.data[i].dx, 5.f) && NEAR(after.glyphs.data[i].dx, 10.f));
+
+    ngli_text2d_layout_reset(&plain);
+    ngli_text2d_layout_reset(&split);
+    ngli_text2d_layout_reset(&after);
+}
+
 static void test_spans(void)
 {
     const struct text2d_font *fonts[] = {&latin};
@@ -368,6 +430,7 @@ int main(int ac, char **av)
     test_breaks_and_truncation();
     test_bidi_and_fallback();
     test_emoji();
+    test_letter_spacing();
     test_spans();
 
     ngli_text2d_font_reset(&latin);

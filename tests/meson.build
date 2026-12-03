@@ -644,6 +644,7 @@ foreach backend : backends
     'line_ends',
     'path',
     'path_animated',
+    'letter_spacing_mode',
   ]
 
   tests_drawrect2d = [

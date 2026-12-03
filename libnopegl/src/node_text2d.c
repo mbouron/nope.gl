@@ -105,6 +105,20 @@ static const struct param_choices direction_choices = {
     },
 };
 
+static const struct param_choices letter_spacing_mode_choices = {
+    .name = "text2d_letter_spacing_mode",
+    .consts = {
+        {"split", NGLI_TEXT2D_LETTER_SPACING_SPLIT, .desc = NGLI_DOCSTRING("half before and half after each letter, "
+                                                                           "as on Android")},
+        {"after", NGLI_TEXT2D_LETTER_SPACING_AFTER, .desc = NGLI_DOCSTRING("after each letter in reading order, as "
+                                                                           "Core Text (iOS) and CSS: the spacing "
+                                                                           "after the last letter of a line counts "
+                                                                           "in its extent, a centered line sits half "
+                                                                           "a spacing toward its start")},
+        {NULL},
+    },
+};
+
 enum background_target {
     BACKGROUND_LINE,
     BACKGROUND_WORD,
@@ -136,6 +150,7 @@ struct text2d_opts {
     float line_height;
     struct ngl_node *letter_spacing_node;
     float letter_spacing;
+    int32_t letter_spacing_mode;
     struct ngl_node *word_spacing_node;
     float word_spacing;
     int32_t max_lines;
@@ -243,7 +258,17 @@ static const struct node_param text2d_params[] = {
         .type   = NGLI_PARAM_TYPE_F32,
         .offset = OFFSET(letter_spacing_node),
         .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
-        .desc   = NGLI_DOCSTRING("pixels added to each letter, half before and half after it, as on Android"),
+        .desc   = NGLI_DOCSTRING("pixels added to each letter, on the sides letter_spacing_mode gives, counting "
+                                 "in the line extents and wrapping"),
+    },
+    {
+        .key       = "letter_spacing_mode",
+        .type      = NGLI_PARAM_TYPE_SELECT,
+        .offset    = OFFSET(letter_spacing_mode),
+        .def_value = {.i32 = NGLI_TEXT2D_LETTER_SPACING_SPLIT},
+        .choices   = &letter_spacing_mode_choices,
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc      = NGLI_DOCSTRING("side of each letter its spacing goes"),
     },
     {
         .key    = "word_spacing",
@@ -609,6 +634,7 @@ struct layout_key {
     int32_t valign;
     int32_t wrap;
     int32_t direction;
+    int32_t letter_spacing_mode;
     int32_t max_lines;
     int32_t ellipsis;
 };
@@ -1515,12 +1541,13 @@ static int build_drawn_instances(struct ngl_node *node, double t)
 static struct layout_key get_layout_key(const struct text2d_opts *o)
 {
     return (struct layout_key){
-        .halign    = o->halign,
-        .valign    = o->valign,
-        .wrap      = o->wrap,
-        .direction = o->direction,
-        .max_lines = NGLI_MAX(o->max_lines, 0),
-        .ellipsis  = o->ellipsis,
+        .halign              = o->halign,
+        .valign              = o->valign,
+        .wrap                = o->wrap,
+        .direction           = o->direction,
+        .letter_spacing_mode = o->letter_spacing_mode,
+        .max_lines           = NGLI_MAX(o->max_lines, 0),
+        .ellipsis            = o->ellipsis,
     };
 }
 
@@ -1536,15 +1563,16 @@ static struct text2d_layout_params get_layout_params(const struct layout_key *ke
             .letter_spacing = key->letter_spacing,
             .word_spacing   = key->word_spacing,
         },
-        .box_width   = NGLI_MAX(key->box[2], 0.f),
-        .box_height  = NGLI_MAX(key->box[3], 0.f),
-        .align       = (enum text2d_align)key->halign,
-        .valign      = (enum text2d_valign)key->valign,
-        .direction   = (enum text2d_direction)key->direction,
-        .wrap        = (enum text2d_wrap)key->wrap,
-        .line_height = key->line_height,
-        .max_lines   = (size_t)key->max_lines,
-        .ellipsis    = key->ellipsis,
+        .box_width           = NGLI_MAX(key->box[2], 0.f),
+        .box_height          = NGLI_MAX(key->box[3], 0.f),
+        .align               = (enum text2d_align)key->halign,
+        .valign              = (enum text2d_valign)key->valign,
+        .direction           = (enum text2d_direction)key->direction,
+        .wrap                = (enum text2d_wrap)key->wrap,
+        .letter_spacing_mode = (enum text2d_letter_spacing_mode)key->letter_spacing_mode,
+        .line_height         = key->line_height,
+        .max_lines           = (size_t)key->max_lines,
+        .ellipsis            = key->ellipsis,
     };
 }
 

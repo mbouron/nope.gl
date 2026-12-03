@@ -596,3 +596,28 @@ def text2d_path_animated(cfg: ngl.SceneCfg):
         draws.append(_path_stroke(kwargs["path"]))
         draws.append(ngl.Text2D(font_faces=_fonts(_LATIN), fill=_color(_WHITE), **kwargs))
     return _canvas(cfg, *draws, duration=1.5)
+
+
+@test_render(tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_letter_spacing_mode(cfg: ngl.SceneCfg):
+    """Letter spacing split around the letters (top of each tile) or after them (bottom): a centered line half a
+    spacing to the left, a right aligned line ending with its spacing, Arabic marks on their letters with the
+    spacing on their left, and the same line breaks"""
+    guide = _color((0.3, 0.3, 0.4, 1.0))
+    texts = [
+        dict(text="Center", font_size=22, halign="center"),
+        dict(text="Right", font_size=22, halign="right"),
+        dict(text="بَتَثَ", font_faces=_fonts(_ARABIC), font_size=22, halign="center"),
+        dict(text="wrap at the same places", font_size=11, halign="center"),
+    ]
+    draws = []
+    for i, kwargs in enumerate(texts):
+        x, y, w, h = _tile_box(i)
+        draws.append(ngl.DrawRect2D(rect=(x + w / 2, y, 1, h) if i != 1 else (x + w - 1, y, 1, h), fill=guide))
+        kwargs.setdefault("font_faces", _fonts(_LATIN))
+        for row, mode in enumerate(("split", "after")):
+            box = (x, y + row * h / 2, w, h / 2)
+            draws.append(ngl.Text2D(box=box, valign="center", letter_spacing=8 if i != 3 else 3, letter_spacing_mode=mode,
+                                    fill=_color(_WHITE), **kwargs))
+    return _canvas(cfg, *draws)
