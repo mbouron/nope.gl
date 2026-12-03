@@ -54,6 +54,19 @@ color_anim_srgb = _get_anim_color_scene_func((1.0, 0.5, 0.0), (0.0, 0.6, 1.0), "
 color_anim_hsl = _get_anim_color_scene_func((0.6, 0.9, 0.4), (0.1, 0.5, 0.6), "hsl")
 color_anim_hsv = _get_anim_color_scene_func((0.3, 0.7, 0.6), (1.0, 1.0, 0.7), "hsv")
 
+
+@test_render(keyframes=(0, 1, 2, 4), tolerance=1)
+@ngl.scene(width=128, height=128)
+def color_anim_srgb_black_to_white(cfg: ngl.SceneCfg):
+    """The interpolation happens in linear light: the midpoint between black and white encodes to 188/255"""
+    cfg.duration = 4
+    color_animkf = [
+        ngl.AnimKeyFrameColor(0, (0.0, 0.0, 0.0)),
+        ngl.AnimKeyFrameColor(cfg.duration, (1.0, 1.0, 1.0)),
+    ]
+    return ngl.DrawColor(ngl.AnimatedColor(color_animkf))
+
+
 color_static_srgb = _get_static_color_scene_func((1.0, 0.5, 0.0), "srgb")
 color_static_hsl = _get_static_color_scene_func((0.6, 0.9, 0.4), "hsl")
 color_static_hsv = _get_static_color_scene_func((0.3, 0.7, 0.6), "hsv")
