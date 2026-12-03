@@ -84,6 +84,13 @@ struct draw2d_params {
      * color premultiplied (the foreground of the color glyphs).
      */
     int image_layer;
+    /*
+     * The node recolors and fades the paints: frag_base defines vec4
+     * ngli_fill_tint() and vec4 ngli_stroke_tint(), premultiplied colors
+     * painted over the paint colors, which keep their alpha, and vec2
+     * ngli_paint_opacities(), the factors of the fill and stroke opacities
+     */
+    int paint_tint;
 };
 
 /* Transform of the fill paint content */

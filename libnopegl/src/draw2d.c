@@ -288,6 +288,9 @@ static int write_fragment_shader(struct draw2d *s, const struct draw2d_params *p
         }
         if (params->image_layer)
             ngli_bstr_print(b, "#define NGLI_IMAGE_LAYER\nvec4 ngli_image();\n");
+        if (params->paint_tint)
+            ngli_bstr_print(b, "#define NGLI_PAINT_TINT\nvec4 ngli_fill_tint();\nvec4 ngli_stroke_tint();\n"
+                               "vec2 ngli_paint_opacities();\n");
         ngli_bstr_print(b, draw2d_frag);
         ngli_bstr_print(b, params->frag_base);
     }

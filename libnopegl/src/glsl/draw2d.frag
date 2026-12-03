@@ -91,12 +91,29 @@ float ngli_clip_coverage()
     return clip_cov;
 }
 
-/* The fill paint color, premultiplied, with the opacity of the paint */
+#ifdef NGLI_PAINT_TINT
+/*
+ * A paint color with a tint painted over it, inside it: on the encoded values,
+ * as the paints composite, the tint replaces the fraction of the color its
+ * alpha gives. The paint keeps its alpha, straight or premultiplied.
+ */
+vec4 ngli_apply_tint(vec4 color, vec4 tint, bool premultiplied)
+{
+    return vec4(color.rgb * (1.0 - tint.a) + tint.rgb * (premultiplied ? color.a : 1.0), color.a);
+}
+#endif
+
+/* The fill paint color, premultiplied, with the opacity of the paint, recolored and faded by the node */
 vec4 ngli_premultiplied_fill()
 {
     vec4 color = ngli_color(ngli_fill_fragment_input());
-    float rgb_scale = (ngli_fill_premult != 0 ? color.a : 1.0) * ngli_fill_opacity;
-    return vec4(color.rgb * rgb_scale, color.a * ngli_fill_opacity);
+    float opacity = ngli_fill_opacity;
+#ifdef NGLI_PAINT_TINT
+    color = ngli_apply_tint(color, ngli_fill_tint(), ngli_fill_premult == 0);
+    opacity *= ngli_paint_opacities().x;
+#endif
+    float rgb_scale = (ngli_fill_premult != 0 ? color.a : 1.0) * opacity;
+    return vec4(color.rgb * rgb_scale, color.a * opacity);
 }
 
 void main()
@@ -111,7 +128,12 @@ void main()
     float stroke_alpha = coverage.stroke;
 
     vec4 stroke_color = ngli_stroke(ngli_stroke_fragment_input());
-    float ol_alpha = stroke_alpha * stroke_color.a * ngli_stroke_opacity;
+    float stroke_opacity = ngli_stroke_opacity;
+#ifdef NGLI_PAINT_TINT
+    stroke_color = ngli_apply_tint(stroke_color, ngli_stroke_tint(), ngli_stroke_premult == 0);
+    stroke_opacity *= ngli_paint_opacities().y;
+#endif
+    float ol_alpha = stroke_alpha * stroke_color.a * stroke_opacity;
 
     /* Evaluate the paint wherever the fill contributes, including its AA edge. */
     vec4 fill = vec4(0.0);
@@ -135,7 +157,7 @@ void main()
     fill_a += image.a;
 #endif
     float stroke_rgb_scale = (ngli_stroke_premult != 0 ? stroke_color.a : 1.0)
-                           * stroke_alpha * ngli_stroke_opacity;
+                           * stroke_alpha * stroke_opacity;
     ngl_out_color.rgb = stroke_color.rgb * stroke_rgb_scale + fill_rgb * (1.0 - ol_alpha);
     ngl_out_color.a   = ol_alpha + fill_a * (1.0 - ol_alpha);
 

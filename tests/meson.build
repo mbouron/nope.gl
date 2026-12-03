@@ -647,6 +647,10 @@ foreach backend : backends
     'path',
     'path_animated',
     'letter_spacing_mode',
+    'effect_colors',
+    'effect_colors_background',
+    'effect_colors_foreground',
+    'effect_colors_live',
   ]
 
   tests_drawrect2d = [

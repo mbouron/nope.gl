@@ -41,13 +41,17 @@ struct text2d_part {
     double start;    /* time its animation starts */
 };
 
-/* Transform, opacity and clip window of a part, or of a glyph under several effects */
+/* Transform, opacity, clip window and paints of a part, or of a glyph under several effects */
 struct text2d_part_state {
     float matrix[4]; /* column-major: position = matrix * position at rest + offset */
     float offset[2];
     float opacity;
     float clip[4];   /* x0, y0, x1, y1 */
     float feather[4]; /* widths of the soft edges inside the clip window: left, top, right, bottom */
+    float fill_color[4];   /* over the fill paint color, premultiplied by the fraction it replaces (alpha) */
+    float stroke_color[4]; /* over the stroke paint color, likewise */
+    float fill_opacity;
+    float stroke_opacity;
 };
 
 NGLI_DECLARE_DARRAY_WITH_NAME(text2d_part_darray, struct text2d_part);

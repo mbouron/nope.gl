@@ -44,8 +44,24 @@ ngli_coverage_info ngli_coverage()
             stroke *= 1.0 - fill;
     }
 
-    float alpha = text2d_part_alpha(ngli_v_part_pos, ngli_v_part_clip, ngli_v_part_feather, ngli_v_part_opacity);
+    float alpha = text2d_part_alpha(ngli_v_part_pos, ngli_v_part_clip, ngli_v_part_feather, ngli_v_part_opacities.x);
     return ngli_coverage_info(ngli_fill_visible != 0 ? fill : 0.0, stroke, alpha);
+}
+
+/* The colors and opacities of the effects over the paints, the foreground of the color glyphs included */
+vec4 ngli_fill_tint()
+{
+    return ngli_v_part_fill;
+}
+
+vec4 ngli_stroke_tint()
+{
+    return ngli_v_part_stroke;
+}
+
+vec2 ngli_paint_opacities()
+{
+    return ngli_v_part_opacities.yz;
 }
 
 /*

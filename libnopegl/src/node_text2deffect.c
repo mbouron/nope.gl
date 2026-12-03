@@ -122,6 +122,18 @@ struct text2deffect_opts {
     float clip_rect[4];
     struct ngl_node *clip_feather_node;
     float clip_feather[4];
+    struct ngl_node *fill_color_node;
+    float fill_color[3];
+    struct ngl_node *fill_color_mix_node;
+    float fill_color_mix;
+    struct ngl_node *fill_opacity_node;
+    float fill_opacity;
+    struct ngl_node *stroke_color_node;
+    float stroke_color[3];
+    struct ngl_node *stroke_color_mix_node;
+    float stroke_color_mix;
+    struct ngl_node *stroke_opacity_node;
+    float stroke_opacity;
 };
 
 #define OFFSET(x) offsetof(struct text2deffect_opts, x)
@@ -310,6 +322,69 @@ static const struct node_param text2deffect_params[] = {
                                      "window, inside it; the window spans the box grown by them, so that sweeping "
                                      "it across starts with the parts hidden and ends with them shown"),
     },
+    {
+        .key        = "fill_color",
+        .type       = NGLI_PARAM_TYPE_VEC3,
+        .offset     = OFFSET(fill_color_node),
+        .def_value  = {.vec = {1.f, 1.f, 1.f}},
+        .flags      = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .node_types = (const uint32_t[]){NGL_NODE_ANIMATEDVEC3, NGL_NODE_ANIMATEDCOLOR, NGLI_NODE_NONE},
+        .desc       = NGLI_DOCSTRING("color replacing the fill_color_mix fraction of the fill color of the parts; "
+                                     "an AnimatedVec3 interpolates its sRGB-encoded values, an AnimatedColor in "
+                                     "linear light"),
+    },
+    {
+        .key        = "fill_color_mix",
+        .type       = NGLI_PARAM_TYPE_F32,
+        .offset     = OFFSET(fill_color_mix_node),
+        .flags      = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .node_types = (const uint32_t[]){NGL_NODE_ANIMATEDFLOAT, NGLI_NODE_NONE},
+        .desc       = NGLI_DOCSTRING("fraction of the color of the fill paint of the parts replaced by fill_color, "
+                                     "0 to 1, on the sRGB-encoded values the paints composite in: fill_color painted "
+                                     "at this opacity over the fill, which keeps its alpha, each effect over the "
+                                     "previous ones; the background paint on the background layer; the color glyphs "
+                                     "keep their colors but the foreground one, the fill color"),
+    },
+    {
+        .key        = "fill_opacity",
+        .type       = NGLI_PARAM_TYPE_F32,
+        .offset     = OFFSET(fill_opacity_node),
+        .def_value  = {.f32 = 1.f},
+        .flags      = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .node_types = (const uint32_t[]){NGL_NODE_ANIMATEDFLOAT, NGLI_NODE_NONE},
+        .desc       = NGLI_DOCSTRING("opacity of the fill of the parts, multiplied by the ones of the other effects; "
+                                     "the background paint on the background layer; the color glyphs keep their "
+                                     "opacity but the one of their foreground color, the fill color"),
+    },
+    {
+        .key        = "stroke_color",
+        .type       = NGLI_PARAM_TYPE_VEC3,
+        .offset     = OFFSET(stroke_color_node),
+        .def_value  = {.vec = {1.f, 1.f, 1.f}},
+        .flags      = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .node_types = (const uint32_t[]){NGL_NODE_ANIMATEDVEC3, NGL_NODE_ANIMATEDCOLOR, NGLI_NODE_NONE},
+        .desc       = NGLI_DOCSTRING("color replacing the stroke_color_mix fraction of the stroke color of the "
+                                     "parts, as fill_color"),
+    },
+    {
+        .key        = "stroke_color_mix",
+        .type       = NGLI_PARAM_TYPE_F32,
+        .offset     = OFFSET(stroke_color_mix_node),
+        .flags      = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .node_types = (const uint32_t[]){NGL_NODE_ANIMATEDFLOAT, NGLI_NODE_NONE},
+        .desc       = NGLI_DOCSTRING("fraction of the color of the stroke paint of the parts replaced by "
+                                     "stroke_color, as fill_color_mix; nothing on the background layer"),
+    },
+    {
+        .key        = "stroke_opacity",
+        .type       = NGLI_PARAM_TYPE_F32,
+        .offset     = OFFSET(stroke_opacity_node),
+        .def_value  = {.f32 = 1.f},
+        .flags      = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .node_types = (const uint32_t[]){NGL_NODE_ANIMATEDFLOAT, NGLI_NODE_NONE},
+        .desc       = NGLI_DOCSTRING("opacity of the stroke of the parts, multiplied by the ones of the other "
+                                     "effects; nothing on the background layer"),
+    },
     {NULL},
 };
 #undef OFFSET
@@ -326,13 +401,23 @@ void ngli_text2d_part_state_init(struct text2d_part_state *s)
         .matrix  = {1.f, 0.f, 0.f, 1.f},
         .opacity = 1.f,
         .clip    = {-NGLI_TEXT2D_UNBOUNDED, -NGLI_TEXT2D_UNBOUNDED, NGLI_TEXT2D_UNBOUNDED, NGLI_TEXT2D_UNBOUNDED},
+        .fill_opacity   = 1.f,
+        .stroke_opacity = 1.f,
     };
+}
+
+/* A premultiplied color over another: source-over */
+static void color_over(float *dst, const float *src)
+{
+    for (size_t i = 0; i < 4; i++)
+        dst[i] = dst[i] * (1.f - src[3]) + src[i];
 }
 
 /*
  * The transform of an effect applies to the positions the previous effects
  * gave, the clip windows all apply to the final positions: each edge of
- * their intersection keeps the soft edge of the window it comes from.
+ * their intersection keeps the soft edge of the window it comes from. The
+ * colors of an effect go over the ones of the previous effects.
  */
 void ngli_text2d_part_state_apply(struct text2d_part_state *s, const struct text2d_part_state *effect)
 {
@@ -361,6 +446,10 @@ void ngli_text2d_part_state_apply(struct text2d_part_state *s, const struct text
         if (inside)
             s->clip[i] = edge;
     }
+    color_over(s->fill_color, effect->fill_color);
+    color_over(s->stroke_color, effect->stroke_color);
+    s->fill_opacity *= effect->fill_opacity;
+    s->stroke_opacity *= effect->stroke_opacity;
 }
 
 enum text2d_layer ngli_text2deffect_get_layer(const struct ngl_node *node)
@@ -645,6 +734,26 @@ static int evaluate(struct ngl_node *node, const float *value, size_t size, doub
     return ngli_animated_evaluate(node, dst, t);
 }
 
+/* A color over a paint: premultiplied by its mix, the fraction of the paint color it replaces */
+static int get_paint_color(struct ngl_node *color_node, const float *color, struct ngl_node *mix_node,
+                           const float *mix, double t, float *dst)
+{
+    float value;
+    int ret = evaluate(mix_node, mix, sizeof(value), t, &value);
+    if (ret < 0)
+        return ret;
+    const float alpha = NGLI_CLAMP(value, 0.f, 1.f);
+    if (alpha == 0.f)
+        return 0;
+    ret = evaluate(color_node, color, 3 * sizeof(*dst), t, dst);
+    if (ret < 0)
+        return ret;
+    for (size_t i = 0; i < 3; i++)
+        dst[i] *= alpha;
+    dst[3] = alpha;
+    return 0;
+}
+
 int ngli_text2deffect_get_state(struct ngl_node *node, const struct text2d_part *part, double t,
                                 struct text2d_part_state *dst)
 {
@@ -687,6 +796,24 @@ int ngli_text2deffect_get_state(struct ngl_node *node, const struct text2d_part 
     dst->offset[0] = pivot[0] + translate[0] - (dst->matrix[0] * pivot[0] + dst->matrix[2] * pivot[1]);
     dst->offset[1] = pivot[1] + translate[1] - (dst->matrix[1] * pivot[0] + dst->matrix[3] * pivot[1]);
     dst->opacity = NGLI_CLAMP(opacity, 0.f, 1.f);
+
+    float fill_opacity, stroke_opacity;
+    ret = get_paint_color(o->fill_color_node, o->fill_color, o->fill_color_mix_node, &o->fill_color_mix,
+                          part_time, dst->fill_color);
+    if (ret < 0)
+        return ret;
+    ret = get_paint_color(o->stroke_color_node, o->stroke_color, o->stroke_color_mix_node, &o->stroke_color_mix,
+                          part_time, dst->stroke_color);
+    if (ret < 0)
+        return ret;
+    ret = evaluate(o->fill_opacity_node, &o->fill_opacity, sizeof(fill_opacity), part_time, &fill_opacity);
+    if (ret < 0)
+        return ret;
+    ret = evaluate(o->stroke_opacity_node, &o->stroke_opacity, sizeof(stroke_opacity), part_time, &stroke_opacity);
+    if (ret < 0)
+        return ret;
+    dst->fill_opacity = NGLI_CLAMP(fill_opacity, 0.f, 1.f);
+    dst->stroke_opacity = NGLI_CLAMP(stroke_opacity, 0.f, 1.f);
 
     if (o->clip) {
         for (size_t i = 0; i < 4; i++)

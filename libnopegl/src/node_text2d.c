@@ -473,8 +473,15 @@ struct glyph_instance {
     float part_feather[4]; /* widths of its soft edges: left, top, right, bottom */
     float path[4];        /* placement on the path: position = rotation (cos, sin) * position + offset */
     float image_rect[4];  /* color glyph image in the atlas: u0, v0, u1, v1, negative without */
+    /* Scalars, read as one vec4 */
     float image_layer_offset; /* u distance between the layers of a color glyph of the foreground, 0 without */
+    float part_paint_opacity[2]; /* effects fill and stroke opacities */
+    float spare;          /* free */
+    uint32_t part_tints[4]; /* effects colors over the fill and stroke paints, premultiplied, as half floats */
 };
+
+NGLI_STATIC_ASSERT(offsetof(struct glyph_instance, spare) ==
+                   offsetof(struct glyph_instance, image_layer_offset) + 3 * sizeof(float), "glyph_instance_scalars");
 
 #define INSTANCE_ATTRIBUTE(attr_name, attr_type, attr_format, field) { \
     .name   = attr_name,                                               \
@@ -496,7 +503,8 @@ static const struct ngpu_pgcraft_attribute attributes[] = {
     INSTANCE_ATTRIBUTE("ngli_glyph_part_feather", NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, part_feather),
     INSTANCE_ATTRIBUTE("ngli_glyph_path",         NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, path),
     INSTANCE_ATTRIBUTE("ngli_glyph_image_rect",   NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, image_rect),
-    INSTANCE_ATTRIBUTE("ngli_glyph_image_layer_offset", NGPU_TYPE_F32, NGPU_FORMAT_R32_SFLOAT,      image_layer_offset),
+    INSTANCE_ATTRIBUTE("ngli_glyph_scalars",      NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, image_layer_offset),
+    INSTANCE_ATTRIBUTE("ngli_glyph_part_tints",   NGPU_TYPE_UVEC4, NGPU_FORMAT_R32G32B32A32_UINT,   part_tints),
 };
 
 /* The glyph instances, interleaved in a single buffer */
@@ -517,12 +525,14 @@ static const struct ngpu_pgcraft_iovar varyings[] = {
     {.name = "ngli_v_fill_glyph",   .type = NGPU_TYPE_IVEC4},
     {.name = "ngli_v_stroke_glyph", .type = NGPU_TYPE_IVEC4},
     {.name = "ngli_v_part_pos",     .type = NGPU_TYPE_VEC2},
-    {.name = "ngli_v_part_opacity", .type = NGPU_TYPE_F32},
+    {.name = "ngli_v_part_opacities", .type = NGPU_TYPE_VEC3},
     {.name = "ngli_v_part_clip",    .type = NGPU_TYPE_VEC4},
     {.name = "ngli_v_part_feather", .type = NGPU_TYPE_VEC4},
     {.name = "ngli_v_image_uv",     .type = NGPU_TYPE_VEC2},
     {.name = "ngli_v_image_rect",   .type = NGPU_TYPE_VEC4},
     {.name = "ngli_v_image_layer_offset", .type = NGPU_TYPE_F32},
+    {.name = "ngli_v_part_fill",    .type = NGPU_TYPE_VEC4},
+    {.name = "ngli_v_part_stroke",  .type = NGPU_TYPE_VEC4},
 };
 
 static const struct ngpu_pgcraft_texture textures[] = {
@@ -555,6 +565,7 @@ struct background_instance {
     float part_offset[4]; /* offset, opacity, factor of the anti-aliasing fringe */
     float part_clip[4];   /* effects clip window: x0, y0, x1, y1 */
     float part_feather[4]; /* widths of its soft edges: left, top, right, bottom */
+    float part_fill[4];   /* effects color over the paint, premultiplied */
 };
 
 #define BACKGROUND_ATTRIBUTE(attr_name, field) {                       \
@@ -570,6 +581,7 @@ static const struct ngpu_pgcraft_attribute background_attributes[] = {
     BACKGROUND_ATTRIBUTE("ngli_box_part_offset", part_offset),
     BACKGROUND_ATTRIBUTE("ngli_box_part_clip",   part_clip),
     BACKGROUND_ATTRIBUTE("ngli_box_part_feather", part_feather),
+    BACKGROUND_ATTRIBUTE("ngli_box_part_fill",   part_fill),
 };
 
 /* The boxes, interleaved in a single buffer */
@@ -589,6 +601,7 @@ static const struct ngpu_pgcraft_iovar background_varyings[] = {
     {.name = "ngli_v_part_opacity", .type = NGPU_TYPE_F32},
     {.name = "ngli_v_part_clip",    .type = NGPU_TYPE_VEC4},
     {.name = "ngli_v_part_feather", .type = NGPU_TYPE_VEC4},
+    {.name = "ngli_v_part_fill",    .type = NGPU_TYPE_VEC4},
 };
 
 struct text2d_background_frag_data {
@@ -802,6 +815,7 @@ static int text2d_init(struct ngl_node *node)
         .vertex_buffer_layouts    = vertex_buffer_layouts,
         .nb_vertex_buffer_layouts = NGLI_ARRAY_SIZE(vertex_buffer_layouts),
         .image_layer              = 1,
+        .paint_tint               = 1,
     };
     if ((ret = ngli_draw2d_craft(&s->draw, node, o->fill_node, o->stroke_node, &params)) < 0)
         return ret;
@@ -823,6 +837,7 @@ static int text2d_init(struct ngl_node *node)
         .nb_varyings              = NGLI_ARRAY_SIZE(background_varyings),
         .vertex_buffer_layouts    = background_vertex_buffer_layouts,
         .nb_vertex_buffer_layouts = NGLI_ARRAY_SIZE(background_vertex_buffer_layouts),
+        .paint_tint               = 1,
     };
     return ngli_draw2d_craft(&s->background_draw, node, o->background_node, NULL, &background_params);
 }
@@ -1185,6 +1200,15 @@ static int set_part_state(float *matrix, float *offset, float *clip, float *feat
     set_part_state((instance)->part_matrix, (instance)->part_offset, (instance)->part_clip, \
                    (instance)->part_feather, (state))
 
+/* Colors of the effects over the fill and stroke paints, as half floats the vertex shader unpacks */
+static void pack_tints(uint32_t *dst, const float *fill, const float *stroke)
+{
+    dst[0] = ngli_pack_half2x16(fill[0], fill[1]);
+    dst[1] = ngli_pack_half2x16(fill[2], fill[3]);
+    dst[2] = ngli_pack_half2x16(stroke[0], stroke[1]);
+    dst[3] = ngli_pack_half2x16(stroke[2], stroke[3]);
+}
+
 static int build_instances(struct text2d_priv *s, float stroke_width, const float *box)
 {
     const struct text2d_layout *layout = &s->layout;
@@ -1509,6 +1533,9 @@ static int build_drawn_instances(struct ngl_node *node, double t)
         const struct text2d_part_state *state = &s->glyph_states.data[glyph];
         if (!SET_PART_STATE(&instance, state))
             continue;
+        pack_tints(instance.part_tints, state->fill_color, state->stroke_color);
+        instance.part_paint_opacity[0] = state->fill_opacity;
+        instance.part_paint_opacity[1] = state->stroke_opacity;
         if (o->path_node) {
             /* Placed on the path by its point moved by the effects */
             const struct path_ref *ref = &s->path_refs.data[glyph];
@@ -1529,8 +1556,13 @@ static int build_drawn_instances(struct ngl_node *node, double t)
     for (size_t i = 0; i < s->boxes.count; i++) {
         struct background_instance instance = {0};
         memcpy(instance.rect, s->boxes.data[i].rect, sizeof(instance.rect));
-        if (SET_PART_STATE(&instance, &s->box_states.data[i]) &&
-            ngli_darray_try_push(&s->background_instances, instance) < 0)
+        /* The boxes only have a fill: its opacity is theirs */
+        struct text2d_part_state state = s->box_states.data[i];
+        state.opacity *= state.fill_opacity;
+        if (!SET_PART_STATE(&instance, &state))
+            continue;
+        memcpy(instance.part_fill, state.fill_color, sizeof(instance.part_fill));
+        if (ngli_darray_try_push(&s->background_instances, instance) < 0)
             return NGL_ERROR_MEMORY;
     }
     s->background_changed = 1;

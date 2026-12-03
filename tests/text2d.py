@@ -672,3 +672,183 @@ def text2d_letter_spacing_mode(cfg: ngl.SceneCfg):
             draws.append(ngl.Text2D(box=box, valign="center", letter_spacing=8 if i != 3 else 3, letter_spacing_mode=mode,
                                     fill=_color(_WHITE), **kwargs))
     return _canvas(cfg, *draws)
+
+
+def _anim_v3(*keyframes):
+    return ngl.AnimatedVec3([ngl.AnimKeyFrameVec3(t, v, easing) for t, v, easing in keyframes])
+
+
+@test_render(keyframes=(0.1, 0.4, 0.7, 1.4), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_effect_colors(cfg: ngl.SceneCfg):
+    """Letters colorized from red to blue one after the other as they fade in, the emoji kept; outlines of
+    words turning green and opaque over a faint fill; a gradient tinted line by line under a half tinted
+    stroke; two effects over each other"""
+    colorize = ngl.Text2DEffect(
+        target="char",
+        char_delay=0.1,
+        fill_color=_anim_v3((0, (1, 0, 0), "linear"), (0.6, (0, 0, 1), "linear")),
+        fill_color_mix=1,
+        fill_opacity=_anim_f((0, 0, "linear"), (0.3, 1, "linear")),
+    )
+    outline = ngl.Text2DEffect(
+        target="word",
+        word_delay=0.4,
+        fill_opacity=0.3,
+        stroke_color=_anim_v3((0, (1, 1, 1), "linear"), (0.5, (0.1, 0.9, 0.2), "linear")),
+        stroke_color_mix=1,
+        stroke_opacity=_anim_f((0, 0.2, "linear"), (0.5, 1, "linear")),
+    )
+    tint = ngl.Text2DEffect(
+        target="line",
+        line_delay=0.3,
+        fill_color=(1.0, 0.9, 0.2),
+        fill_color_mix=_anim_f((0, 0, "linear"), (0.5, 0.8, "linear")),
+        stroke_color=(0.9, 0.1, 0.6),
+        stroke_color_mix=0.5,
+        stroke_opacity=0.6,
+    )
+    half_red = ngl.Text2DEffect(fill_color=(1, 0, 0), fill_color_mix=0.5, fill_opacity=0.6)
+    to_blue = ngl.Text2DEffect(
+        target="char",
+        char_delay=0.15,
+        fill_color=(0, 0, 1),
+        fill_color_mix=_anim_f((0, 0, "linear"), (0.4, 1, "linear")),
+        fill_opacity=0.8,
+    )
+    gradient = ngl.LinearGradientPaint(
+        stops=[ngl.ColorStop(0, (0.1, 0.5, 0.9)), ngl.ColorStop(1, (0.9, 0.3, 0.6))], start=(0, 0), end=(1, 1)
+    )
+    stroke = ngl.Stroke2D(paint=_color(_WHITE), width=2, join="round")
+    thin_stroke = ngl.Stroke2D(paint=_color(_WHITE), width=1, join="round")
+    texts = [
+        dict(text="Hi \U0001F389", font_faces=_fonts(_LATIN, _EMOJI), font_size=36, effects=[colorize]),
+        dict(text="two\nwords", fill=_color(_RED), stroke=stroke, effects=[outline]),
+        dict(text="one\ntwo", font_size=38, fill=gradient, stroke=thin_stroke, effects=[tint]),
+        dict(text="Mix", font_size=44, effects=[half_red, to_blue]),
+    ]
+    draws = [
+        ngl.Text2D(
+            box=_tile_box(i),
+            halign="center",
+            valign="center",
+            **{"font_faces": _fonts(_LATIN), "font_size": 30, "fill": _color(_WHITE), **kwargs},
+        )
+        for i, kwargs in enumerate(texts)
+    ]
+    return _canvas(cfg, *draws, duration=1.5)
+
+
+@test_render(keyframes=(0.1, 0.4, 1.0), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_effect_colors_background(cfg: ngl.SceneCfg):
+    """Word pills turning yellow one after the other under letters keeping their color; translucent line
+    boxes, straight and premultiplied, tinted and faded at rest, the stroke colors doing nothing on them"""
+    pills = ngl.Text2DEffect(
+        layer="background",
+        target="word",
+        word_delay=0.2,
+        fill_color=_anim_v3((0, (0.15, 0.3, 0.85), "linear"), (0.4, (0.95, 0.8, 0.1), "linear")),
+        fill_color_mix=1,
+    )
+    boxes = ngl.Text2DEffect(
+        layer="background",
+        target="line",
+        fill_color=(0.1, 0.8, 0.3),
+        fill_color_mix=0.5,
+        fill_opacity=_anim_f((0, 1, "linear"), (1, 0.5, "linear")),
+        stroke_color=(1, 0, 0),
+        stroke_color_mix=1,
+        stroke_opacity=0,
+    )
+    straight = _color((0.85, 0.2, 0.2, 0.6))
+    premultiplied = ngl.ColorPaint(color=(0.51, 0.12, 0.12, 0.6), premult=False)
+    texts = [
+        dict(text="word pills turning", box=(8, 8, 240, 112), background=_color(_BLUE), background_target="word",
+             background_padding=(3, 1, 3, 1), background_corner_radius=8, effects=[pills]),
+        dict(text="straight\nboxes", box=(8, 136, 112, 112), background=straight, effects=[boxes]),
+        dict(text="premult\nboxes", box=(136, 136, 112, 112), background=premultiplied, effects=[boxes]),
+    ]
+    draws = [
+        ngl.Text2D(font_faces=_fonts(_LATIN), font_size=22, halign="center", valign="center", fill=_color(_WHITE),
+                   **{"background_padding": (4, 0, 4, 0), **kwargs})
+        for kwargs in texts
+    ]
+    return _canvas(cfg, *draws, duration=1.0)
+
+
+@test_render(tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_effect_colors_foreground(cfg: ngl.SceneCfg):
+    """Color glyphs of layers painted with the foreground color under effects recoloring and fading the fill: the
+    foreground layers follow the letter, the other layers keep their colors"""
+    gradient = ngl.LinearGradientPaint(
+        start=(0, 0),
+        end=(1, 0),
+        stops=[ngl.ColorStop(position=0.0, color=_WHITE[:3]), ngl.ColorStop(position=1.0, color=_RED[:3])],
+    )
+    effects = [
+        [ngl.Text2DEffect(fill_color=_BLUE[:3], fill_color_mix=1)],
+        [ngl.Text2DEffect(target="char", fill_color=(0.95, 0.8, 0.1), fill_color_mix=0.5)],
+        [ngl.Text2DEffect(target="char", fill_opacity=0.4)],
+        [ngl.Text2DEffect(fill_color=(0.1, 0.8, 0.3), fill_color_mix=0.5), ngl.Text2DEffect(fill_opacity=0.7)],
+    ]
+    draws = [
+        ngl.Text2D(
+            text="A\uE100\uE101",
+            font_faces=_fonts(_LATIN, _COLR_FOREGROUND),
+            font_size=36,
+            box=_tile_box(i),
+            halign="center",
+            valign="center",
+            fill=gradient if i == 3 else _color(_RED),
+            effects=effects[i],
+        )
+        for i in range(4)
+    ]
+    return _canvas(cfg, *draws)
+
+
+def _get_effect_colors_live_function():
+    effect = ngl.Text2DEffect(target="word")
+    text = ngl.Text2D(
+        text="live colors",
+        font_faces=_fonts(_LATIN),
+        font_size=44,
+        box=(8, 8, 240, 240),
+        halign="center",
+        valign="center",
+        fill=_color(_WHITE),
+        stroke=ngl.Stroke2D(paint=_color(_BLUE), width=1),
+        effects=[effect],
+    )
+
+    def change(t_id: int):
+        if t_id == 1:
+            effect.set_fill_color(1, 0.5, 0)
+            effect.set_fill_color_mix(1)
+        elif t_id == 2:
+            effect.set_fill_opacity(0.4)
+            effect.set_stroke_color(1, 1, 0)
+            effect.set_stroke_color_mix(0.5)
+        elif t_id == 3:
+            effect.set_stroke_opacity(0)
+            effect.set_fill_color_mix(0)
+
+    @test_render(
+        keyframes=(0, 0, 0, 0),
+        keyframes_callback=change,
+        exercise_serialization=False,
+        tolerance=1,
+        diff_threshold=0.003,
+    )
+    @ngl.scene(width=W, height=H)
+    def text2d_effect_colors_live(cfg: ngl.SceneCfg):
+        """Colors of an effect changed live: recolored fill, faded fill under a half recolored stroke, stroke
+        hidden and fill color back"""
+        return _canvas(cfg, text)
+
+    return text2d_effect_colors_live
+
+
+text2d_effect_colors_live = _get_effect_colors_live_function()

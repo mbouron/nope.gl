@@ -46,13 +46,15 @@ void ngli_vertex()
     ngli_v_fill_glyph = ngli_glyph_fill_glyph;
     ngli_v_stroke_glyph = ngli_glyph_stroke_glyph;
     ngli_v_part_pos = part_pos;
-    ngli_v_part_opacity = ngli_glyph_part_offset.z;
+    ngli_v_part_opacities = vec3(ngli_glyph_part_offset.z, ngli_glyph_scalars.yz);
     ngli_v_part_clip = ngli_glyph_part_clip;
     ngli_v_part_feather = ngli_glyph_part_feather;
     /* Color glyphs: the image over the glyph quad, the fringe past it */
     vec2 extent = max(ngli_glyph_rect.zw - ngli_glyph_rect.xy, vec2(1e-20));
     ngli_v_image_uv = mix(ngli_glyph_image_rect.xy, ngli_glyph_image_rect.zw, (em - ngli_glyph_rect.xy) / extent);
     ngli_v_image_rect = ngli_glyph_image_rect;
-    ngli_v_image_layer_offset = ngli_glyph_image_layer_offset;
+    ngli_v_image_layer_offset = ngli_glyph_scalars.x;
+    ngli_v_part_fill = vec4(unpackHalf2x16(ngli_glyph_part_tints.x), unpackHalf2x16(ngli_glyph_part_tints.y));
+    ngli_v_part_stroke = vec4(unpackHalf2x16(ngli_glyph_part_tints.z), unpackHalf2x16(ngli_glyph_part_tints.w));
     ngli_emit_vertex(local_pos, (rest_pos - ngli_paint_rect.xy) / ngli_paint_rect.zw);
 }

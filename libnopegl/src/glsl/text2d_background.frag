@@ -43,3 +43,19 @@ ngli_coverage_info ngli_coverage()
     float alpha = text2d_part_alpha(ngli_v_part_pos, ngli_v_part_clip, ngli_v_part_feather, ngli_v_part_opacity);
     return ngli_coverage_info(fill, 0.0, alpha);
 }
+
+/* The color of the effects over the paint: the boxes have no stroke, their opacity takes the fill one */
+vec4 ngli_fill_tint()
+{
+    return ngli_v_part_fill;
+}
+
+vec4 ngli_stroke_tint()
+{
+    return vec4(0.0);
+}
+
+vec2 ngli_paint_opacities()
+{
+    return vec2(1.0);
+}

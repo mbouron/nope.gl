@@ -4307,6 +4307,54 @@
           "node_types": ["AnimatedVec4"],
           "flags": ["live", "node"],
           "desc": "widths (left, top, right, bottom) in pixels of soft edges of the clipping window, inside it; the window spans the box grown by them, so that sweeping it across starts with the parts hidden and ends with them shown"
+        },
+        {
+          "name": "fill_color",
+          "type": "vec3",
+          "default": [1.000000,1.000000,1.000000],
+          "node_types": ["AnimatedVec3", "AnimatedColor"],
+          "flags": ["live", "node"],
+          "desc": "color replacing the fill_color_mix fraction of the fill color of the parts; an AnimatedVec3 interpolates its sRGB-encoded values, an AnimatedColor in linear light"
+        },
+        {
+          "name": "fill_color_mix",
+          "type": "f32",
+          "default": 0.000000,
+          "node_types": ["AnimatedFloat"],
+          "flags": ["live", "node"],
+          "desc": "fraction of the color of the fill paint of the parts replaced by fill_color, 0 to 1, on the sRGB-encoded values the paints composite in: fill_color painted at this opacity over the fill, which keeps its alpha, each effect over the previous ones; the background paint on the background layer; the color glyphs keep their colors but the foreground one, the fill color"
+        },
+        {
+          "name": "fill_opacity",
+          "type": "f32",
+          "default": 1.000000,
+          "node_types": ["AnimatedFloat"],
+          "flags": ["live", "node"],
+          "desc": "opacity of the fill of the parts, multiplied by the ones of the other effects; the background paint on the background layer; the color glyphs keep their opacity but the one of their foreground color, the fill color"
+        },
+        {
+          "name": "stroke_color",
+          "type": "vec3",
+          "default": [1.000000,1.000000,1.000000],
+          "node_types": ["AnimatedVec3", "AnimatedColor"],
+          "flags": ["live", "node"],
+          "desc": "color replacing the stroke_color_mix fraction of the stroke color of the parts, as fill_color"
+        },
+        {
+          "name": "stroke_color_mix",
+          "type": "f32",
+          "default": 0.000000,
+          "node_types": ["AnimatedFloat"],
+          "flags": ["live", "node"],
+          "desc": "fraction of the color of the stroke paint of the parts replaced by stroke_color, as fill_color_mix; nothing on the background layer"
+        },
+        {
+          "name": "stroke_opacity",
+          "type": "f32",
+          "default": 1.000000,
+          "node_types": ["AnimatedFloat"],
+          "flags": ["live", "node"],
+          "desc": "opacity of the stroke of the parts, multiplied by the ones of the other effects; nothing on the background layer"
         }
       ]
     },

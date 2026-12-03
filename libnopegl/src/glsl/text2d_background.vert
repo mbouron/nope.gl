@@ -42,5 +42,6 @@ void ngli_vertex()
     ngli_v_part_opacity = ngli_box_part_offset.z;
     ngli_v_part_clip = ngli_box_part_clip;
     ngli_v_part_feather = ngli_box_part_feather;
+    ngli_v_part_fill = ngli_box_part_fill;
     ngli_emit_vertex(local_pos, (rest_pos - ngli_paint_rect.xy) / ngli_paint_rect.zw);
 }
