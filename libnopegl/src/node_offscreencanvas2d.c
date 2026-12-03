@@ -152,6 +152,10 @@ static int offscreencanvas2d_init(struct ngl_node *node)
     for (size_t i = 0; i < o->color_textures.count; i++) {
         const struct rtt_texture_info texture_info = get_rtt_texture_info(o->color_textures.data[i]);
         nb_color_attachments += texture_info.layer_count;
+        if (nb_color_attachments > limits->max_color_attachments) {
+            LOG(ERROR, "context does not support more than %u color attachments", limits->max_color_attachments);
+            return NGL_ERROR_UNSUPPORTED;
+        }
 
         if (ngli_node_texture_has_media_data_src(texture_info.node)) {
             LOG(ERROR, "render targets cannot have a data source");
@@ -175,11 +179,6 @@ static int offscreencanvas2d_init(struct ngl_node *node)
             s->layout.colors[s->layout.nb_colors].resolve = o->samples > 1;
             s->layout.nb_colors++;
         }
-    }
-
-    if (nb_color_attachments > limits->max_color_attachments) {
-        LOG(ERROR, "context does not support more than %u color attachments", limits->max_color_attachments);
-        return NGL_ERROR_UNSUPPORTED;
     }
 
     if (o->depth_texture) {
