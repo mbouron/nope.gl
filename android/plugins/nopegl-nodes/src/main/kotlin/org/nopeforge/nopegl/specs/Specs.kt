@@ -111,6 +111,9 @@ enum class TypeName {
 
     @SerialName("rational")
     Rational,
+
+    @SerialName("u32_list")
+    U32List,
 }
 
 @Serializable

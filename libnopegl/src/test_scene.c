@@ -735,6 +735,7 @@ static void check_list_wrong_type(struct ngl_node *node)
     ngli_assert(ngl_node_param_insert_nodes(node, "label", 0, 0, NULL) == NGL_ERROR_INVALID_ARG);
     ngli_assert(ngl_node_param_remove_nodes(node, "label", 0, NULL) == NGL_ERROR_INVALID_ARG);
     ngli_assert(ngl_node_param_add_f64s(node, "label", 0, NULL) == NGL_ERROR_INVALID_ARG);
+    ngli_assert(ngl_node_param_add_u32s(node, "label", 0, NULL) == NGL_ERROR_INVALID_ARG);
     ngli_assert(ngl_node_param_swap_elem(node, "label", 0, 0) == NGL_ERROR_INVALID_ARG);
     ngli_assert(ngl_node_param_move_elem(node, "label", 0, 0) == NGL_ERROR_INVALID_ARG);
 }

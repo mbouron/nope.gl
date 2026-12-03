@@ -898,6 +898,32 @@ JNIEXPORT jint JNICALL Java_org_nopeforge_nopegl_NGLNode_nativeAddDoubles(
     return ret;
 }
 
+JNIEXPORT jint JNICALL Java_org_nopeforge_nopegl_NGLNode_nativeAddUInts(
+    JNIEnv *env, jobject thiz, jlong native_ptr, jstring key, jint count,
+    jintArray values)
+{
+    struct ngl_node *node = (struct ngl_node *)(uintptr_t)native_ptr;
+    const char *key_str = (*env)->GetStringUTFChars(env, key, 0);
+    const jsize length = (*env)->GetArrayLength(env, values);
+    CHECK(key_str);
+    CHECK(length == count);
+
+    jint *ints = (*env)->GetIntArrayElements(env, values, NULL);
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        (*env)->ReleaseStringUTFChars(env, key, key_str);
+        return -1;
+    }
+
+    /* The Kotlin side passes the unsigned values in signed integers */
+    int ret = ngl_node_param_add_u32s(node, key_str, (size_t)count,
+                                      (const uint32_t *)ints);
+
+    (*env)->ReleaseIntArrayElements(env, values, ints, JNI_ABORT);
+    (*env)->ReleaseStringUTFChars(env, key, key_str);
+    return ret;
+}
+
 JNIEXPORT jint JNICALL Java_org_nopeforge_nopegl_NGLNode_nativeSwapElement(
     JNIEnv *env, jobject thiz, jlong native_ptr, jstring key, jint from,
     jint to)

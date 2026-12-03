@@ -1080,6 +1080,37 @@ int ngl_node_param_add_f64s(struct ngl_node *node, const char *key,
     return node_param_update_cb(node->ctx, &arg);
 }
 
+int ngl_node_param_add_u32s(struct ngl_node *node, const char *key,
+                            size_t nb_u32s, const uint32_t *u32s)
+{
+    uint8_t *base_ptr;
+    const struct node_param *par = ngli_node_param_find(node, key, &base_ptr);
+    if (!par)
+        return NGL_ERROR_NOT_FOUND;
+
+    if (par->type != NGLI_PARAM_TYPE_U32LIST) {
+        LOG(ERROR, "%s.%s is not an unsigned integer list", node->label, key);
+        return NGL_ERROR_INVALID_ARG;
+    }
+
+    int ret = node_param_is_update_allowed(node, par);
+    if (ret < 0)
+        return ret;
+
+    uint8_t *dstp = base_ptr + par->offset;
+    ret = ngli_params_add_u32s(dstp, par, nb_u32s, u32s);
+    if (ret < 0) {
+        LOG(ERROR, "unable to add elements to %s.%s", node->label, key);
+        return ret;
+    }
+
+    if (!nb_u32s)
+        return 0;
+
+    struct node_param_update_arg arg = { .node = node, .par = par };
+    return node_param_update_cb(node->ctx, &arg);
+}
+
 int ngl_node_param_swap_elem(struct ngl_node *node, const char *key,
                              size_t from, size_t to)
 {
@@ -1094,7 +1125,7 @@ int ngl_node_param_swap_elem(struct ngl_node *node, const char *key,
             return ret;
         return ngli_node_graph_edit_swap_children(node, par, from, to);
     }
-    if (par->type == NGLI_PARAM_TYPE_F64LIST) {
+    if (par->type == NGLI_PARAM_TYPE_F64LIST || par->type == NGLI_PARAM_TYPE_U32LIST) {
         int ret = node_param_is_update_allowed(node, par);
         if (ret < 0)
             return ret;
@@ -1127,7 +1158,7 @@ int ngl_node_param_move_elem(struct ngl_node *node, const char *key,
             return ret;
         return ngli_node_graph_edit_move_child(node, par, from, to);
     }
-    if (par->type == NGLI_PARAM_TYPE_F64LIST) {
+    if (par->type == NGLI_PARAM_TYPE_F64LIST || par->type == NGLI_PARAM_TYPE_U32LIST) {
         int ret = node_param_is_update_allowed(node, par);
         if (ret < 0)
             return ret;
@@ -1717,6 +1748,18 @@ static struct ngl_node *duplicate_node(struct hmap *dupmap, const struct ngl_nod
                 case NGLI_PARAM_TYPE_F64LIST: {
                     const struct ngli_f64_darray *src_array = (const struct ngli_f64_darray *)srcp;
                     struct ngli_f64_darray *dst_array = (struct ngli_f64_darray *)dstp;
+                    if (src_array->count) {
+                        ret = ngli_darray_try_reserve(dst_array, src_array->count);
+                        if (ret < 0)
+                            goto fail;
+                        memcpy(dst_array->data, src_array->data, src_array->count * sizeof(*src_array->data));
+                        dst_array->count = src_array->count;
+                    }
+                    break;
+                }
+                case NGLI_PARAM_TYPE_U32LIST: {
+                    const struct ngli_u32_darray *src_array = (const struct ngli_u32_darray *)srcp;
+                    struct ngli_u32_darray *dst_array = (struct ngli_u32_darray *)dstp;
                     if (src_array->count) {
                         ret = ngli_darray_try_reserve(dst_array, src_array->count);
                         if (ret < 0)

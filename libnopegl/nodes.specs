@@ -119,6 +119,11 @@
       "name": "rational",
       "size": 8,
       "desc": "Rational number (expressed as 2 32-bit integers, respectively as numerator and denominator)"
+    },
+    {
+      "name": "u32_list",
+      "size": 40,
+      "desc": "List of unsigned 32-bit integers"
     }
   ],
   "choices": {

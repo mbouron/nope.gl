@@ -206,6 +206,14 @@ open class NGLNode(
         }
     }
 
+    internal fun addUInts(key: String, values: List<UInt>) {
+        val ints = IntArray(values.size) { values[it].toInt() }
+        val returnCode = nativeAddUInts(nativePtr, key, values.size, ints)
+        if (returnCode != 0) {
+            throw NGLError(returnCode)
+        }
+    }
+
     internal fun setFlags(key: String, value: String) {
         val returnCode = nativeSetFlags(nativePtr, key, value)
         if (returnCode != 0) {
@@ -448,6 +456,13 @@ open class NGLNode(
         key: String,
         count: Int,
         values: DoubleArray,
+    ): Int
+
+    private external fun nativeAddUInts(
+        nativePtr: Long,
+        key: String,
+        count: Int,
+        values: IntArray,
     ): Int
 
     private external fun nativeSwapElement(nativePtr: Long, key: String, from: Int, to: Int): Int

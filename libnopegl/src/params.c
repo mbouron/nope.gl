@@ -163,6 +163,11 @@ const struct param_specs ngli_params_specs[] = {
         .size = sizeof(int32_t[2]),
         .desc = NGLI_DOCSTRING("Rational number (expressed as 2 32-bit integers, respectively as numerator and denominator)"),
     },
+    [NGLI_PARAM_TYPE_U32LIST] = {
+        .name = "u32_list",
+        .size = sizeof(struct ngli_u32_darray),
+        .desc = NGLI_DOCSTRING("List of unsigned 32-bit integers"),
+    },
 };
 
 const struct param_specs *ngli_params_get_type_specs(enum param_type type)
@@ -316,6 +321,12 @@ void ngli_params_bstr_print_val(struct bstr *b, uint8_t *base_ptr, const struct 
             const struct ngli_f64_darray *array = (const struct ngli_f64_darray *)srcp;
             for (size_t i = 0; i < array->count; i++)
                 ngli_bstr_printf(b, "%s%g", i ? "," : "", array->data[i]);
+            break;
+        }
+        case NGLI_PARAM_TYPE_U32LIST: {
+            const struct ngli_u32_darray *array = (const struct ngli_u32_darray *)srcp;
+            for (size_t i = 0; i < array->count; i++)
+                ngli_bstr_printf(b, "%s%u", i ? "," : "", array->data[i]);
             break;
         }
         case NGLI_PARAM_TYPE_RATIONAL:
@@ -1266,6 +1277,29 @@ int ngli_params_add_f64s(uint8_t *dstp, const struct node_param *par,
     return 0;
 }
 
+int ngli_params_add_u32s(uint8_t *dstp, const struct node_param *par,
+                         size_t nb_u32s, const uint32_t *u32s)
+{
+    int ret = check_param_type(par, NGLI_PARAM_TYPE_U32LIST);
+    if (ret < 0)
+        return ret;
+
+    if (!nb_u32s)
+        return 0;
+
+    struct ngli_u32_darray *array = (struct ngli_u32_darray *)dstp;
+    if (nb_u32s > SIZE_MAX - array->count)
+        return NGL_ERROR_MEMORY;
+    const size_t new_count = array->count + nb_u32s;
+    ret = ngli_darray_try_reserve(array, new_count);
+    if (ret < 0)
+        return ret;
+
+    for (size_t i = 0; i < nb_u32s; i++)
+        array->data[array->count++] = u32s[i];
+    return 0;
+}
+
 int ngli_params_swap_elem(uint8_t *base_ptr, const struct node_param *par,
                           size_t from, size_t to)
 {
@@ -1281,6 +1315,13 @@ int ngli_params_swap_elem(uint8_t *base_ptr, const struct node_param *par,
     }
     if (par->type == NGLI_PARAM_TYPE_F64LIST) {
         struct ngli_f64_darray *array = (struct ngli_f64_darray *)dstp;
+        if (from >= array->count || to >= array->count)
+            return NGL_ERROR_INVALID_ARG;
+        NGLI_SWAP(array->data[from], array->data[to]);
+        return 0;
+    }
+    if (par->type == NGLI_PARAM_TYPE_U32LIST) {
+        struct ngli_u32_darray *array = (struct ngli_u32_darray *)dstp;
         if (from >= array->count || to >= array->count)
             return NGL_ERROR_INVALID_ARG;
         NGLI_SWAP(array->data[from], array->data[to]);
@@ -1306,6 +1347,13 @@ int ngli_params_move_elem(uint8_t *base_ptr, const struct node_param *par,
     }
     if (par->type == NGLI_PARAM_TYPE_F64LIST) {
         struct ngli_f64_darray *array = (struct ngli_f64_darray *)dstp;
+        if (from >= array->count || to >= array->count)
+            return NGL_ERROR_INVALID_ARG;
+        ngli_darray_move(array, from, to);
+        return 0;
+    }
+    if (par->type == NGLI_PARAM_TYPE_U32LIST) {
+        struct ngli_u32_darray *array = (struct ngli_u32_darray *)dstp;
         if (from >= array->count || to >= array->count)
             return NGL_ERROR_INVALID_ARG;
         ngli_darray_move(array, from, to);
@@ -1352,6 +1400,11 @@ void ngli_params_free(uint8_t *base_ptr, const struct node_param *params)
                 break;
             case NGLI_PARAM_TYPE_F64LIST: {
                 struct ngli_f64_darray *array = (struct ngli_f64_darray *)parp;
+                ngli_darray_reset(array);
+                break;
+            }
+            case NGLI_PARAM_TYPE_U32LIST: {
+                struct ngli_u32_darray *array = (struct ngli_u32_darray *)parp;
                 ngli_darray_reset(array);
                 break;
             }

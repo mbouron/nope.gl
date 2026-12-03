@@ -470,6 +470,10 @@ private fun kotlinSetCall(
                     addStatement("${NGLNode::addDoubles.name}(%S, $propertyAccessor)", name)
                 }
 
+                TypeName.U32List -> {
+                    addStatement("${NGLNode::addUInts.name}(%S, $propertyAccessor)", name)
+                }
+
                 TypeName.NodeDict -> {
                     addStatement(propertyAccessor)
                         .beginControlFlow(".forEach { (key, value) ->")
@@ -538,6 +542,11 @@ private fun NodeClass.Parameter.toKotlinParameter(choiceEnums: Map<String, Choic
 
         TypeName.F64List -> {
             List::class.asTypeName().parameterizedBy(Double::class.asTypeName())
+
+        }
+
+        TypeName.U32List -> {
+            List::class.asTypeName().parameterizedBy(UInt::class.asTypeName())
 
         }
 

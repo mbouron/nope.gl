@@ -290,6 +290,15 @@ static void serialize_f64list(struct bstr *b, const uint8_t *srcp, const struct 
     print_f64s(b, array->count, array->data);
 }
 
+static void serialize_u32list(struct bstr *b, const uint8_t *srcp, const struct node_param *par)
+{
+    const struct ngli_u32_darray *array = (const struct ngli_u32_darray *)srcp;
+    if (!array->count)
+        return;
+    ngli_bstr_printf(b, " %s:", par->key);
+    print_u32s(b, array->count, array->data);
+}
+
 static int serialize_nodedict(struct bstr *b, const uint8_t *srcp,
                               const struct node_param *par, struct hmap *nlist)
 {
@@ -363,6 +372,7 @@ static int serialize_options(struct hmap *nlist,
         case NGLI_PARAM_TYPE_NODE:      serialize_node(b, srcp, p, nlist);              break;
         case NGLI_PARAM_TYPE_NODELIST:  serialize_nodelist(b, srcp, p, nlist);          break;
         case NGLI_PARAM_TYPE_F64LIST:   serialize_f64list(b, srcp, p);                  break;
+        case NGLI_PARAM_TYPE_U32LIST:   serialize_u32list(b, srcp, p);                  break;
         case NGLI_PARAM_TYPE_NODEDICT:  ret = serialize_nodedict(b, srcp, p, nlist);    break;
         default:
             LOG(ERROR, "cannot serialize %s: unsupported parameter type", p->key);

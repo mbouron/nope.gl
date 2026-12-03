@@ -418,6 +418,21 @@ static int parse_param_f64list(struct ngli_node_darray *nodes_array, uint8_t *ds
     return len;
 }
 
+static int parse_param_u32list(struct ngli_node_darray *nodes_array, uint8_t *dstp,
+                               const struct node_param *par, const char *str)
+{
+    uint32_t *u32s;
+    size_t nb_u32s;
+    const int len = parse_u32s(str, &u32s, &nb_u32s);
+    if (len < 0)
+        return len;
+    int ret = ngli_params_add_u32s(dstp, par, nb_u32s, u32s);
+    ngli_free(u32s);
+    if (ret < 0)
+        return ret;
+    return len;
+}
+
 static int parse_param_nodedict(struct ngli_node_darray *nodes_array, uint8_t *dstp,
                                 const struct node_param *par, const char *str)
 {
@@ -481,6 +496,7 @@ static int parse_param(struct ngli_node_darray *nodes_array, uint8_t *base_ptr,
     case NGLI_PARAM_TYPE_NODE:     len = parse_param_node(nodes_array, dstp, par, str);     break;
     case NGLI_PARAM_TYPE_NODELIST: len = parse_param_nodelist(nodes_array, dstp, par, str); break;
     case NGLI_PARAM_TYPE_F64LIST:  len = parse_param_f64list(nodes_array, dstp, par, str);  break;
+    case NGLI_PARAM_TYPE_U32LIST:  len = parse_param_u32list(nodes_array, dstp, par, str);  break;
     case NGLI_PARAM_TYPE_NODEDICT: len = parse_param_nodedict(nodes_array, dstp, par, str); break;
     default:
         LOG(ERROR, "cannot deserialize %s: unsupported parameter type", par->key);

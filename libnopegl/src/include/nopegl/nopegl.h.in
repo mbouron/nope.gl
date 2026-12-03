@@ -700,6 +700,19 @@ NGL_API int ngl_node_param_add_f64s(struct ngl_node *node, const char *key,
                                     size_t nb_f64s, double *f64s);
 
 /**
+ * Add unsigned 32-bit integers to a list-based parameter of an allocated node.
+ *
+ * @param node      pointer to the target node
+ * @param key       string identifying the parameter
+ * @param nb_u32s   number of integers to append
+ * @param u32s      pointer to an array of integers
+ *
+ * @return 0 on success, NGL_ERROR_* (< 0) on error
+ */
+NGL_API int ngl_node_param_add_u32s(struct ngl_node *node, const char *key,
+                                    size_t nb_u32s, const uint32_t *u32s);
+
+/**
  * Swap elements within a list-based parameter of an allocated node.
  *
  * @param node      pointer to the target node
@@ -872,6 +885,7 @@ enum ngl_param_type {
     NGL_PARAM_TYPE_SELECT,
     NGL_PARAM_TYPE_FLAGS,
     NGL_PARAM_TYPE_RATIONAL,
+    NGL_PARAM_TYPE_U32LIST,
 };
 
 struct ngl_param_info {
