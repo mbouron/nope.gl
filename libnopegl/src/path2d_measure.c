@@ -277,13 +277,21 @@ int ngli_path2d_measure_append_part(const struct path2d_measure *s, const struct
         return ret < 0 ? ret : ngli_path2d_close(dst);
     }
 
-    double position = 0.0;
+    /* The segments ending at a at most are skipped, each segment ending where the next one starts */
+    size_t first = 0, last = contour->nb_segments;
+    while (first < last) {
+        const size_t mid = first + (last - first) / 2;
+        if (segments[mid].start + segments[mid].length <= a)
+            first = mid + 1;
+        else
+            last = mid;
+    }
+
     int started = connect;
-    for (size_t i = 0; i < contour->nb_segments; i++) {
+    for (size_t i = first; i < contour->nb_segments; i++) {
         const struct path2d_segment *segment = &segments[i];
-        const double segment_start = position;
-        position += segment->length;
-        if (segment->length <= 0.0 || position <= a)
+        const double segment_start = segment->start;
+        if (segment->length <= 0.0 || segment_start + segment->length <= a)
             continue;
         if (segment_start >= b)
             break;
