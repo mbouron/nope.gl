@@ -51,7 +51,7 @@ int64_t npriv_gettime_relative(void)
 #else
     struct timespec ts;
     int ret = clock_gettime(CLOCK_MONOTONIC, &ts);
-    return ret != 0 ? 0 : ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
+    return ret != 0 ? 0 : (int64_t)ts.tv_sec * 1000000 + ts.tv_nsec / 1000;
 #endif
 }
 
