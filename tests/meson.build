@@ -620,6 +620,7 @@ foreach backend : backends
     'dash',
     'follow',
     'morph',
+    'squashed',
   ]
 
   tests_text2d = [

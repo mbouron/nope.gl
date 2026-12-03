@@ -411,3 +411,18 @@ def drawpath2d_morph(cfg: ngl.SceneCfg):
         for i, path in enumerate(paths)
     ]
     return _canvas(cfg, *draws)
+
+
+@test_render()
+@ngl.scene(width=W, height=H)
+def drawpath2d_squashed(cfg: ngl.SceneCfg):
+    """Paths squashed by 10000 to 1 into vertical and horizontal hairlines, the ellipse fading at its ends"""
+    vertical = ngl.RectPath2D(rect=(0, 0, 1000, 24))
+    horizontal = ngl.RectPath2D(rect=(0, 0, 24, 1000))
+    ellipse = ngl.EllipsePath2D(center=(500, 12), radius=(500, 12))
+    draws = [
+        ngl.DrawPath2D(path=vertical, fill=_color(_WHITE), translate=(32, 8), scale=(0.001, 10), anchor=(0, 0)),
+        ngl.DrawPath2D(path=ellipse, fill=_color(_RED), translate=(64, 8), scale=(0.001, 10), anchor=(0, 0)),
+        ngl.DrawPath2D(path=horizontal, fill=_color(_BLUE), translate=(8, 224), scale=(10, 0.001), anchor=(0, 0)),
+    ]
+    return _canvas(cfg, *draws)
