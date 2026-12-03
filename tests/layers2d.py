@@ -28,11 +28,13 @@ exceed the comparison tolerance.
 """
 
 import array
+from pathlib import Path
 
 import pynopegl as ngl
 from pynopegl_utils.tests.cmp_render import test_render
 
 T = 64
+_LATIN = (Path(__file__).resolve().parent / "assets" / "fonts" / "Quicksand-Medium.ttf").as_posix()
 
 
 def _tile(col: float, row: float, cols: float = 1, rows: float = 1):
@@ -117,6 +119,36 @@ def layers2d_mask(cfg: ngl.SceneCfg):
     ]
 
     return ngl.Canvas2D(width=4 * T, height=2 * T, children=[offscreen, *row0, *row1])
+
+
+@test_render()
+@ngl.scene(width=4 * T, height=2 * T)
+def layers2d_mask_invert(cfg: ngl.SceneCfg):
+    """Inverted Mask2D: the children show where the mask texture, its luminance or the mask children do not, and
+    stay cut outside of the mask rect; a text cut out of its label over a blue band.
+    """
+    cfg.duration = 1.0
+
+    row0 = [
+        ngl.Mask2D(children=[_rect(_tile(0, 0))], mask=_ramp_mask(), invert=True),
+        ngl.Mask2D(children=[_rect(_tile(1, 0))], mask=_rgb_ramp_mask(), channel="luminance", invert=True),
+        ngl.Mask2D(children=[_rect(_tile(2, 0))], mask_rect=_inset(_tile(2, 0)), mask=_ramp_mask(), invert=True),
+        ngl.Mask2D(children=[_rect(_tile(3, 0))], mask_children=[_ramp_rect(_inset(_tile(3, 0)))], invert=True),
+    ]
+
+    band = _rect(_inset(_tile(0, 1, 4), T / 4), (0.15, 0.3, 0.85, 1.0))
+    text = ngl.Text2D(
+        text="Cut out",
+        font_faces=[ngl.FontFace(_LATIN)],
+        font_size=40,
+        box=_tile(0, 1, 4),
+        halign="center",
+        valign="center",
+        fill=ngl.ColorPaint(),
+    )
+    label = ngl.Mask2D(children=[_rect(_inset(_tile(0.5, 1, 3)))], mask_children=[text], invert=True)
+
+    return ngl.Canvas2D(width=4 * T, height=2 * T, children=[*row0, band, label])
 
 
 @test_render()

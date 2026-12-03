@@ -600,6 +600,7 @@ foreach backend : backends
 
   tests_layers2d = [
     'mask',
+    'mask_invert',
     'layer_clip',
   ]
 

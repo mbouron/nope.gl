@@ -86,6 +86,7 @@ struct effect2d_opts {
     float blur;
     struct ngl_node *mask_node;
     int mask_channel;
+    int mask_invert;
     struct ngli_node_darray mask_children;
     struct ngli_node2d_opts node2d;
     struct ngl_node *enabled_node;
@@ -356,6 +357,12 @@ static const struct node_param mask2d_params[] = {
         .offset    = OFFSET(mask_channel),
         .choices   = &ngli_masktexture_channel_choices,
         .desc      = NGLI_DOCSTRING("channel of mask used as coverage; luminance uses the sRGB / BT.709 weights"),
+    }, {
+        .key       = "invert",
+        .type      = NGLI_PARAM_TYPE_BOOL,
+        .offset    = OFFSET(mask_invert),
+        .desc      = NGLI_DOCSTRING("use 1 minus the channel as coverage: the children show where the mask does "
+                                    "not, and stay cut outside of `mask_rect`"),
     }, {
         .key        = "mask_children",
         .type       = NGLI_PARAM_TYPE_NODELIST,
@@ -693,9 +700,9 @@ static int effect2d_init(struct ngl_node *node)
         snprintf(glsl, sizeof(glsl),
                  "vec4 main(const ngl_FragmentInput frag) {\n"
                  "    vec4 mask = ngl_mask_sample(frag);\n"
-                 "    return ngl_texture_sample(frag) * %s;\n"
+                 "    return ngl_texture_sample(frag) * %s(%s);\n"
                  "}\n",
-                 mask2d_coverage_glsl[o->mask_channel]);
+                 o->mask_invert ? "1.0 - " : "", mask2d_coverage_glsl[o->mask_channel]);
         ret = add_program(node, glsl, s->mask_resources, false, "mask");
     } else {
         ret = add_program(node, NULL, NULL, false, "passthrough");
