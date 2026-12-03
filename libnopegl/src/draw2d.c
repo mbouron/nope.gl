@@ -806,6 +806,21 @@ static int push_user_block(struct draw2d *s)
 }
 
 /*
+ * The inverse of the smallest singular value of the linear part of the local
+ * to framebuffer map; 0 if it is degenerate
+ */
+float ngli_draw2d_get_units_per_pixel(const struct ngl_ctx *ctx, const struct ngli_mat4 *modelview)
+{
+    const struct window_map window = compute_window_map(&ctx->projection_2d_matrix, modelview, &ctx->viewport);
+    const float *l = window.lin;
+    const float sum = l[0] * l[0] + l[1] * l[1] + l[2] * l[2] + l[3] * l[3];
+    const float det = l[0] * l[3] - l[2] * l[1];
+    const float disc = sqrtf(NGLI_MAX(sum * sum - 4.f * det * det, 0.f));
+    const float sigma_min = sqrtf(NGLI_MAX((sum - disc) * .5f, 0.f));
+    return sigma_min > 0.f ? 1.f / sigma_min : 0.f;
+}
+
+/*
  * fwidth() of the local position, constant under the affine 2D transforms: the
  * sums of the absolute derivatives of each local coordinate along the
  * framebuffer axes, on the rows of the inverse map

@@ -169,4 +169,7 @@ void ngli_draw2d_release(struct draw2d *s);
 void ngli_draw2d_unprepare(struct draw2d *s);
 void ngli_draw2d_reset(struct draw2d *s);
 
+/* Local units per framebuffer pixel, along the direction the transform shrinks the most */
+float ngli_draw2d_get_units_per_pixel(const struct ngl_ctx *ctx, const struct ngli_mat4 *modelview);
+
 #endif

@@ -494,31 +494,6 @@ static int drawpath2d_update(struct ngl_node *node, double t)
     return 0;
 }
 
-/*
- * Local units per framebuffer pixel, along the direction the transform
- * shrinks the most: the inverse of the smallest singular value of the linear
- * part of the local to framebuffer transform. Return 0 if it is degenerate.
- */
-static float get_units_per_pixel(const struct ngl_ctx *ctx, const struct ngli_mat4 *modelview)
-{
-    const float *p = ctx->projection_2d_matrix.m;
-    const float *m = modelview->m;
-    const float sx = (float)ctx->viewport.width * .5f;
-    const float sy = (float)ctx->viewport.height * .5f;
-
-    /* Columns of the 2x2 linear part of viewport * projection * modelview */
-    const float j00 = sx * (p[0] * m[0] + p[4] * m[1]);
-    const float j10 = sy * (p[1] * m[0] + p[5] * m[1]);
-    const float j01 = sx * (p[0] * m[4] + p[4] * m[5]);
-    const float j11 = sy * (p[1] * m[4] + p[5] * m[5]);
-
-    const float sum = j00 * j00 + j10 * j10 + j01 * j01 + j11 * j11;
-    const float det = j00 * j11 - j01 * j10;
-    const float disc = sqrtf(NGLI_MAX(sum * sum - 4.f * det * det, 0.f));
-    const float sigma_min = sqrtf(NGLI_MAX((sum - disc) * .5f, 0.f));
-    return sigma_min > 0.f ? 1.f / sigma_min : 0.f;
-}
-
 static void compute_modelview(struct ngl_node *node, struct ngli_mat4 *modelview)
 {
     struct ngli_mat4 trs_matrix;
@@ -532,7 +507,7 @@ static int get_draw_bounds(const struct drawpath2d_priv *s, const struct ngl_ctx
 {
     if (!s->has_fill_glyph && !s->has_stroke_glyph)
         return 0;
-    const float margin = get_units_per_pixel(ctx, modelview);
+    const float margin = ngli_draw2d_get_units_per_pixel(ctx, modelview);
     if (!(margin > 0.f))
         return 0;
     get_geometry_bounds(s, bounds);
