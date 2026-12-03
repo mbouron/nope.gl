@@ -192,7 +192,7 @@ static const struct node_param filterexposure_params[] = {
 static const struct node_param filteropacity_params[] = {
     {"opacity", NGLI_PARAM_TYPE_F32, OFFSET(opacity_node), {.f32=1.f},
               .flags=NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
-              .desc=NGLI_DOCSTRING("opacity value (color gets premultiplied by this value)")},
+              .desc=NGLI_DOCSTRING("factor applied to the input color and alpha")},
     {NULL}
 };
 #undef OFFSET
