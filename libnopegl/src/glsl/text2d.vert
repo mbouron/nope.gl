@@ -37,8 +37,17 @@ void ngli_vertex()
     float margin = ngli_margin * ngli_glyph_part_offset.w / size;
     vec2 em = mix(ngli_glyph_rect.xy - margin, ngli_glyph_rect.zw + margin, corners[ngl_vertex_index]);
     vec2 rest_pos = ngli_glyph_origin.xy + em * size;
-    vec2 part_pos = mat2(ngli_glyph_part_matrix) * rest_pos + ngli_glyph_part_offset.xy;
-    vec2 local_pos = mat2(ngli_glyph_path.xy, -ngli_glyph_path.y, ngli_glyph_path.x) * part_pos + ngli_glyph_path.zw;
+    mat2 part_matrix = mat2(ngli_glyph_part_matrix);
+    mat2 path_matrix = mat2(ngli_glyph_path.xy, -ngli_glyph_path.y, ngli_glyph_path.x);
+    vec2 part_pos = part_matrix * rest_pos + ngli_glyph_part_offset.xy;
+    vec2 local_pos = path_matrix * part_pos + ngli_glyph_path.zw;
+    /* On the subpixel grid, unless the effects flatten the quad, drawing nothing */
+    if (determinant(part_matrix) != 0.0) {
+        local_pos = ngli_snap_vertex(local_pos);
+        part_pos = transpose(path_matrix) * (local_pos - ngli_glyph_path.zw);
+        rest_pos = inverse(part_matrix) * (part_pos - ngli_glyph_part_offset.xy);
+        em = (rest_pos - ngli_glyph_origin.xy) / size;
+    }
     ngli_v_em = em;
     ngli_v_hw = ngli_glyph_origin.w;
     ngli_v_fill_band = ngli_glyph_fill_band;

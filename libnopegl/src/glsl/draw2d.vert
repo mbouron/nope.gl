@@ -25,6 +25,21 @@ vec2 ngli_map_coord(vec4 lin, vec4 off, vec2 uv)
 }
 
 /*
+ * The local position of the vertex on the 1/16 framebuffer pixel grid nearest
+ * to local_pos. The rasterizers snap the vertices to their subpixel grids, but
+ * not the attributes, which then interpolate up to half a subpixel away from
+ * the pixel centers, by a shift depending on the quad and the implementation.
+ * Their grids are 1/16 pixel or finer (4 subpixel bits at least in OpenGL and
+ * Vulkan): on that grid, the vertices stay where they are.
+ */
+vec2 ngli_snap_vertex(vec2 local_pos)
+{
+    vec2 pos = mat2(ngli_window_lin.xy, ngli_window_lin.zw) * local_pos + ngli_window_off.xy;
+    vec2 snapped = floor(pos * 16.0 + 0.5) / 16.0;
+    return mat2(ngli_window_inv.xy, ngli_window_inv.zw) * snapped + ngli_window_off.zw;
+}
+
+/*
  * Emit a vertex at local_pos, in the node's local space, with rect_uv its
  * normalized coordinates in the paint rectangle.
  */

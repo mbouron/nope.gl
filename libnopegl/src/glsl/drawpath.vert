@@ -28,8 +28,8 @@ const vec2 corners[] = vec2[](
 
 void ngli_vertex()
 {
-    /* A quad over the shape bounds, AA margin included */
-    vec2 local_pos = mix(ngli_bounds.xy, ngli_bounds.zw, corners[ngl_vertex_index]);
+    /* A quad over the shape bounds, AA margin included, on the subpixel grid */
+    vec2 local_pos = ngli_snap_vertex(mix(ngli_bounds.xy, ngli_bounds.zw, corners[ngl_vertex_index]));
     ngli_v_local_pos = local_pos;
     ngli_emit_vertex(local_pos, (local_pos - ngli_paint_rect.xy) / ngli_paint_rect.zw);
 }

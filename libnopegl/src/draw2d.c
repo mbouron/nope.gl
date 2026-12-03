@@ -19,6 +19,7 @@
  * under the License.
  */
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -67,9 +68,20 @@ struct uv_transform {
     {.name = prefix "_lin", .type = NGPU_TYPE_VEC4}, \
     {.name = prefix "_off", .type = NGPU_TYPE_VEC4}
 
+/*
+ * Affine map from the local space to the framebuffer pixels and its inverse,
+ * the 2x2 matrices in column-major order
+ */
+struct window_map {
+    float lin[4];
+    float inv[4];
+    float off[4]; /* translations of the map (xy) and of its inverse (zw) */
+};
+
 struct draw2d_vert_block {
     struct ngli_mat4 projection_matrix;
     struct ngli_mat4 modelview_matrix;
+    struct window_map window;
     float paint_rect[4];
     struct uv_transform content_uv;
     struct uv_transform fill_uv;
@@ -101,6 +113,9 @@ struct draw2d_frag_block {
 static const struct ngpu_block_field vert_fields[] = {
     {.name = "ngli_projection_matrix", .type = NGPU_TYPE_MAT4},
     {.name = "ngli_modelview_matrix",  .type = NGPU_TYPE_MAT4},
+    {.name = "ngli_window_lin",        .type = NGPU_TYPE_VEC4},
+    {.name = "ngli_window_inv",        .type = NGPU_TYPE_VEC4},
+    {.name = "ngli_window_off",        .type = NGPU_TYPE_VEC4},
     {.name = "ngli_paint_rect",        .type = NGPU_TYPE_VEC4},
     /* Unnamed block members need distinct names across stages on GLES. */
     UV_TRANSFORM_FIELDS("ngli_vert_content_uv"),
@@ -222,6 +237,53 @@ static struct uv_transform apply_texture_uv_transform(struct uv_transform map, c
         map.lin[2 + i] *= uv_transform[i];
         map.off[i] = map.off[i] * uv_transform[i] + uv_transform[2 + i];
     }
+    return map;
+}
+
+/*
+ * Viewport * projection * modelview on the z = 0 plane: affine, the 2D
+ * projection being orthographic and the 2D transforms affine. The inverse of a
+ * degenerate map is zero: the nodes draw nothing through it.
+ */
+static struct window_map compute_window_map(const struct ngli_mat4 *projection, const struct ngli_mat4 *modelview,
+                                            const struct ngpu_viewport *viewport)
+{
+    const float *p = projection->m;
+    const float *m = modelview->m;
+
+    /* Rows x and y of projection * modelview, on the columns x, y and w */
+    static const size_t columns[] = {0, 1, 3};
+    double pm[2][3];
+    for (size_t row = 0; row < 2; row++) {
+        for (size_t col = 0; col < 3; col++) {
+            const float *column = m + columns[col] * 4;
+            pm[row][col] = (double)p[row] * column[0] + (double)p[4 + row] * column[1] +
+                           (double)p[8 + row] * column[2] + (double)p[12 + row] * column[3];
+        }
+    }
+
+    const double sx = viewport->width * .5;
+    const double sy = viewport->height * .5;
+    const double l00 = sx * pm[0][0], l01 = sx * pm[0][1];
+    const double l10 = sy * pm[1][0], l11 = sy * pm[1][1];
+    const double ox = viewport->x + sx * (pm[0][2] + 1.);
+    const double oy = viewport->y + sy * (pm[1][2] + 1.);
+    struct window_map map = {
+        .lin = {(float)l00, (float)l10, (float)l01, (float)l11},
+        .off = {(float)ox, (float)oy},
+    };
+
+    const double det = l00 * l11 - l01 * l10;
+    if (det == 0. || !isfinite(det))
+        return map;
+    const double i00 = l11 / det, i01 = -l01 / det;
+    const double i10 = -l10 / det, i11 = l00 / det;
+    map.inv[0] = (float)i00;
+    map.inv[1] = (float)i10;
+    map.inv[2] = (float)i01;
+    map.inv[3] = (float)i11;
+    map.off[2] = (float)-(i00 * ox + i01 * oy);
+    map.off[3] = (float)-(i10 * ox + i11 * oy);
     return map;
 }
 
@@ -797,6 +859,7 @@ int ngli_draw2d_draw(struct draw2d *s, const struct draw2d_state *state,
     const struct draw2d_vert_block common_vert = {
         .projection_matrix = ctx->projection_2d_matrix,
         .modelview_matrix  = *state->modelview_matrix,
+        .window            = compute_window_map(&ctx->projection_2d_matrix, state->modelview_matrix, &ctx->viewport),
         .paint_rect        = {rect[0], rect[1], rect[2], rect[3]},
         .content_uv        = content_uv,
         .fill_uv           = fill_uv,
