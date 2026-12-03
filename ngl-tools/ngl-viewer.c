@@ -43,6 +43,7 @@ static const struct opt options[] = {
     {"-s", "--size",          OPT_TYPE_RATIONAL, .offset=OFFSET(ngl_cfg.width)},
     {"-k", "--hooks-script",  OPT_TYPE_STR,      .offset=OFFSET(hooks_script_path)},
     {"-m", "--metrics",       OPT_TYPE_TOGGLE,   .offset=OFFSET(ngl_cfg.hud)},
+    {NULL, "--rendering_hint", OPT_TYPE_RENDERING_HINT, .offset=OFFSET(ngl_cfg.rendering_hint)},
 };
 
 /* Map libnopegl's level enum to SDL's priority enum so -l drives both. */

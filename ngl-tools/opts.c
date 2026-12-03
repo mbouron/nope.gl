@@ -119,6 +119,22 @@ static int opt_backend(const char *arg, void *dst)
     return 0;
 }
 
+static int opt_rendering_hint(const char *arg, void *dst)
+{
+    static const struct s2i rendering_hint_map[] = {
+        {"quality", NGL_RENDERING_HINT_QUALITY},
+        {"speed",   NGL_RENDERING_HINT_SPEED},
+    };
+    const int v = s2i(rendering_hint_map, ARRAY_SIZE(rendering_hint_map), arg);
+    if (v < 0) {
+        fprintf(stderr, "invalid rendering hint \"%s\"\n", arg);
+        return v;
+    }
+    const enum ngl_rendering_hint hint = (enum ngl_rendering_hint)v;
+    memcpy(dst, &hint, sizeof(hint));
+    return 0;
+}
+
 static int opt_rational(const char *arg, void *dst)
 {
     int r[2];
@@ -168,6 +184,7 @@ int opts_parse(int ac, int ac_max, char **av, const struct opt *opts, size_t nb_
         [OPT_TYPE_BACKEND]  = opt_backend,
         [OPT_TYPE_RATIONAL] = opt_rational,
         [OPT_TYPE_COLOR]    = opt_color,
+        [OPT_TYPE_RENDERING_HINT] = opt_rendering_hint,
     };
 
     if (ac > 1 && (!strcmp(av[1], "-h") || !strcmp(av[1], "--help")))
@@ -204,6 +221,7 @@ void opts_print_usage(const char *program, const struct opt *opts, size_t nb_opt
         [OPT_TYPE_BACKEND]  = "backend",
         [OPT_TYPE_RATIONAL] = "rational",
         [OPT_TYPE_COLOR]    = "color",
+        [OPT_TYPE_RENDERING_HINT] = "rendering_hint",
     };
     fprintf(stderr, "Usage: %s [options]%s\n\n"
                     "Options:\n"

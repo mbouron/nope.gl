@@ -57,6 +57,7 @@ static const struct opt options[] = {
     {NULL, "--hwaccel",          OPT_TYPE_INT,      .offset=OFFSET(hwaccel)},
     {NULL, "--mipmap",           OPT_TYPE_INT,      .offset=OFFSET(mipmap)},
     {NULL, "--debug",            OPT_TYPE_TOGGLE,   .offset=OFFSET(cfg.debug)},
+    {NULL, "--rendering_hint",   OPT_TYPE_RENDERING_HINT, .offset=OFFSET(cfg.rendering_hint)},
 };
 
 static struct ngl_scene *get_scene(const struct ctx *s, const char *filename)
