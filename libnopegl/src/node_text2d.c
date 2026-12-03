@@ -32,6 +32,7 @@
 #include "node_path2d.h"
 #include "node_stroke2d.h"
 #include "node_text.h"
+#include "node_text2d.h"
 #include "node_text2deffect.h"
 #include "node_uniform.h"
 #include "libnopeutil/memory.h"
@@ -62,7 +63,7 @@
 /* Maximum distance between cubics and their quadratic approximations, in em */
 #define CURVE_TOLERANCE 1e-4f
 
-static const struct param_choices halign_choices = {
+const struct param_choices ngli_text2d_halign_choices = {
     .name = "text2d_halign",
     .consts = {
         {"start",   NGLI_TEXT2D_ALIGN_START,   .desc = NGLI_DOCSTRING("left in left-to-right paragraphs, right otherwise")},
@@ -75,7 +76,7 @@ static const struct param_choices halign_choices = {
     },
 };
 
-static const struct param_choices valign_choices = {
+const struct param_choices ngli_text2d_valign_choices = {
     .name = "text2d_valign",
     .consts = {
         {"top",    NGLI_TEXT2D_VALIGN_TOP,    .desc = NGLI_DOCSTRING("top")},
@@ -85,7 +86,7 @@ static const struct param_choices valign_choices = {
     },
 };
 
-static const struct param_choices wrap_choices = {
+const struct param_choices ngli_text2d_wrap_choices = {
     .name = "text2d_wrap",
     .consts = {
         {"none",     NGLI_TEXT2D_WRAP_NONE,     .desc = NGLI_DOCSTRING("lines only end at line breaks")},
@@ -95,7 +96,7 @@ static const struct param_choices wrap_choices = {
     },
 };
 
-static const struct param_choices direction_choices = {
+const struct param_choices ngli_text2d_direction_choices = {
     .name = "text2d_direction",
     .consts = {
         {"auto", NGLI_TEXT2D_DIRECTION_AUTO, .desc = NGLI_DOCSTRING("from the first letter with a direction in each paragraph")},
@@ -105,7 +106,7 @@ static const struct param_choices direction_choices = {
     },
 };
 
-static const struct param_choices letter_spacing_mode_choices = {
+const struct param_choices ngli_text2d_letter_spacing_mode_choices = {
     .name = "text2d_letter_spacing_mode",
     .consts = {
         {"split", NGLI_TEXT2D_LETTER_SPACING_SPLIT, .desc = NGLI_DOCSTRING("half before and half after each letter, "
@@ -136,25 +137,7 @@ static const struct param_choices background_target_choices = {
 };
 
 struct text2d_opts {
-    char *text;
-    struct ngli_node_darray font_faces;
-    struct ngl_node *font_size_node;
-    float font_size;
-    struct ngl_node *box_node;
-    float box[4];
-    int32_t halign;
-    int32_t valign;
-    int32_t wrap;
-    int32_t direction;
-    struct ngl_node *line_height_node;
-    float line_height;
-    struct ngl_node *letter_spacing_node;
-    float letter_spacing;
-    int32_t letter_spacing_mode;
-    struct ngl_node *word_spacing_node;
-    float word_spacing;
-    int32_t max_lines;
-    int32_t ellipsis;
+    struct text2d_layout_opts layout;
     struct ngl_node *path_node;
     struct ngl_node *fill_node;
     struct ngl_node *stroke_node;
@@ -177,121 +160,7 @@ struct text2d_opts {
 
 #define OFFSET(x) offsetof(struct text2d_opts, x)
 static const struct node_param text2d_params[] = {
-    {
-        .key       = "text",
-        .type      = NGLI_PARAM_TYPE_STR,
-        .offset    = OFFSET(text),
-        .def_value = {.str = ""},
-        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_NON_NULL,
-        .desc      = NGLI_DOCSTRING("UTF-8 text"),
-    },
-    {
-        .key        = "font_faces",
-        .type       = NGLI_PARAM_TYPE_NODELIST,
-        .offset     = OFFSET(font_faces),
-        .node_types = (const uint32_t[]){NGL_NODE_FONTFACE, NGLI_NODE_NONE},
-        .desc       = NGLI_DOCSTRING("fonts, in fallback order for the characters the first ones miss"),
-    },
-    {
-        .key       = "font_size",
-        .type      = NGLI_PARAM_TYPE_F32,
-        .offset    = OFFSET(font_size_node),
-        .def_value = {.f32 = 48.f},
-        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
-        .desc      = NGLI_DOCSTRING("em size in pixels"),
-    },
-    {
-        .key    = "box",
-        .type   = NGLI_PARAM_TYPE_VEC4,
-        .offset = OFFSET(box_node),
-        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
-        .desc   = NGLI_DOCSTRING("layout box (x, y, width, height): the lines wrap at its width and align in "
-                                 "its height; a width of 0 disables the wrapping, a height of 0 aligns to the top"),
-    },
-    {
-        .key       = "halign",
-        .type      = NGLI_PARAM_TYPE_SELECT,
-        .offset    = OFFSET(halign),
-        .def_value = {.i32 = NGLI_TEXT2D_ALIGN_START},
-        .choices   = &halign_choices,
-        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
-        .desc      = NGLI_DOCSTRING("horizontal alignment of the lines in the box"),
-    },
-    {
-        .key       = "valign",
-        .type      = NGLI_PARAM_TYPE_SELECT,
-        .offset    = OFFSET(valign),
-        .def_value = {.i32 = NGLI_TEXT2D_VALIGN_TOP},
-        .choices   = &valign_choices,
-        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
-        .desc      = NGLI_DOCSTRING("vertical alignment of the lines in the box"),
-    },
-    {
-        .key       = "wrap",
-        .type      = NGLI_PARAM_TYPE_SELECT,
-        .offset    = OFFSET(wrap),
-        .def_value = {.i32 = NGLI_TEXT2D_WRAP_WORD},
-        .choices   = &wrap_choices,
-        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
-        .desc      = NGLI_DOCSTRING("where the lines wrap in the box width"),
-    },
-    {
-        .key       = "direction",
-        .type      = NGLI_PARAM_TYPE_SELECT,
-        .offset    = OFFSET(direction),
-        .def_value = {.i32 = NGLI_TEXT2D_DIRECTION_AUTO},
-        .choices   = &direction_choices,
-        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
-        .desc      = NGLI_DOCSTRING("base direction of the paragraphs"),
-    },
-    {
-        .key       = "line_height",
-        .type      = NGLI_PARAM_TYPE_F32,
-        .offset    = OFFSET(line_height_node),
-        .def_value = {.f32 = 1.f},
-        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
-        .desc      = NGLI_DOCSTRING("factor of the height of the lines, the ascent and descent of their fonts: "
-                                     "the extra height goes below each line but the last, as on Android"),
-    },
-    {
-        .key    = "letter_spacing",
-        .type   = NGLI_PARAM_TYPE_F32,
-        .offset = OFFSET(letter_spacing_node),
-        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
-        .desc   = NGLI_DOCSTRING("pixels added to each letter, on the sides letter_spacing_mode gives, counting "
-                                 "in the line extents and wrapping"),
-    },
-    {
-        .key       = "letter_spacing_mode",
-        .type      = NGLI_PARAM_TYPE_SELECT,
-        .offset    = OFFSET(letter_spacing_mode),
-        .def_value = {.i32 = NGLI_TEXT2D_LETTER_SPACING_SPLIT},
-        .choices   = &letter_spacing_mode_choices,
-        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
-        .desc      = NGLI_DOCSTRING("side of each letter its spacing goes"),
-    },
-    {
-        .key    = "word_spacing",
-        .type   = NGLI_PARAM_TYPE_F32,
-        .offset = OFFSET(word_spacing_node),
-        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
-        .desc   = NGLI_DOCSTRING("pixels added to each space between words"),
-    },
-    {
-        .key    = "max_lines",
-        .type   = NGLI_PARAM_TYPE_I32,
-        .offset = OFFSET(max_lines),
-        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
-        .desc   = NGLI_DOCSTRING("maximum number of lines, 0 for no limit"),
-    },
-    {
-        .key    = "ellipsis",
-        .type   = NGLI_PARAM_TYPE_BOOL,
-        .offset = OFFSET(ellipsis),
-        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
-        .desc   = NGLI_DOCSTRING("whether text cut by max_lines ends with an ellipsis"),
-    },
-    {
+    NGLI_TEXT2D_LAYOUT_PARAMS(struct text2d_opts, layout, "UTF-8 text"), {
         .key        = "path",
         .type       = NGLI_PARAM_TYPE_NODE,
         .offset     = OFFSET(path_node),
@@ -636,22 +505,6 @@ static const struct ngpu_block_field frag_fields[] = {
     {.name = "ngli_supersample",      .type = NGPU_TYPE_I32},
 };
 
-/* What the layout is built from, compared at each update */
-struct layout_key {
-    float font_size;
-    float box[4];
-    float line_height;
-    float letter_spacing;
-    float word_spacing;
-    int32_t halign;
-    int32_t valign;
-    int32_t wrap;
-    int32_t direction;
-    int32_t letter_spacing_mode;
-    int32_t max_lines;
-    int32_t ellipsis;
-};
-
 /* A glyph of the atlas: its fill and stroke in the slug data, or its color image */
 struct atlas_glyph {
     int32_t fill;   /* slug glyph index, -1 without outline */
@@ -679,7 +532,6 @@ NGLI_DECLARE_DARRAY_WITH_NAME(part_state_darray, struct text2d_part_state);
 NGLI_DECLARE_DARRAY_WITH_NAME(box_darray, struct text2d_box);
 NGLI_DECLARE_DARRAY_WITH_NAME(u64_darray, uint64_t);
 NGLI_DECLARE_DARRAY_WITH_NAME(background_instance_darray, struct background_instance);
-NGLI_DECLARE_DARRAY_WITH_NAME(font_darray, const struct text2d_font *);
 
 /* Point of a glyph the path places: the middle of the advance of its character, on its baseline */
 struct path_ref {
@@ -690,14 +542,11 @@ NGLI_DECLARE_DARRAY_WITH_NAME(path_ref_darray, struct path_ref);
 
 struct text2d_priv {
     struct ngli_node2d_info node2d_info;
-    struct font_darray fonts;
     const struct stroke2d_info *stroke;
 
-    char *text;
-    struct layout_key key;
+    struct text2d_node_layout text_layout;
     float stroke_width;
     int built;
-    struct text2d_layout layout;
     float bounds[4]; /* glyph quads, without margin */
 
     struct path2d_measure path_measure;
@@ -764,21 +613,14 @@ static int text2d_init(struct ngl_node *node)
 
     ngli_draw2d_init(&s->draw);
     ngli_draw2d_init(&s->background_draw);
-    ngli_text2d_layout_init(&s->layout);
     ngli_path2d_init(&s->path);
 
-    if (!o->font_faces.count) {
-        LOG(ERROR, "Text2D requires at least one font face");
-        return NGL_ERROR_INVALID_ARG;
-    }
+    int ret = ngli_text2d_node_layout_init(&s->text_layout, &o->layout);
+    if (ret < 0)
+        return ret;
     if (o->path_node && o->background_node) {
         LOG(ERROR, "the background boxes of a Text2D cannot follow a path");
         return NGL_ERROR_INVALID_USAGE;
-    }
-    for (size_t i = 0; i < o->font_faces.count; i++) {
-        const struct text2d_font *font = ngli_fontface_get_font(o->font_faces.data[i]);
-        if (ngli_darray_try_push(&s->fonts, font) < 0)
-            return NGL_ERROR_MEMORY;
     }
     s->stroke = o->stroke_node ? ngli_stroke2d_get_info(o->stroke_node) : NULL;
 
@@ -793,7 +635,7 @@ static int text2d_init(struct ngl_node *node)
     if (!s->slug || !s->curve_texture || !s->band_texture || !s->image_texture || !s->instance_buffer ||
         !s->background_buffer || !s->glyph_index)
         return NGL_ERROR_MEMORY;
-    int ret = ngli_slug_init(s->slug);
+    ret = ngli_slug_init(s->slug);
     if (ret < 0)
         return ret;
 
@@ -881,8 +723,9 @@ static uint64_t glyph_key(uint32_t font_index, uint32_t glyph, uint32_t size_ind
 
 static uint32_t get_font_index(const struct text2d_priv *s, const struct text2d_font *font)
 {
-    for (size_t i = 0; i < s->fonts.count; i++)
-        if (s->fonts.data[i] == font)
+    const struct text2d_font_darray *fonts = &s->text_layout.fonts;
+    for (size_t i = 0; i < fonts->count; i++)
+        if (fonts->data[i] == font)
             return (uint32_t)i;
     ngli_assert(0);
     return 0;
@@ -1051,7 +894,7 @@ static int add_image(struct text2d_priv *s, const struct text2d_glyph *glyph, in
  */
 static int add_glyphs(struct text2d_priv *s, float stroke_width, int grow_images)
 {
-    const struct text2d_layout *layout = &s->layout;
+    const struct text2d_layout *layout = &s->text_layout.layout;
     int ret;
 
     ngli_slug_clear(s->slug);
@@ -1211,7 +1054,7 @@ static void pack_tints(uint32_t *dst, const float *fill, const float *stroke)
 
 static int build_instances(struct text2d_priv *s, float stroke_width, const float *box)
 {
-    const struct text2d_layout *layout = &s->layout;
+    const struct text2d_layout *layout = &s->text_layout.layout;
     ngli_darray_clear(&s->glyph_instances);
     ngli_darray_clear(&s->instance_glyphs);
     s->bounds[0] = s->bounds[1] = FLT_MAX;
@@ -1272,7 +1115,7 @@ static int build_instances(struct text2d_priv *s, float stroke_width, const floa
  */
 static int build_path_refs(struct text2d_priv *s, const float *box)
 {
-    const struct text2d_layout *layout = &s->layout;
+    const struct text2d_layout *layout = &s->text_layout.layout;
     ngli_darray_clear(&s->path_refs);
     if (ngli_darray_try_reserve(&s->path_refs, layout->glyphs.count) < 0)
         return NGL_ERROR_MEMORY;
@@ -1329,7 +1172,7 @@ static int get_path_placement(const struct text2d_priv *s, const struct path_ref
     double distance = pos[0];
     if (s->path_closed) {
         /* One turn from the box x, wherever the effects move it */
-        const double start = s->key.box[0];
+        const double start = s->text_layout.key.box[0];
         if (!(ref->pos[0] >= start && ref->pos[0] < start + length))
             return 0;
         /* Its distance within the turn: fmod is exact, whatever the distance */
@@ -1345,7 +1188,7 @@ static int get_path_placement(const struct text2d_priv *s, const struct path_ref
     double point[2], tangent[2];
     if (!ngli_path2d_measure_get_point(measure, distance, point, tangent))
         return 0;
-    const double baseline = s->key.box[1] + s->layout.lines.data[0].baseline;
+    const double baseline = s->text_layout.key.box[1] + s->text_layout.layout.lines.data[0].baseline;
     dst[0] = (float)tangent[0];
     dst[1] = (float)tangent[1];
     dst[2] = (float)(point[0] - tangent[0] * pos[0] + tangent[1] * baseline);
@@ -1408,7 +1251,7 @@ static uint64_t get_box_key(int32_t target, const struct text2d_glyph *glyph)
  */
 static int build_boxes(struct text2d_priv *s, const struct text2d_opts *o, const float *box)
 {
-    const struct text2d_layout *layout = &s->layout;
+    const struct text2d_layout *layout = &s->text_layout.layout;
     ngli_darray_clear(&s->boxes);
     ngli_darray_clear(&s->box_keys);
     for (size_t i = 0; i < layout->glyphs.count; i++) {
@@ -1473,7 +1316,8 @@ static int apply_effect(struct text2d_priv *s, struct ngl_node *effect, double t
     if (layer == NGLI_TEXT2D_LAYER_BACKGROUND && !s->boxes.count)
         return 0;
 
-    int ret = ngli_text2deffect_get_parts(effect, &s->layout, s->key.box, &s->parts);
+    const struct text2d_node_layout *text_layout = &s->text_layout;
+    int ret = ngli_text2deffect_get_parts(effect, &text_layout->layout, text_layout->key.box, &s->parts);
     if (ret < 0)
         return ret;
     if (layer == NGLI_TEXT2D_LAYER_BACKGROUND)
@@ -1492,7 +1336,7 @@ static int apply_effect(struct text2d_priv *s, struct ngl_node *effect, double t
 
     const uint32_t *glyph_parts = s->parts.glyph_parts.data;
     if (layer == NGLI_TEXT2D_LAYER_GLYPHS) {
-        for (size_t i = 0; i < s->layout.glyphs.count; i++)
+        for (size_t i = 0; i < text_layout->layout.glyphs.count; i++)
             if (glyph_parts[i] != NGLI_TEXT2D_NO_PART)
                 ngli_text2d_part_state_apply(&s->glyph_states.data[i], &s->part_states.data[glyph_parts[i]]);
     } else {
@@ -1515,9 +1359,10 @@ static int build_drawn_instances(struct ngl_node *node, double t)
     const struct text2d_opts *o = node->opts;
     int ret;
 
-    if (o->background_node && (ret = build_boxes(s, o, s->key.box)) < 0)
+    const struct text2d_node_layout *text_layout = &s->text_layout;
+    if (o->background_node && (ret = build_boxes(s, o, text_layout->key.box)) < 0)
         return ret;
-    if ((ret = init_states(&s->glyph_states, s->layout.glyphs.count)) < 0 ||
+    if ((ret = init_states(&s->glyph_states, text_layout->layout.glyphs.count)) < 0 ||
         (ret = init_states(&s->box_states, s->boxes.count)) < 0)
         return ret;
     for (size_t i = 0; i < o->effects.count; i++) {
@@ -1569,10 +1414,30 @@ static int build_drawn_instances(struct ngl_node *node, double t)
     return 0;
 }
 
-/* Layout key without its animatable values */
-static struct layout_key get_layout_key(const struct text2d_opts *o)
+/*
+ * The layout of the layout parameters, shared with TextPath2D
+ */
+
+int ngli_text2d_node_layout_init(struct text2d_node_layout *s, const struct text2d_layout_opts *o)
 {
-    return (struct layout_key){
+    memset(s, 0, sizeof(*s));
+    ngli_text2d_layout_init(&s->layout);
+    if (!o->font_faces.count) {
+        LOG(ERROR, "a text requires at least one font face");
+        return NGL_ERROR_INVALID_ARG;
+    }
+    for (size_t i = 0; i < o->font_faces.count; i++) {
+        const struct text2d_font *font = ngli_fontface_get_font(o->font_faces.data[i]);
+        if (ngli_darray_try_push(&s->fonts, font) < 0)
+            return NGL_ERROR_MEMORY;
+    }
+    return 0;
+}
+
+/* Layout key without its animatable values */
+static struct text2d_layout_key get_layout_key(const struct text2d_layout_opts *o)
+{
+    return (struct text2d_layout_key){
         .halign              = o->halign,
         .valign              = o->valign,
         .wrap                = o->wrap,
@@ -1583,14 +1448,21 @@ static struct layout_key get_layout_key(const struct text2d_opts *o)
     };
 }
 
-static struct text2d_layout_params get_layout_params(const struct layout_key *key, const char *text,
-                                                     const struct text2d_font *const *fonts, size_t nb_fonts)
+static int build_layout(struct text2d_node_layout *s, const struct text2d_layout_key *key, const char *text)
 {
-    return (struct text2d_layout_params){
-        .text  = text,
+    s->built = 0;
+    char *text_copy = ngli_strdup(text);
+    if (!text_copy)
+        return NGL_ERROR_MEMORY;
+    ngli_freep(&s->text);
+    s->text = text_copy;
+    s->key = *key;
+
+    const struct text2d_layout_params params = {
+        .text  = s->text,
         .style = {
-            .fonts          = fonts,
-            .nb_fonts       = nb_fonts,
+            .fonts          = s->fonts.data,
+            .nb_fonts       = s->fonts.count,
             .size           = NGLI_MAX(key->font_size, 0.f),
             .letter_spacing = key->letter_spacing,
             .word_spacing   = key->word_spacing,
@@ -1606,6 +1478,89 @@ static struct text2d_layout_params get_layout_params(const struct layout_key *ke
         .max_lines           = (size_t)key->max_lines,
         .ellipsis            = key->ellipsis,
     };
+    int ret = ngli_text2d_layout_build(&s->layout, &params);
+    if (ret < 0)
+        return ret;
+    s->built = 1;
+    return 0;
+}
+
+int ngli_text2d_node_layout_update(struct text2d_node_layout *s, const struct text2d_layout_opts *o)
+{
+    struct text2d_layout_key key = get_layout_key(o);
+    key.font_size      = get_f32(o->font_size_node, &o->font_size);
+    key.line_height    = get_f32(o->line_height_node, &o->line_height);
+    key.letter_spacing = get_f32(o->letter_spacing_node, &o->letter_spacing);
+    key.word_spacing   = get_f32(o->word_spacing_node, &o->word_spacing);
+    memcpy(key.box, ngli_node_get_data_ptr(o->box_node, o->box), sizeof(key.box));
+
+    if (s->built && !memcmp(&key, &s->key, sizeof(key)) && !strcmp(s->text, o->text))
+        return 0;
+    int ret = build_layout(s, &key, o->text);
+    if (ret < 0)
+        return ret;
+    return 1;
+}
+
+/* A parameter at time t: its value, or its animation evaluated */
+static int get_value_at(struct ngl_node *anim, const char *name, const void *value, size_t size, double t, void *dst)
+{
+    if (!anim) {
+        memcpy(dst, value, size);
+        return 0;
+    }
+    int ret = ngl_anim_evaluate(anim, dst, t);
+    if (ret < 0)
+        LOG(ERROR, "%s must be a value or an animation to lay out the text", name);
+    return ret;
+}
+
+int ngli_text2d_node_layout_init_at(struct text2d_node_layout *s, const struct text2d_layout_opts *o, double t)
+{
+    memset(s, 0, sizeof(*s));
+    ngli_text2d_layout_init(&s->layout);
+    if (!o->font_faces.count) {
+        LOG(ERROR, "a text requires at least one font face");
+        return NGL_ERROR_INVALID_ARG;
+    }
+
+    struct text2d_layout_key key = get_layout_key(o);
+    int ret;
+    if ((ret = get_value_at(o->font_size_node, "font_size", &o->font_size, sizeof(float), t, &key.font_size)) < 0 ||
+        (ret = get_value_at(o->box_node, "box", o->box, sizeof(key.box), t, key.box)) < 0 ||
+        (ret = get_value_at(o->line_height_node, "line_height", &o->line_height, sizeof(float), t,
+                            &key.line_height)) < 0 ||
+        (ret = get_value_at(o->letter_spacing_node, "letter_spacing", &o->letter_spacing, sizeof(float), t,
+                            &key.letter_spacing)) < 0 ||
+        (ret = get_value_at(o->word_spacing_node, "word_spacing", &o->word_spacing, sizeof(float), t,
+                            &key.word_spacing)) < 0)
+        return ret;
+
+    const size_t nb_fonts = o->font_faces.count;
+    s->loaded_fonts = ngli_calloc(nb_fonts, sizeof(*s->loaded_fonts));
+    if (!s->loaded_fonts)
+        return NGL_ERROR_MEMORY;
+    s->nb_loaded_fonts = nb_fonts;
+    for (size_t i = 0; i < nb_fonts; i++) {
+        const struct fontface_opts *face = o->font_faces.data[i]->opts;
+        ret = ngli_text2d_font_init(&s->loaded_fonts[i], face->path, face->index);
+        if (ret < 0)
+            return ret;
+        if (ngli_darray_try_push(&s->fonts, &s->loaded_fonts[i]) < 0)
+            return NGL_ERROR_MEMORY;
+    }
+    return build_layout(s, &key, o->text);
+}
+
+void ngli_text2d_node_layout_reset(struct text2d_node_layout *s)
+{
+    ngli_text2d_layout_reset(&s->layout);
+    ngli_freep(&s->text);
+    ngli_darray_reset(&s->fonts);
+    for (size_t i = 0; i < s->nb_loaded_fonts; i++)
+        ngli_text2d_font_reset(&s->loaded_fonts[i]);
+    ngli_freep(&s->loaded_fonts);
+    memset(s, 0, sizeof(*s));
 }
 
 static int text2d_update(struct ngl_node *node, double t)
@@ -1620,33 +1575,18 @@ static int text2d_update(struct ngl_node *node, double t)
     if (ret < 0)
         return ret;
 
-    struct layout_key key = get_layout_key(o);
-    key.font_size      = get_f32(o->font_size_node, &o->font_size);
-    key.line_height    = get_f32(o->line_height_node, &o->line_height);
-    key.letter_spacing = get_f32(o->letter_spacing_node, &o->letter_spacing);
-    key.word_spacing   = get_f32(o->word_spacing_node, &o->word_spacing);
-    memcpy(key.box, ngli_node_get_data_ptr(o->box_node, o->box), sizeof(key.box));
+    ret = ngli_text2d_node_layout_update(&s->text_layout, &o->layout);
+    if (ret < 0)
+        return ret;
+    const int relayout = ret;
     const float stroke_width = get_stroke_width(s->stroke);
-
-    const int relayout = !s->built || memcmp(&key, &s->key, sizeof(key)) || strcmp(s->text, o->text);
-    if (relayout) {
-        char *text = ngli_strdup(o->text);
-        if (!text)
-            return NGL_ERROR_MEMORY;
-        ngli_freep(&s->text);
-        s->text = text;
-        s->key = key;
-
-        const struct text2d_layout_params params = get_layout_params(&key, s->text, s->fonts.data, s->fonts.count);
-        if ((ret = ngli_text2d_layout_build(&s->layout, &params)) < 0)
-            return ret;
-    }
-    const int rebuild = relayout || stroke_width != s->stroke_width;
+    const float *box = s->text_layout.key.box;
+    const int rebuild = relayout || !s->built || stroke_width != s->stroke_width;
     if (rebuild) {
         s->stroke_width = stroke_width;
         if ((ret = build_atlas(s, stroke_width)) < 0 ||
-            (ret = build_instances(s, stroke_width, key.box)) < 0 ||
-            (o->path_node && (ret = build_path_refs(s, key.box)) < 0))
+            (ret = build_instances(s, stroke_width, box)) < 0 ||
+            (o->path_node && (ret = build_path_refs(s, box)) < 0))
             return ret;
         s->built = 1;
     }
@@ -1821,7 +1761,7 @@ static void text2d_draw(struct ngl_node *node)
 
     /* Paints map onto paint_rect, the box, or the glyphs bounds */
     const float *paint_rect = ngli_node_get_data_ptr(o->paint_rect_node, o->paint_rect);
-    const float *box = s->key.box;
+    const float *box = s->text_layout.key.box;
     float rect[4];
     if (paint_rect[2] != 0.f && paint_rect[3] != 0.f)
         memcpy(rect, paint_rect, sizeof(rect));
@@ -1910,27 +1850,12 @@ static void text2d_uninit(struct ngl_node *node)
     ngli_darray_reset(&s->part_states);
     ngli_darray_reset(&s->glyph_states);
     ngli_darray_reset(&s->instances);
-    ngli_darray_reset(&s->fonts);
     ngli_darray_reset(&s->quads);
     ngli_darray_reset(&s->stroke_elements);
     ngli_path2d_reset(&s->path);
     ngli_path2d_measure_reset(&s->path_measure);
     ngli_darray_reset(&s->path_refs);
-    ngli_text2d_layout_reset(&s->layout);
-    ngli_freep(&s->text);
-}
-
-/* A parameter at time t: its value, or its animation evaluated */
-static int get_value_at(struct ngl_node *anim, const char *name, const void *value, size_t size, double t, void *dst)
-{
-    if (!anim) {
-        memcpy(dst, value, size);
-        return 0;
-    }
-    int ret = ngl_anim_evaluate(anim, dst, t);
-    if (ret < 0)
-        LOG(ERROR, "%s must be a value or an animation to lay out the text", name);
-    return ret;
+    ngli_text2d_node_layout_reset(&s->text_layout);
 }
 
 NGL_API int ngl_text2d_get_layout(struct ngl_node *node, double t, struct ngl_text2d_layout *dst)
@@ -1940,76 +1865,46 @@ NGL_API int ngl_text2d_get_layout(struct ngl_node *node, double t, struct ngl_te
         return NGL_ERROR_INVALID_ARG;
 
     const struct text2d_opts *o = node->opts;
-    if (!o->font_faces.count) {
-        LOG(ERROR, "Text2D requires at least one font face");
-        return NGL_ERROR_INVALID_ARG;
-    }
+    struct text2d_node_layout text_layout;
+    const struct text2d_layout *layout = &text_layout.layout;
+    int ret = ngli_text2d_node_layout_init_at(&text_layout, &o->layout, t);
+    if (ret < 0)
+        goto end;
+    ret = ngli_text2d_count_parts(layout, &dst->nb_chars, &dst->nb_words);
+    if (ret < 0)
+        goto end;
 
-    struct layout_key key = get_layout_key(o);
-    int ret;
-    if ((ret = get_value_at(o->font_size_node, "font_size", &o->font_size, sizeof(float), t, &key.font_size)) < 0 ||
-        (ret = get_value_at(o->box_node, "box", o->box, sizeof(key.box), t, key.box)) < 0 ||
-        (ret = get_value_at(o->line_height_node, "line_height", &o->line_height, sizeof(float), t,
-                            &key.line_height)) < 0 ||
-        (ret = get_value_at(o->letter_spacing_node, "letter_spacing", &o->letter_spacing, sizeof(float), t,
-                            &key.letter_spacing)) < 0 ||
-        (ret = get_value_at(o->word_spacing_node, "word_spacing", &o->word_spacing, sizeof(float), t,
-                            &key.word_spacing)) < 0)
-        return ret;
-
-    const size_t nb_fonts = o->font_faces.count;
-    struct text2d_font *fonts = ngli_calloc(nb_fonts, sizeof(*fonts));
-    const struct text2d_font **font_list = ngli_calloc(nb_fonts, sizeof(*font_list));
-    struct text2d_layout layout;
-    ngli_text2d_layout_init(&layout);
-    if (!fonts || !font_list) {
+    dst->lines = ngli_calloc(layout->lines.count, sizeof(*dst->lines));
+    if (layout->lines.count && !dst->lines) {
         ret = NGL_ERROR_MEMORY;
         goto end;
     }
-    for (size_t i = 0; i < nb_fonts; i++) {
-        const struct fontface_opts *face = o->font_faces.data[i]->opts;
-        if ((ret = ngli_text2d_font_init(&fonts[i], face->path, face->index)) < 0)
-            goto end;
-        font_list[i] = &fonts[i];
-    }
-
-    const struct text2d_layout_params params = get_layout_params(&key, o->text, font_list, nb_fonts);
-    if ((ret = ngli_text2d_layout_build(&layout, &params)) < 0 ||
-        (ret = ngli_text2d_count_parts(&layout, &dst->nb_chars, &dst->nb_words)) < 0)
-        goto end;
-
-    dst->lines = ngli_calloc(layout.lines.count, sizeof(*dst->lines));
-    if (layout.lines.count && !dst->lines) {
-        ret = NGL_ERROR_MEMORY;
-        goto end;
-    }
-    dst->nb_lines = layout.lines.count;
-    for (size_t i = 0; i < layout.lines.count; i++) {
-        const struct text2d_line *line = &layout.lines.data[i];
+    dst->nb_lines = layout->lines.count;
+    const float *box = text_layout.key.box;
+    for (size_t i = 0; i < layout->lines.count; i++) {
+        const struct text2d_line *line = &layout->lines.data[i];
         dst->lines[i] = (struct ngl_text2d_line){
-            .left       = key.box[0] + line->left,
-            .right      = key.box[0] + line->right,
-            .top        = key.box[1] + line->top,
-            .baseline   = key.box[1] + line->baseline,
-            .bottom     = key.box[1] + line->bottom,
+            .left       = box[0] + line->left,
+            .right      = box[0] + line->right,
+            .top        = box[1] + line->top,
+            .baseline   = box[1] + line->baseline,
+            .bottom     = box[1] + line->bottom,
             .text_start = line->text_start,
             .text_end   = line->text_end,
         };
     }
-    dst->width = layout.width;
-    dst->height = layout.height;
-    dst->cap_height = fonts[0].cap_height * params.style.size;
-    dst->ascender = fonts[0].ascender * params.style.size;
-    dst->descender = fonts[0].descender * params.style.size;
+    dst->width = layout->width;
+    dst->height = layout->height;
+    const struct text2d_font *font = text_layout.fonts.data[0];
+    const float size = NGLI_MAX(text_layout.key.font_size, 0.f);
+    dst->cap_height = font->cap_height * size;
+    dst->ascender = font->ascender * size;
+    dst->descender = font->descender * size;
 
 end:
     if (ret < 0)
         ngl_text2d_layout_reset(dst);
-    ngli_text2d_layout_reset(&layout);
-    for (size_t i = 0; fonts && i < nb_fonts; i++)
-        ngli_text2d_font_reset(&fonts[i]);
-    ngli_free(fonts);
-    ngli_free(font_list);
+    ngli_text2d_node_layout_reset(&text_layout);
     return ret;
 }
 
