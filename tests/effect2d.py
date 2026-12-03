@@ -535,6 +535,18 @@ def effect2d_blurred_speed(cfg: ngl.SceneCfg):
 
 @test_render(tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
+def effect2d_blurred_zoomed_out(cfg: ngl.SceneCfg):
+    """Blurred children zoomed out 128 times, larger than the offscreen cap: rendered at a lower resolution, the
+    blur keeps its deviation of 3 pixels on the screen"""
+    zoom = 128
+    children = ngl.Group2D(children=_animated_scene(), scale=(zoom, zoom), anchor=(W / 2, H / 2))
+    effect = ngl.Effect2D(children=[children], blur=3 * zoom)
+    group = ngl.Group2D(children=[effect], scale=(1 / zoom, 1 / zoom), anchor=(W / 2, H / 2))
+    return _canvas(cfg, group)
+
+
+@test_render(tolerance=3, diff_threshold=0.005)
+@ngl.scene(width=W, height=H)
 def effect2d_resource_scene_texture(cfg: ngl.SceneCfg):
     """A scene-backed texture resource is pre-drawn and sampled by the effect shader."""
     gradient = ngl.DrawGradient(color0=(0.0, 0.0, 1.0), color1=(1.0, 0.0, 0.0), linear=True)
