@@ -25,6 +25,7 @@
 
 #include "nopegl/nopegl.h"
 #include "path2d.h"
+#include "path2d_boundary.h"
 #include "path2d_stroke.h"
 #include "path2d_dash.h"
 #include "path2d_measure.h"
@@ -661,6 +662,92 @@ static void test_stroke(void)
     ngli_darray_reset(&e);
 }
 
+/* Every curve ends where another one starts */
+static int is_closed(const struct path2d_quad_darray *quads, float eps)
+{
+    for (size_t i = 0; i < quads->count; i++) {
+        const struct point e = quads->data[i].p2;
+        int found = 0;
+        for (size_t j = 0; j < quads->count && !found; j++) {
+            const struct point s = quads->data[j].p0;
+            found = fabsf(s.x - e.x) <= eps && fabsf(s.y - e.y) <= eps;
+        }
+        if (!found)
+            return 0;
+    }
+    return 1;
+}
+
+static void add_svg_region(struct path2d_boundary *b, const char *svg, int set)
+{
+    struct path2d p;
+    ngli_path2d_init(&p);
+    struct path2d_quad_darray quads = {0};
+    CHECK(ngli_path2d_add_svg(&p, svg) == 0);
+    CHECK(ngli_path2d_get_fill_quads(&p, 1e-3f, &quads) == 0);
+    CHECK(ngli_path2d_boundary_add_region(b, quads.data, quads.count, set) == 0);
+    ngli_darray_reset(&quads);
+    ngli_path2d_reset(&p);
+}
+
+/* Area of the boundary of the regions of SVG paths, svg2 in the set 1 */
+static double boundary_area(const char *svg0, const char *svg1, const char *svg2, enum path2d_boundary_op op,
+                            size_t *nb_curves)
+{
+    struct path2d_boundary b = {0};
+    struct path2d_quad_darray dst = {0};
+    add_svg_region(&b, svg0, 0);
+    if (svg1)
+        add_svg_region(&b, svg1, 0);
+    if (svg2)
+        add_svg_region(&b, svg2, 1);
+    CHECK(ngli_path2d_boundary_get(&b, op, &dst) == 0);
+    CHECK(is_closed(&dst, 1e-4f));
+    const double area = quads_area(&dst);
+    if (nb_curves)
+        *nb_curves = dst.count;
+    ngli_darray_reset(&dst);
+    ngli_path2d_boundary_reset(&b);
+    return area;
+}
+
+static void test_boundary(void)
+{
+    const char *a = "M0 0 L10 0 L10 10 L0 10 Z";
+    const char *b = "M5 5 L15 5 L15 15 L5 15 Z";
+    const char *b_reversed = "M5 5 L5 15 L15 15 L15 5 Z";
+    size_t n;
+
+    /* Apart or alone, the curves are unchanged */
+    const char *apart = "M0 0 L10 0 L10 10 L0 10 Z M20 0 L30 0 L30 10 L20 10 Z";
+    CHECK_NEAR(boundary_area(apart, NULL, NULL, NGLI_PATH2D_BOUNDARY_OP_UNION, &n), 200.0, 1e-3);
+    CHECK(n == 8);
+
+    /* Overlapping contours of one region: nonzero rule */
+    char svg[256];
+    snprintf(svg, sizeof(svg), "%s %s", a, b);
+    CHECK_NEAR(fabs(boundary_area(svg, NULL, NULL, NGLI_PATH2D_BOUNDARY_OP_UNION, &n)), 175.0, 1e-3);
+    CHECK(n == 8);
+    snprintf(svg, sizeof(svg), "%s %s", a, b_reversed);
+    CHECK_NEAR(fabs(boundary_area(svg, NULL, NULL, NGLI_PATH2D_BOUNDARY_OP_UNION, NULL)), 150.0, 1e-3);
+    snprintf(svg, sizeof(svg), "%s M2 2 L8 2 L8 8 L2 8 Z", a);
+    CHECK_NEAR(fabs(boundary_area(svg, NULL, NULL, NGLI_PATH2D_BOUNDARY_OP_UNION, &n)), 100.0, 1e-3);
+    CHECK(n == 4);
+
+    /* Regions unite whatever their orientations */
+    CHECK_NEAR(fabs(boundary_area(a, b_reversed, NULL, NGLI_PATH2D_BOUNDARY_OP_UNION, NULL)), 175.0, 1e-3);
+
+    /* Edges coincident within rounding bound the union once */
+    const char *c = "M5 5 L15 5 L15 10.000001 L5 10.000001 Z";
+    CHECK_NEAR(fabs(boundary_area(a, c, NULL, NGLI_PATH2D_BOUNDARY_OP_UNION, NULL)), 125.0, 1e-3);
+
+    /* Combined with the second set */
+    CHECK_NEAR(fabs(boundary_area(a, NULL, b_reversed, NGLI_PATH2D_BOUNDARY_OP_INTERSECT, NULL)), 25.0, 1e-3);
+    CHECK_NEAR(fabs(boundary_area(a, NULL, b, NGLI_PATH2D_BOUNDARY_OP_SUBTRACT, NULL)), 75.0, 1e-3);
+    CHECK_NEAR(fabs(boundary_area(a, NULL, "M20 20 L30 20 L30 30 Z", NGLI_PATH2D_BOUNDARY_OP_INTERSECT, &n)), 0.0, 1e-3);
+    CHECK(n == 0);
+}
+
 static size_t count_moves(const struct path2d *p)
 {
     size_t n = 0;
@@ -936,6 +1023,7 @@ int main(void)
     test_polystar();
     test_bounds_and_quads();
     test_stroke();
+    test_boundary();
     test_trim();
     test_measure();
     test_dash();

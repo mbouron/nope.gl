@@ -257,6 +257,7 @@ lib_src = files(
   'src/pass.c',
   'src/path.c',
   'src/path2d.c',
+  'src/path2d_boundary.c',
   'src/path2d_dash.c',
   'src/path2d_measure.c',
   'src/path2d_stroke.c',
@@ -823,7 +824,7 @@ test_progs = {
   },
   'Path 2D': {
     'exe': 'test_path2d',
-    'src': files('src/test_path2d.c', 'src/path2d.c', 'src/path2d_dash.c', 'src/path2d_measure.c', 'src/path2d_stroke.c', 'src/path2d_trim.c', 'src/log.c', 'src/utils/cubic_to_quad.c') + utils_src,
+    'src': files('src/test_path2d.c', 'src/path2d.c', 'src/path2d_boundary.c', 'src/path2d_dash.c', 'src/path2d_measure.c', 'src/path2d_stroke.c', 'src/path2d_trim.c', 'src/log.c', 'src/utils/cubic_to_quad.c') + utils_src,
   },
   'Path': {
     'exe': 'test_path',
