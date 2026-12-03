@@ -276,6 +276,7 @@ foreach backend : backends
     'gamma_correct',
     'inversealpha',
     'opacity',
+    'opacity_texture_alpha',
     'selector_light',
     'selector_chroma',
     'selector_hue',

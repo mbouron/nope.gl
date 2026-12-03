@@ -135,6 +135,18 @@ def filter_opacity(cfg: ngl.SceneCfg):
 
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=128, height=128)
+def filter_opacity_texture_alpha(cfg: ngl.SceneCfg):
+    """The transparent areas of a texture must stay transparent through the opacity filter"""
+    shape = ngl.DrawColor(color=COLORS.orange, opacity=0.8, geometry=ngl.Circle(radius=0.6, npoints=64))
+    texture = ngl.Texture2D(width=128, height=128)
+    rtt = ngl.RenderToTexture(shape, color_textures=[texture])
+    bg = ngl.DrawColor(color=COLORS.azure)
+    draw = ngl.DrawTexture(texture, blend_mode="src_over", filters=[ngl.FilterOpacity(0.5)])
+    return ngl.Group(children=[rtt, bg, draw])
+
+
+@test_render(keyframes=1, tolerance=1)
+@ngl.scene(width=128, height=128)
 def filter_saturation(cfg: ngl.SceneCfg):
     return _base_scene(cfg, ngl.FilterSaturation(1.5))
 

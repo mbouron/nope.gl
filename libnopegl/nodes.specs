@@ -2947,7 +2947,7 @@
           "type": "f32",
           "default": 1.000000,
           "flags": ["live", "node"],
-          "desc": "opacity value (color gets premultiplied by this value)"
+          "desc": "factor applied to the input color and alpha"
         }
       ]
     },
