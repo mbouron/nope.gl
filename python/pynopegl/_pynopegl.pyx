@@ -902,10 +902,16 @@ cdef class Scene:
         return scene
 
     def serialize(self):
-        return _ret_pystr(ngl_scene_serialize(self.ctx))
+        cdef char *s = ngl_scene_serialize(self.ctx)
+        if s is NULL:
+            raise Exception("unable to serialize scene")
+        return _ret_pystr(s)
 
     def dot(self):
-        return _ret_pystr(ngl_scene_dot(self.ctx))
+        cdef char *s = ngl_scene_dot(self.ctx)
+        if s is NULL:
+            raise Exception("unable to serialize scene to dot")
+        return _ret_pystr(s)
 
     def update_filepath(self, size_t index, const char *filepath):
         cdef int ret = ngl_scene_update_filepath(self.ctx, index, filepath)

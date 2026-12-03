@@ -169,3 +169,28 @@ def py_bindings_wrong_param():
         pass
     else:
         assert False
+
+
+def py_bindings_scene_uninitialized():
+    """A scene needs a root node for serialization and deserialization"""
+    scene = ngl.Scene()
+    for serialize in (scene.serialize, scene.dot):
+        try:
+            serialize()
+        except Exception:
+            pass
+        else:
+            assert False, f"{serialize.__name__}() must fail on an uninitialized scene"
+
+    header = textwrap.dedent(f"""\
+        # Nope.GL v{ngl.__version__}
+        # duration=403ZE000000000000
+        # canvas=0x0
+        # framerate=60/1
+        """)
+    try:
+        ngl.Scene.from_string(header)
+    except Exception:
+        pass
+    else:
+        assert False, "a serialized scene without a node must fail"

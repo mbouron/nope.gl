@@ -364,6 +364,7 @@ foreach backend : backends
     'nodes',
     'rational',
     'wrong_param',
+    'scene_uninitialized',
   ]
 
   tests_velocity = [
