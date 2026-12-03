@@ -3987,6 +3987,13 @@
           "desc": "whether text cut by max_lines ends with an ellipsis"
         },
         {
+          "name": "path",
+          "type": "node",
+          "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PathMorph2D", "PolystarPath2D", "RectPath2D", "TrimPath2D"],
+          "flags": [],
+          "desc": "path the text follows, in its local space, as SVG lays text on a path: the first baseline runs along it, whatever the box y and the vertical alignment; the x of the middle of the advance of each character becomes its distance along the path, the contours one after the other, and its offset below the first baseline an offset along the tangent turned a quarter clockwise; each character keeps its shape, turned along the path. The characters past the ends of an open path, where the effects move them, are hidden; around a single closed contour, the distances wrap and the characters of one turn from the box x show. The effects, their clipping windows and the paints apply to the text laid out straight; a text on a path has no background"
+        },
+        {
           "name": "fill",
           "type": "node",
           "node_types": ["ColorPaint", "TexturePaint", "GradientPaint", "Gradient4Paint", "LinearGradientPaint", "RadialGradientPaint", "SweepGradientPaint", "NoisePaint", "CustomPaint"],

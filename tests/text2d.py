@@ -19,6 +19,7 @@
 # under the License.
 #
 
+import math
 from pathlib import Path
 
 import pynopegl as ngl
@@ -520,3 +521,78 @@ def text2d_backgrounds(cfg: ngl.SceneCfg):
         for i, kwargs in enumerate(texts)
     ]
     return _canvas(cfg, *draws, duration=1.0)
+
+
+def _tile_center(index: int):
+    return ((index % 2) * TILE + TILE / 2, (index // 2) * TILE + TILE / 2)
+
+
+def _path_stroke(path):
+    return ngl.DrawPath2D(path=path, stroke=ngl.Stroke2D(paint=_color((0.35, 0.35, 0.45, 1.0)), width=1))
+
+
+@test_render(tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_path(cfg: ngl.SceneCfg):
+    """Text on paths: around a circle from a quarter turn before its start, one turn shown; along an open curve,
+    hidden past its end, a second line along the normal; Arabic letters along an arc; a gradient following a
+    rounded rectangle"""
+    circle = ngl.EllipsePath2D(center=_tile_center(0), radius=(44, 44))
+    turn = 2 * math.pi * 44
+    curve = ngl.Path2D(svg="M134 40 C170 100 214 100 250 40")
+    cx, cy = _tile_center(2)
+    arc = ngl.EllipsePath2D(center=(cx, cy - 40), radius=(56, 56), start_angle=150, sweep_angle=-120)
+    rounded = ngl.RectPath2D(rect=(150, 150, 84, 84), corner_radius=(20, 20, 20, 20))
+    gradient = ngl.GradientPaint(color0=(0.9, 0.8, 0.1), color1=(0.1, 0.5, 0.9))
+    texts = [
+        dict(path=circle, text="TEXT AROUND A CIRCLE \u2022 " * 3, font_size=14, box=(-turn / 4, 0, 0, 0)),
+        dict(path=curve, text="Along a curve, hidden past its end\nsecond line", font_size=13),
+        dict(path=arc, text="مرحبا بالعالم", font_faces=_fonts(_ARABIC), font_size=20,
+             box=(0, 0, 2 * math.pi * 56 / 3, 0), halign="center"),
+        dict(path=rounded, text="Rounded corners all around", font_size=16,
+             box=(0, 0, 4 * 44 + 2 * math.pi * 20, 0), halign="center", fill=gradient),
+    ]
+    draws = []
+    for kwargs in texts:
+        draws.append(_path_stroke(kwargs["path"]))
+        kwargs.setdefault("font_faces", _fonts(_LATIN))
+        kwargs.setdefault("fill", _color(_WHITE))
+        draws.append(ngl.Text2D(**kwargs))
+    return _canvas(cfg, *draws)
+
+
+@test_render(keyframes=(0.2, 0.6, 1.2), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_path_animated(cfg: ngl.SceneCfg):
+    """Animated text on paths: characters rising along the normal out of their clipping window, a text turning
+    around a circle across its start, a line bent into an arc, and a curve growing from its start"""
+    cx, cy = _tile_center(0)
+    arc = ngl.EllipsePath2D(center=(cx, cy + 24), radius=(50, 50), start_angle=180, sweep_angle=180)
+    rise = ngl.Text2DEffect(
+        target="char",
+        char_delay=0.06,
+        translate=_anim_v2((0, (0, 1), "linear"), (0.4, (0, 0), "cubic_out")),
+        translate_unit="part",
+        clip=True,
+    )
+    circle = ngl.EllipsePath2D(center=_tile_center(1), radius=(40, 40))
+    turn = 2 * math.pi * 40
+    spin = ngl.Text2DEffect(target="text", translate=_anim_v2((0, (0, 0), "linear"), (1.2, (turn / 2, 0), "linear")))
+    bend = _anim_f((0, 0, "linear"), (1.2, 1, "quadratic_in_out"))
+    line = ngl.Path2D(svg="M14 216 C48 216 80 216 114 216")
+    bent = ngl.Path2D(svg="M14 216 C14 156 114 156 114 216")
+    grow = _anim_f((0, 0, "linear"), (1.2, 1, "linear"))
+    curve = ngl.Path2D(svg="M140 230 C150 150 230 230 244 150")
+    texts = [
+        dict(path=arc, text="Rising letters", font_size=18, box=(0, 0, math.pi * 50, 0), halign="center",
+             effects=[rise]),
+        dict(path=circle, text="SPIN AROUND", font_size=14, box=(-turn / 4, 0, turn, 0), effects=[spin]),
+        dict(path=ngl.PathMorph2D(path0=line, path1=bent, ratio=bend), text="Bending", font_size=20,
+             box=(0, 0, 100, 0), halign="center"),
+        dict(path=ngl.TrimPath2D(path=curve, end=grow), text="Growing curve", font_size=16),
+    ]
+    draws = []
+    for kwargs in texts:
+        draws.append(_path_stroke(kwargs["path"]))
+        draws.append(ngl.Text2D(font_faces=_fonts(_LATIN), fill=_color(_WHITE), **kwargs))
+    return _canvas(cfg, *draws, duration=1.5)

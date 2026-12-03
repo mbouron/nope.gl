@@ -29,6 +29,7 @@
 #include "log.h"
 #include "node2d.h"
 #include "node_paint.h"
+#include "node_path2d.h"
 #include "node_stroke2d.h"
 #include "node_text.h"
 #include "node_text2deffect.h"
@@ -41,6 +42,7 @@
 #include "image_atlas.h"
 #include "math_utils.h"
 #include "path2d.h"
+#include "path2d_measure.h"
 #include "path2d_stroke.h"
 #include "resource.h"
 #include "slug.h"
@@ -138,6 +140,7 @@ struct text2d_opts {
     float word_spacing;
     int32_t max_lines;
     int32_t ellipsis;
+    struct ngl_node *path_node;
     struct ngl_node *fill_node;
     struct ngl_node *stroke_node;
     int32_t supersample;
@@ -262,6 +265,22 @@ static const struct node_param text2d_params[] = {
         .offset = OFFSET(ellipsis),
         .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
         .desc   = NGLI_DOCSTRING("whether text cut by max_lines ends with an ellipsis"),
+    },
+    {
+        .key        = "path",
+        .type       = NGLI_PARAM_TYPE_NODE,
+        .offset     = OFFSET(path_node),
+        .node_types = ngli_path2d_node_types,
+        .desc       = NGLI_DOCSTRING("path the text follows, in its local space, as SVG lays text on a path: the "
+                                     "first baseline runs along it, whatever the box y and the vertical alignment; "
+                                     "the x of the middle of the advance of each character becomes its distance "
+                                     "along the path, the contours one after the other, and its offset below the "
+                                     "first baseline an offset along the tangent turned a quarter clockwise; each "
+                                     "character keeps its shape, turned along the path. The characters past the "
+                                     "ends of an open path, where the effects move them, are hidden; around a "
+                                     "single closed contour, the distances wrap and the characters of one turn from "
+                                     "the box x show. The effects, their clipping windows and the paints apply to "
+                                     "the text laid out straight; a text on a path has no background"),
     },
     {
         .key        = "fill",
@@ -427,6 +446,7 @@ struct glyph_instance {
     float part_offset[4]; /* offset, opacity, factor of the anti-aliasing fringe */
     float part_clip[4];   /* effects clip window: x0, y0, x1, y1 */
     float part_feather[4]; /* widths of its soft edges: left, top, right, bottom */
+    float path[4];        /* placement on the path: position = rotation (cos, sin) * position + offset */
     float image_rect[4];  /* color glyph image in the atlas: u0, v0, u1, v1, negative without */
     float image_layer_offset; /* u distance between the layers of a color glyph of the foreground, 0 without */
 };
@@ -449,6 +469,7 @@ static const struct ngpu_pgcraft_attribute attributes[] = {
     INSTANCE_ATTRIBUTE("ngli_glyph_part_offset",  NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, part_offset),
     INSTANCE_ATTRIBUTE("ngli_glyph_part_clip",    NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, part_clip),
     INSTANCE_ATTRIBUTE("ngli_glyph_part_feather", NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, part_feather),
+    INSTANCE_ATTRIBUTE("ngli_glyph_path",         NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, path),
     INSTANCE_ATTRIBUTE("ngli_glyph_image_rect",   NGPU_TYPE_VEC4,  NGPU_FORMAT_R32G32B32A32_SFLOAT, image_rect),
     INSTANCE_ATTRIBUTE("ngli_glyph_image_layer_offset", NGPU_TYPE_F32, NGPU_FORMAT_R32_SFLOAT,      image_layer_offset),
 };
@@ -621,6 +642,13 @@ NGLI_DECLARE_DARRAY_WITH_NAME(u64_darray, uint64_t);
 NGLI_DECLARE_DARRAY_WITH_NAME(background_instance_darray, struct background_instance);
 NGLI_DECLARE_DARRAY_WITH_NAME(font_darray, const struct text2d_font *);
 
+/* Point of a glyph the path places: the middle of the advance of its character, on its baseline */
+struct path_ref {
+    float pos[2];
+};
+
+NGLI_DECLARE_DARRAY_WITH_NAME(path_ref_darray, struct path_ref);
+
 struct text2d_priv {
     struct ngli_node2d_info node2d_info;
     struct font_darray fonts;
@@ -632,6 +660,13 @@ struct text2d_priv {
     int built;
     struct text2d_layout layout;
     float bounds[4]; /* glyph quads, without margin */
+
+    struct path2d_measure path_measure;
+    uint64_t path_version;
+    int path_measured;
+    int path_closed; /* the distances wrap around it */
+    struct path_ref_darray path_refs; /* of each layout glyph */
+    float path_bounds[4]; /* glyph quads placed on the path, without margin */
 
     struct slug *slug;
     struct texture_resource *curve_texture;
@@ -696,6 +731,10 @@ static int text2d_init(struct ngl_node *node)
     if (!o->font_faces.count) {
         LOG(ERROR, "Text2D requires at least one font face");
         return NGL_ERROR_INVALID_ARG;
+    }
+    if (o->path_node && o->background_node) {
+        LOG(ERROR, "the background boxes of a Text2D cannot follow a path");
+        return NGL_ERROR_INVALID_USAGE;
     }
     for (size_t i = 0; i < o->font_faces.count; i++) {
         const struct text2d_font *font = ngli_fontface_get_font(o->font_faces.data[i]);
@@ -1139,6 +1178,7 @@ static int build_instances(struct text2d_priv *s, float stroke_width, const floa
             .origin       = {box[0] + glyph->x + glyph->dx, box[1] + glyph->y, glyph->size, stroke_width / glyph->size / 2.f},
             .fill_glyph   = {0, 0, -1, -1}, /* no outline */
             .stroke_glyph = {0, 0, -1, -1}, /* no stroke */
+            .path         = {1.f, 0.f, 0.f, 0.f}, /* in place */
             .image_rect   = {-1.f, -1.f, -1.f, -1.f},
         };
         struct slug_glyph_data data;
@@ -1174,6 +1214,132 @@ static int build_instances(struct text2d_priv *s, float stroke_width, const floa
     if (!s->glyph_instances.count)
         memset(s->bounds, 0, sizeof(s->bounds));
     return 0;
+}
+
+/*
+ * Points the path places the glyphs by: the glyphs of a character move
+ * together, from the middle of its advance on the baseline of its line
+ */
+static int build_path_refs(struct text2d_priv *s, const float *box)
+{
+    const struct text2d_layout *layout = &s->layout;
+    ngli_darray_clear(&s->path_refs);
+    if (ngli_darray_try_reserve(&s->path_refs, layout->glyphs.count) < 0)
+        return NGL_ERROR_MEMORY;
+    s->path_refs.count = layout->glyphs.count;
+
+    size_t start = 0;
+    while (start < layout->glyphs.count) {
+        const struct text2d_glyph *first = &layout->glyphs.data[start];
+        size_t end = start;
+        float x0 = FLT_MAX, x1 = -FLT_MAX;
+        for (; end < layout->glyphs.count; end++) {
+            const struct text2d_glyph *glyph = &layout->glyphs.data[end];
+            if (glyph->line != first->line || glyph->grapheme != first->grapheme)
+                break;
+            x0 = NGLI_MIN(x0, glyph->x);
+            x1 = NGLI_MAX(x1, glyph->x + glyph->advance);
+        }
+        const struct path_ref ref = {
+            .pos = {box[0] + (x0 + x1) / 2.f, box[1] + layout->lines.data[first->line].baseline},
+        };
+        for (size_t i = start; i < end; i++)
+            s->path_refs.data[i] = ref;
+        start = end;
+    }
+    return 0;
+}
+
+/* Whether the distances wrap around the path: a single closed contour, as in SVG */
+static int is_closed_path(const struct path2d_measure *measure)
+{
+    const struct path2d_contour *closed = NULL;
+    for (size_t i = 0; i < measure->contours.count; i++) {
+        const struct path2d_contour *contour = &measure->contours.data[i];
+        if (!(contour->length > 0.0))
+            continue;
+        if (closed || !contour->closed)
+            return 0;
+        closed = contour;
+    }
+    return closed != NULL;
+}
+
+/*
+ * Placement on the path of a glyph whose point is ref at rest, moved to pos
+ * by the effects: the rotation to the tangent at the distance pos.x along the
+ * path, and the offset taking pos to the path point moved along the normal by
+ * pos.y from the first baseline. Return false when the glyph is hidden.
+ */
+static int get_path_placement(const struct text2d_priv *s, const struct path_ref *ref, const float *pos,
+                              float *dst)
+{
+    const struct path2d_measure *measure = &s->path_measure;
+    const double length = measure->length;
+    double distance = pos[0];
+    if (s->path_closed) {
+        /* One turn from the box x, wherever the effects move it */
+        const double start = s->key.box[0];
+        if (!(ref->pos[0] >= start && ref->pos[0] < start + length))
+            return 0;
+        /* Its distance within the turn: fmod is exact, whatever the distance */
+        if (!isfinite(distance))
+            return 0;
+        distance = fmod(distance, length);
+        if (distance < 0.0)
+            distance += length;
+    } else if (!(distance >= 0.0 && distance <= length)) {
+        return 0;
+    }
+
+    double point[2], tangent[2];
+    if (!ngli_path2d_measure_get_point(measure, distance, point, tangent))
+        return 0;
+    const double baseline = s->key.box[1] + s->layout.lines.data[0].baseline;
+    dst[0] = (float)tangent[0];
+    dst[1] = (float)tangent[1];
+    dst[2] = (float)(point[0] - tangent[0] * pos[0] + tangent[1] * baseline);
+    dst[3] = (float)(point[1] - tangent[1] * pos[0] - tangent[0] * baseline);
+    return 1;
+}
+
+/* Grow bounds by the quad of a glyph instance, its margin in em included, as the vertex shader places it */
+static void grow_glyph_bounds(float *bounds, const struct glyph_instance *instance, float em_margin)
+{
+    const float *origin = instance->origin;
+    const float *m = instance->part_matrix;
+    const float *offset = instance->part_offset;
+    const float *path = instance->path;
+    for (int j = 0; j < 4; j++) {
+        const float em_x = j & 1 ? instance->rect[2] + em_margin : instance->rect[0] - em_margin;
+        const float em_y = j & 2 ? instance->rect[3] + em_margin : instance->rect[1] - em_margin;
+        const float x = origin[0] + em_x * origin[2];
+        const float y = origin[1] + em_y * origin[2];
+        const float px = m[0] * x + m[2] * y + offset[0];
+        const float py = m[1] * x + m[3] * y + offset[1];
+        const float fx = path[0] * px - path[1] * py + path[2];
+        const float fy = path[1] * px + path[0] * py + path[3];
+        bounds[0] = NGLI_MIN(bounds[0], fx);
+        bounds[1] = NGLI_MIN(bounds[1], fy);
+        bounds[2] = NGLI_MAX(bounds[2], fx);
+        bounds[3] = NGLI_MAX(bounds[3], fy);
+    }
+}
+
+/* Bounds of the glyph quads at rest placed on the path */
+static void build_path_bounds(struct text2d_priv *s)
+{
+    float *b = s->path_bounds;
+    b[0] = b[1] = FLT_MAX;
+    b[2] = b[3] = -FLT_MAX;
+    for (size_t i = 0; i < s->glyph_instances.count; i++) {
+        struct glyph_instance instance = s->glyph_instances.data[i];
+        const struct path_ref *ref = &s->path_refs.data[s->instance_glyphs.data[i]];
+        if (get_path_placement(s, ref, ref->pos, instance.path))
+            grow_glyph_bounds(b, &instance, 0.f);
+    }
+    if (b[0] > b[2])
+        memset(b, 0, sizeof(s->path_bounds));
 }
 
 /* Key of the letters a background box covers */
@@ -1313,8 +1479,22 @@ static int build_drawn_instances(struct ngl_node *node, double t)
     ngli_darray_clear(&s->instances);
     for (size_t i = 0; i < s->glyph_instances.count; i++) {
         struct glyph_instance instance = s->glyph_instances.data[i];
-        const struct text2d_part_state *state = &s->glyph_states.data[s->instance_glyphs.data[i]];
-        if (SET_PART_STATE(&instance, state) && ngli_darray_try_push(&s->instances, instance) < 0)
+        const uint32_t glyph = s->instance_glyphs.data[i];
+        const struct text2d_part_state *state = &s->glyph_states.data[glyph];
+        if (!SET_PART_STATE(&instance, state))
+            continue;
+        if (o->path_node) {
+            /* Placed on the path by its point moved by the effects */
+            const struct path_ref *ref = &s->path_refs.data[glyph];
+            const float *m = state->matrix;
+            const float pos[2] = {
+                m[0] * ref->pos[0] + m[2] * ref->pos[1] + state->offset[0],
+                m[1] * ref->pos[0] + m[3] * ref->pos[1] + state->offset[1],
+            };
+            if (!get_path_placement(s, ref, pos, instance.path))
+                continue;
+        }
+        if (ngli_darray_try_push(&s->instances, instance) < 0)
             return NGL_ERROR_MEMORY;
     }
     s->instances_changed = 1;
@@ -1405,18 +1585,39 @@ static int text2d_update(struct ngl_node *node, double t)
     if (rebuild) {
         s->stroke_width = stroke_width;
         if ((ret = build_atlas(s, stroke_width)) < 0 ||
-            (ret = build_instances(s, stroke_width, key.box)) < 0)
+            (ret = build_instances(s, stroke_width, key.box)) < 0 ||
+            (o->path_node && (ret = build_path_refs(s, key.box)) < 0))
             return ret;
         s->built = 1;
     }
+
+    /* The path is measured once per version, the glyphs placed on it again without a new layout */
+    int replace = rebuild;
+    if (o->path_node) {
+        const struct path2d_info *path = o->path_node->priv_data;
+        if (!s->path_measured || s->path_version != path->version) {
+            s->path_measured = 0;
+            ngli_path2d_measure_reset(&s->path_measure);
+            if ((ret = ngli_path2d_measure_init(&s->path_measure, &path->path)) < 0)
+                return ret;
+            s->path_closed = is_closed_path(&s->path_measure);
+            s->path_version = path->version;
+            s->path_measured = 1;
+            replace = 1;
+        }
+        if (replace)
+            build_path_bounds(s);
+    }
+
     /* The effects and the background padding animate */
-    if ((rebuild || o->effects.count || o->background_node) && (ret = build_drawn_instances(node, t)) < 0)
+    if ((replace || o->effects.count || o->background_node) && (ret = build_drawn_instances(node, t)) < 0)
         return ret;
 
-    const float half_w = (s->bounds[2] - s->bounds[0]) / 2.f;
-    const float half_h = (s->bounds[3] - s->bounds[1]) / 2.f;
+    const float *bounds = o->path_node ? s->path_bounds : s->bounds;
+    const float half_w = (bounds[2] - bounds[0]) / 2.f;
+    const float half_h = (bounds[3] - bounds[1]) / 2.f;
     s->node2d_info.aabb = (struct aabb) {
-        .center = {s->bounds[0] + half_w, s->bounds[1] + half_h, 0.f, 1.f},
+        .center = {bounds[0] + half_w, bounds[1] + half_h, 0.f, 1.f},
         .extent = {half_w, half_h},
     };
     return 0;
@@ -1469,22 +1670,7 @@ static void text2d_pre_draw(struct ngl_node *node)
     float b[4] = {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX};
     for (size_t i = 0; i < s->instances.count; i++) {
         const struct glyph_instance *instance = &s->instances.data[i];
-        const float *origin = instance->origin;
-        const float *m = instance->part_matrix;
-        const float *offset = instance->part_offset;
-        const float em_margin = margin * offset[3] / origin[2];
-        for (int j = 0; j < 4; j++) {
-            const float em_x = j & 1 ? instance->rect[2] + em_margin : instance->rect[0] - em_margin;
-            const float em_y = j & 2 ? instance->rect[3] + em_margin : instance->rect[1] - em_margin;
-            const float x = origin[0] + em_x * origin[2];
-            const float y = origin[1] + em_y * origin[2];
-            const float px = m[0] * x + m[2] * y + offset[0];
-            const float py = m[1] * x + m[3] * y + offset[1];
-            b[0] = NGLI_MIN(b[0], px);
-            b[1] = NGLI_MIN(b[1], py);
-            b[2] = NGLI_MAX(b[2], px);
-            b[3] = NGLI_MAX(b[3], py);
-        }
+        grow_glyph_bounds(b, instance, margin * instance->part_offset[3] / instance->origin[2]);
     }
     for (size_t i = 0; i < s->background_instances.count; i++) {
         const struct background_instance *instance = &s->background_instances.data[i];
@@ -1668,6 +1854,8 @@ static void text2d_uninit(struct ngl_node *node)
     ngli_darray_reset(&s->quads);
     ngli_darray_reset(&s->stroke_elements);
     ngli_path2d_reset(&s->path);
+    ngli_path2d_measure_reset(&s->path_measure);
+    ngli_darray_reset(&s->path_refs);
     ngli_text2d_layout_reset(&s->layout);
     ngli_freep(&s->text);
 }

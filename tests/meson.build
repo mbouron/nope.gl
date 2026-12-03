@@ -642,6 +642,8 @@ foreach backend : backends
     'effect_shuffle',
     'backgrounds',
     'line_ends',
+    'path',
+    'path_animated',
   ]
 
   tests_drawrect2d = [
