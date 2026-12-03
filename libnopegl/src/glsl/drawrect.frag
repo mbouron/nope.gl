@@ -93,9 +93,10 @@ ngli_coverage_info ngli_coverage()
      * in neighbouring fragments, making fwidth(d) depend on which row/column
      * the hardware samples — producing different results across GPUs.  pos
      * always has smooth, hardware-independent derivatives so min(fwidth) gives
-     * a stable per-pixel transition width.
+     * a stable per-pixel transition width.  They are constant over the draw,
+     * computed on the CPU (ngli_local_fwidth = fwidth(pos)).
      */
-    float aa = min(fwidth(pos.x), fwidth(pos.y)) * 0.5;
+    float aa = min(ngli_local_fwidth.x, ngli_local_fwidth.y) * 0.5;
 
     /*
      * Outline inner/outer edges:

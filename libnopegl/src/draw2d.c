@@ -101,7 +101,7 @@ struct draw2d_frag_block {
     int32_t fill_premult;
     int32_t stroke_premult;
     int32_t nb_clips;
-    float _pad[2];
+    float local_fwidth[2];
     struct uv_transform content_uv;
     struct uv_transform fill_uv;
     struct uv_transform stroke_uv;
@@ -135,6 +135,7 @@ static const struct ngpu_block_field frag_fields[] = {
     {.name = "ngli_fill_premult",        .type = NGPU_TYPE_I32},
     {.name = "ngli_stroke_premult",      .type = NGPU_TYPE_I32},
     {.name = "ngli_nb_clips",            .type = NGPU_TYPE_I32},
+    {.name = "ngli_local_fwidth",        .type = NGPU_TYPE_VEC2},
     UV_TRANSFORM_FIELDS("ngli_content_uv"),
     UV_TRANSFORM_FIELDS("ngli_fill_uv"),
     UV_TRANSFORM_FIELDS("ngli_stroke_uv"),
@@ -804,6 +805,17 @@ static int push_user_block(struct draw2d *s)
     return ngli_pipeline_update_buffer(s->pipeline, s->user_block_index, buffer, offset, s->user_block_size);
 }
 
+/*
+ * fwidth() of the local position, constant under the affine 2D transforms: the
+ * sums of the absolute derivatives of each local coordinate along the
+ * framebuffer axes, on the rows of the inverse map
+ */
+static void get_local_fwidth(const struct window_map *window, float *dst)
+{
+    dst[0] = fabsf(window->inv[0]) + fabsf(window->inv[2]);
+    dst[1] = fabsf(window->inv[1]) + fabsf(window->inv[3]);
+}
+
 static const float orientation_cos_sin[][2] = {
     [0] = { 1.f,  0.f}, /* 0°   */
     [1] = { 0.f,  1.f}, /* 90°  */
@@ -856,10 +868,12 @@ int ngli_draw2d_draw(struct draw2d *s, const struct draw2d_state *state,
     const struct uv_transform fill_uv = compute_uv_transform(cos_sin, fill_uv_scale, zoom, translate);
     const struct uv_transform stroke_uv = compute_uv_transform(orientation_cos_sin[0], stroke_uv_scale, 1.f, zero_translate);
 
+    const struct window_map window = compute_window_map(&ctx->projection_2d_matrix, state->modelview_matrix,
+                                                        &ctx->viewport);
     const struct draw2d_vert_block common_vert = {
         .projection_matrix = ctx->projection_2d_matrix,
         .modelview_matrix  = *state->modelview_matrix,
-        .window            = compute_window_map(&ctx->projection_2d_matrix, state->modelview_matrix, &ctx->viewport),
+        .window            = window,
         .paint_rect        = {rect[0], rect[1], rect[2], rect[3]},
         .content_uv        = content_uv,
         .fill_uv           = fill_uv,
@@ -896,6 +910,7 @@ int ngli_draw2d_draw(struct draw2d *s, const struct draw2d_state *state,
         nb_clips++;
     }
     common_frag.nb_clips = (int32_t)nb_clips;
+    get_local_fwidth(&window, common_frag.local_fwidth);
 
     int ret;
     if ((ret = push_block_data(s, s->vert_block_index, s->vert_block_size,
