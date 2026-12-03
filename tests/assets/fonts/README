@@ -23,3 +23,7 @@ SbixTest.ttf is made for the tests, from images drawn by make_test_fonts.py
 its duplicate ('dupe') and an image offset below the baseline.
 
     python make_test_fonts.py
+
+ColrForegroundTest.ttf is made by the same script, from outlines it draws:
+COLR glyphs (v0 and v1) painting the foreground color (palette index 0xFFFF)
+over and under colors of the palette.

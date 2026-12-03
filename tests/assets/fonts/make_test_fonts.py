@@ -24,7 +24,9 @@
 import io
 from pathlib import Path
 
+from fontTools.colorLib.builder import buildCOLR, buildCPAL
 from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import newTable
 from fontTools.ttLib.tables.sbixGlyph import Glyph as SbixGlyph
@@ -131,5 +133,87 @@ def make_sbix():
     _save(fb, "SbixTest.ttf")
 
 
+def _outline(*shapes):
+    """Rectangles ("rect", (x0, y0, x1, y1)) and ellipses ("ellipse", (cx, cy, rx, ry)) in font units, an ellipse of
+    negative rx for a hole"""
+    pen = TTGlyphPen(None)
+    cubic = Cu2QuPen(pen, max_err=1, reverse_direction=True)
+    k = 0.5523
+    for kind, values in shapes:
+        if kind == "rect":
+            x0, y0, x1, y1 = values
+            cubic.moveTo((x0, y0))
+            cubic.lineTo((x0, y1))
+            cubic.lineTo((x1, y1))
+            cubic.lineTo((x1, y0))
+            cubic.closePath()
+        else:
+            cx, cy, rx, ry = values
+            cubic.moveTo((cx + rx, cy))
+            cubic.curveTo((cx + rx, cy + k * ry), (cx + k * rx, cy + ry), (cx, cy + ry))
+            cubic.curveTo((cx - k * rx, cy + ry), (cx - rx, cy + k * ry), (cx - rx, cy))
+            cubic.curveTo((cx - rx, cy - k * ry), (cx - k * rx, cy - ry), (cx, cy - ry))
+            cubic.curveTo((cx + k * rx, cy - ry), (cx + rx, cy - k * ry), (cx + rx, cy))
+            cubic.closePath()
+    return pen.glyph()
+
+
+def make_colr():
+    """
+    COLR with the foreground color (palette index 0xFFFF): U+E100 a COLRv0 glyph, a ring of the foreground over a
+    square of the palette; U+E101 a COLRv1 glyph, a square of a gradient from the palette to the foreground at 60%
+    under a ring of the palette.
+    """
+    glyph_order = [".notdef", "space", "colrv0", "colrv1", "square", "ring"]
+    cmap = {0x20: "space", 0xE100: "colrv0", 0xE101: "colrv1"}
+    square = _outline(("rect", (100, 0, 900, 800)))
+    outlines = {
+        "colrv0": square,
+        "colrv1": square,
+        "square": square,
+        # An ellipse with a hole: the reversed inner contour
+        "ring": _outline(("ellipse", (500, 400, 330, 330)), ("ellipse", (500, 400, -200, 200))),
+    }
+    fb = _font_builder("ColrForegroundTest", glyph_order, cmap, {"space": 500}, outlines)
+    foreground = 0xFFFF
+    fb.font["CPAL"] = buildCPAL([[(0.1, 0.55, 0.6, 1.0), (1.0, 0.8, 0.15, 1.0)]])
+    fb.font["COLR"] = buildCOLR(
+        {
+            "colrv0": [("square", 0), ("ring", foreground)],
+            "colrv1": {
+                "Format": 1,  # PaintColrLayers
+                "Layers": [
+                    {
+                        "Format": 10,  # PaintGlyph
+                        "Glyph": "square",
+                        "Paint": {
+                            "Format": 4,  # PaintLinearGradient
+                            "ColorLine": {
+                                "ColorStop": [
+                                    {"StopOffset": 0.0, "PaletteIndex": 0, "Alpha": 1.0},
+                                    {"StopOffset": 1.0, "PaletteIndex": foreground, "Alpha": 0.6},
+                                ],
+                            },
+                            "x0": 100,
+                            "y0": 0,
+                            "x1": 900,
+                            "y1": 0,
+                            "x2": 100,
+                            "y2": 800,
+                        },
+                    },
+                    {
+                        "Format": 10,  # PaintGlyph
+                        "Glyph": "ring",
+                        "Paint": {"Format": 2, "PaletteIndex": 1, "Alpha": 1.0},  # PaintSolid
+                    },
+                ],
+            },
+        },
+    )
+    _save(fb, "ColrForegroundTest.ttf")
+
+
 if __name__ == "__main__":
     make_sbix()
+    make_colr()

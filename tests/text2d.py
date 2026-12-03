@@ -36,6 +36,7 @@ _JAPANESE = (_FONT_DIR / "TsukimiRounded-Regular.ttf").as_posix()
 _EMOJI = (_FONT_DIR / "NotoColorEmoji-Subset.ttf").as_posix()
 _EMOJI_COLR = (_FONT_DIR / "NotoColorEmojiCOLRv1-Subset.ttf").as_posix()
 _SBIX = (_FONT_DIR / "SbixTest.ttf").as_posix()
+_COLR_FOREGROUND = (_FONT_DIR / "ColrForegroundTest.ttf").as_posix()
 
 _RED = (0.85, 0.2, 0.2, 1.0)
 _BLUE = (0.15, 0.3, 0.85, 1.0)
@@ -270,6 +271,37 @@ def text2d_emoji_sbix(cfg: ngl.SceneCfg):
     draws = [
         ngl.Text2D(font_faces=_fonts(_LATIN, _SBIX), halign="center", valign="center", fill=_color(_WHITE), **kwargs)
         for kwargs in texts
+    ]
+    return _canvas(cfg, *draws)
+
+
+@test_render(tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_emoji_colr_foreground(cfg: ngl.SceneCfg):
+    """Glyphs of layers (COLRv0, then COLRv1) painted with the foreground color, the fill paint next to a letter:
+    opaque, with an opacity, a gradient, and without fill"""
+    gradient = ngl.LinearGradientPaint(
+        start=(0, 0),
+        end=(1, 0),
+        stops=[ngl.ColorStop(position=0.0, color=_WHITE[:3]), ngl.ColorStop(position=1.0, color=_RED[:3])],
+    )
+    texts = [
+        dict(fill=_color(_RED)),
+        dict(fill=ngl.ColorPaint(color=_BLUE, opacity=0.5)),
+        dict(fill=gradient),
+        dict(stroke=ngl.Stroke2D(paint=_color(_WHITE), width=1)),
+    ]
+    draws = [
+        ngl.Text2D(
+            text="A\uE100\uE101",
+            font_faces=_fonts(_LATIN, _COLR_FOREGROUND),
+            font_size=36,
+            box=_tile_box(i),
+            halign="center",
+            valign="center",
+            **kwargs,
+        )
+        for i, kwargs in enumerate(texts)
     ]
     return _canvas(cfg, *draws)
 
