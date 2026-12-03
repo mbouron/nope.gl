@@ -680,6 +680,7 @@ foreach backend : backends
   tests_effect2d = [
     'passthrough',
     'uncropped',
+    'uncropped_detail',
     'opacity',
     'visible_false',
     'grayscale',
