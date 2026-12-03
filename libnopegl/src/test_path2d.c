@@ -748,6 +748,76 @@ static void test_boundary(void)
     CHECK(n == 0);
 }
 
+/* Area of the boundary of the stroke regions, the width 2 */
+static double stroke_region_area(const char *svg, enum path2d_cap cap, enum path2d_join join)
+{
+    struct path2d_stroke_element_darray e = {0};
+    stroke_svg(svg, cap, join, 4.f, &e);
+    struct path2d_boundary b = {0};
+    struct path2d_quad_darray dst = {0};
+    CHECK(ngli_path2d_stroke_add_regions(e.data, e.count, 1.f, 1e-4f, &b) == 0);
+    CHECK(ngli_path2d_boundary_get(&b, NGLI_PATH2D_BOUNDARY_OP_UNION, &dst) == 0);
+    CHECK(is_closed(&dst, 1e-4f));
+    const double area = fabs(quads_area(&dst));
+    ngli_darray_reset(&dst);
+    ngli_path2d_boundary_reset(&b);
+    ngli_darray_reset(&e);
+    return area;
+}
+
+/* Area of the boundary of the stroke regions inside the fill of the path, the width 2 */
+static double inside_stroke_region_area(const char *svg)
+{
+    struct path2d_stroke_element_darray e = {0};
+    stroke_svg(svg, NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_ROUND, 4.f, &e);
+    struct path2d_boundary b = {0};
+    struct path2d_quad_darray dst = {0};
+    CHECK(ngli_path2d_stroke_add_regions(e.data, e.count, 1.f, 1e-4f, &b) == 0);
+    add_svg_region(&b, svg, 1);
+    CHECK(ngli_path2d_boundary_get(&b, NGLI_PATH2D_BOUNDARY_OP_INTERSECT, &dst) == 0);
+    CHECK(is_closed(&dst, 1e-4f));
+    const double area = fabs(quads_area(&dst));
+    ngli_darray_reset(&dst);
+    ngli_path2d_boundary_reset(&b);
+    ngli_darray_reset(&e);
+    return area;
+}
+
+static void test_stroke_regions(void)
+{
+    const char *square = "M0 0 L10 0 L10 10 L0 10 Z";
+    CHECK_NEAR(stroke_region_area(square, NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_MITER), 80.0, 1e-3);
+    CHECK_NEAR(stroke_region_area(square, NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_BEVEL), 78.0, 1e-3);
+    CHECK_NEAR(stroke_region_area(square, NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_ROUND), 76.0 + PI, 1e-3);
+
+    /* Caps, and a U-turn bounding the stroke once */
+    CHECK_NEAR(stroke_region_area("M0 0 L10 0", NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_MITER), 20.0, 1e-3);
+    CHECK_NEAR(stroke_region_area("M0 0 L10 0", NGLI_PATH2D_CAP_SQUARE, NGLI_PATH2D_JOIN_MITER), 24.0, 1e-3);
+    CHECK_NEAR(stroke_region_area("M0 0 L10 0", NGLI_PATH2D_CAP_ROUND, NGLI_PATH2D_JOIN_MITER), 20.0 + PI, 1e-3);
+    CHECK_NEAR(stroke_region_area("M0 0 L10 0 L0 0", NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_MITER), 20.0, 1e-3);
+
+    /* Offsets of curves: a ring */
+    const char *circle = "M150 100 A50 50 0 0 1 50 100 A50 50 0 0 1 150 100 Z";
+    CHECK_NEAR(stroke_region_area(circle, NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_MITER), 200.0 * PI, 1e-2);
+
+    /* Turning tighter than the half width: the area the normals sweep, closed */
+    const double area = stroke_region_area("M0 0 Q10 0 0 1", NGLI_PATH2D_CAP_BUTT, NGLI_PATH2D_JOIN_MITER);
+    CHECK(area > 0.0);
+
+    /*
+     * A shape thinner than the stroke, all inside it: the parts of its
+     * outline tested on the normals separating the band pieces of their own
+     * curves
+     */
+    const char *stem = "M1.34 0 Q1.15 0 1.015 -0.12 Q0.88 -0.24 0.88 -0.41 L0.88 -6.6 L1.71 -6.6 L1.71 -0.41 "
+                       "Q1.71 -0.24 1.61 -0.12 Q1.51 0 1.34 0 Z";
+    struct path2d p;
+    ngli_path2d_init(&p);
+    CHECK(ngli_path2d_add_svg(&p, stem) == 0);
+    CHECK_NEAR(inside_stroke_region_area(stem), fill_area(&p, 1e-3f), 1e-3);
+    ngli_path2d_reset(&p);
+}
+
 static size_t count_moves(const struct path2d *p)
 {
     size_t n = 0;
@@ -1024,6 +1094,7 @@ int main(void)
     test_bounds_and_quads();
     test_stroke();
     test_boundary();
+    test_stroke_regions();
     test_trim();
     test_measure();
     test_dash();

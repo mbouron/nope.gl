@@ -117,4 +117,13 @@ NGLI_DECLARE_DARRAY_WITH_NAME(path2d_stroke_element_darray, struct path2d_stroke
 int ngli_path2d_stroke(const struct path2d *path, const struct path2d_stroke_params *params,
                        float tolerance, struct path2d_stroke_element_darray *dst);
 
+struct path2d_boundary;
+
+/*
+ * Add the regions of the stroke elements of half width hw to the first set
+ * of a boundary (path2d_boundary.h), their curves within tolerance
+ */
+int ngli_path2d_stroke_add_regions(const struct path2d_stroke_element *elements, size_t nb_elements, float hw,
+                                   float tolerance, struct path2d_boundary *dst);
+
 #endif
