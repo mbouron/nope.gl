@@ -612,22 +612,30 @@ cdef class _Node:
 
     def _eval_f32(self, double t):
         cdef float f32
-        ngl_anim_evaluate(self.ctx, &f32, t)
+        cdef int ret = ngl_anim_evaluate(self.ctx, &f32, t)
+        if ret < 0:
+            raise Exception("Failed to evaluate animation")
         return f32
 
     def _eval_vec2(self, double t):
         cdef float[2] vec
-        ngl_anim_evaluate(self.ctx, vec, t)
+        cdef int ret = ngl_anim_evaluate(self.ctx, vec, t)
+        if ret < 0:
+            raise Exception("Failed to evaluate animation")
         return (vec[0], vec[1])
 
     def _eval_vec3(self, double t):
         cdef float[3] vec
-        ngl_anim_evaluate(self.ctx, vec, t)
+        cdef int ret = ngl_anim_evaluate(self.ctx, vec, t)
+        if ret < 0:
+            raise Exception("Failed to evaluate animation")
         return (vec[0], vec[1], vec[2])
 
     def _eval_vec4(self, double t):
         cdef float[4] vec
-        ngl_anim_evaluate(self.ctx, vec, t)
+        cdef int ret = ngl_anim_evaluate(self.ctx, vec, t)
+        if ret < 0:
+            raise Exception("Failed to evaluate animation")
         return (vec[0], vec[1], vec[2], vec[3])
 
     def _param_add_f64s(self, const char *key, size_t nb_f64s, f64s):

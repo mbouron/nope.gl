@@ -194,3 +194,16 @@ def py_bindings_scene_uninitialized():
         pass
     else:
         assert False, "a serialized scene without a node must fail"
+
+
+def py_bindings_evaluate_failure():
+    """Reject missing keyframes and quaternion evaluation as a matrix"""
+    no_keyframes = [cls() for cls in (ngl.AnimatedFloat, ngl.AnimatedVec2, ngl.AnimatedVec3, ngl.AnimatedVec4)]
+    quat_as_mat4 = ngl.AnimatedQuat(keyframes=[ngl.AnimKeyFrameQuat(0, (0, 0, 0, 1))], as_mat4=True)
+    for anim in (*no_keyframes, quat_as_mat4):
+        try:
+            anim.evaluate(0)
+        except Exception:
+            pass
+        else:
+            assert False, f"evaluating {anim} must fail"
