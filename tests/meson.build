@@ -758,6 +758,7 @@ foreach backend : backends
     'blur',
     'blurred',
     'blurred_speed',
+    'blurred_zoomed_out',
     'offscreen_canvas_density',
     'offscreen_canvas_isolates_transform',
   ]
