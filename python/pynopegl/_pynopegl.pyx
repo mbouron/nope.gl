@@ -74,6 +74,7 @@ cdef extern from "nopegl/nopegl.h":
     int ngl_node_param_insert_nodes(ngl_node *node, const char *key, size_t index, size_t nb_nodes, ngl_node **nodes)
     int ngl_node_param_remove_nodes(ngl_node *node, const char *key, size_t nb_nodes, ngl_node **nodes)
     int ngl_node_param_add_f64s(ngl_node *node, const char *key, size_t nb_f64s, double *f64s)
+    int ngl_node_param_add_u32s(ngl_node *node, const char *key, size_t nb_u32s, const uint32_t *u32s)
     int ngl_node_param_swap_elem(ngl_node *node, const char *key, size_t from_, size_t to)
     int ngl_node_param_move_elem(ngl_node *node, const char *key, size_t from_, size_t to)
     int ngl_node_param_set_bool(ngl_node *node, const char *key, int value)
@@ -662,6 +663,19 @@ cdef class _Node:
             f64s_c[i] = f64
         ret = ngl_node_param_add_f64s(self.ctx, key, nb_f64s, f64s_c)
         free(f64s_c)
+        return ret
+
+    def _param_add_u32s(self, const char *key, size_t nb_u32s, u32s):
+        u32s_c = <uint32_t *>calloc(nb_u32s, sizeof(uint32_t))
+        if u32s_c is NULL:
+            raise MemoryError()
+        cdef size_t i
+        try:
+            for i, u32 in enumerate(u32s):
+                u32s_c[i] = u32
+            ret = ngl_node_param_add_u32s(self.ctx, key, nb_u32s, u32s_c)
+        finally:
+            free(u32s_c)
         return ret
 
     def _param_swap_elem(self, const char *key, from_, to):

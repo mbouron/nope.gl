@@ -260,6 +260,13 @@ class Node(_Node):
             raise Exception(f"add_{param_name}() takes elements as positional arguments, not list")
         return self._param_add_f64s(param_name, len(f64s), f64s)
 
+    def _add_u32s(self, param_name, *u32s):
+        if not u32s:
+            return 0
+        if hasattr(u32s[0], "__iter__"):
+            raise Exception(f"add_{param_name}() takes elements as positional arguments, not list")
+        return self._param_add_u32s(param_name, len(u32s), u32s)
+
     def _update_dict(self, param_name, arg, **kwargs):
         data_dict = {}
         if arg is not None:

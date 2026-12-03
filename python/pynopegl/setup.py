@@ -80,6 +80,7 @@ class _WrapperGenerator:
         select="str",
         str="str",
         u32="int",
+        u32_list="Sequence[int]",
         uvec2="Tuple[int, int]",
         uvec3="Tuple[int, int, int]",
         uvec4="Tuple[int, int, int, int]",
@@ -159,6 +160,8 @@ class _WrapperGenerator:
             return f'self._add_nodes("{param_name}", *{param_name})'
         if param_type == "f64_list":
             return f'self._add_f64s("{param_name}", *{param_name})'
+        if param_type == "u32_list":
+            return f'self._add_u32s("{param_name}", *{param_name})'
         if param_type == "node_dict":
             if has_kwargs:
                 return f'self._update_dict("{param_name}", {param_name}, **kwargs)'
@@ -182,6 +185,8 @@ class _WrapperGenerator:
             return f"add_{param_name}(self, *{param_name}: {inner_type})"
         if param_type == "f64_list":
             return f"add_{param_name}(self, *{param_name}: float)"
+        if param_type == "u32_list":
+            return f"add_{param_name}(self, *{param_name}: int)"
         if param_type == "node_dict":
             return (
                 f"update_{param_name}(self, {param_name}: Optional[{type_}] = None, **kwargs: Optional[{inner_type}])"
