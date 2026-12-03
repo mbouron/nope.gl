@@ -35,6 +35,7 @@ _ARABIC = (_FONT_DIR / "Cairo-SemiBold.ttf").as_posix()
 _JAPANESE = (_FONT_DIR / "TsukimiRounded-Regular.ttf").as_posix()
 _EMOJI = (_FONT_DIR / "NotoColorEmoji-Subset.ttf").as_posix()
 _EMOJI_COLR = (_FONT_DIR / "NotoColorEmojiCOLRv1-Subset.ttf").as_posix()
+_SBIX = (_FONT_DIR / "SbixTest.ttf").as_posix()
 
 _RED = (0.85, 0.2, 0.2, 1.0)
 _BLUE = (0.15, 0.3, 0.85, 1.0)
@@ -253,6 +254,24 @@ def text2d_emoji(cfg: ngl.SceneCfg):
 def text2d_emoji_colr(cfg: ngl.SceneCfg):
     """Color emoji of a font of layers (COLRv1)"""
     return _emoji_canvas(cfg, _EMOJI_COLR)
+
+
+@test_render(tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_emoji_sbix(cfg: ngl.SceneCfg):
+    """Color glyphs of an sbix font: an image, its mirror image ('flip') and its duplicate ('dupe') at the size of their
+    strike, an image right of its origin and below the baseline, then all of them smaller"""
+    stroke = ngl.Stroke2D(paint=_color(_BLUE), width=1)
+    texts = [
+        dict(text="\uE000\uE001\uE002", font_size=64, box=(0, 8, W, 72)),
+        dict(text="x\uE003x", font_size=64, box=(0, 88, W, 80), stroke=stroke),
+        dict(text="\uE000\uE001\uE002 x\uE003x", font_size=24, box=(0, 184, W, 64)),
+    ]
+    draws = [
+        ngl.Text2D(font_faces=_fonts(_LATIN, _SBIX), halign="center", valign="center", fill=_color(_WHITE), **kwargs)
+        for kwargs in texts
+    ]
+    return _canvas(cfg, *draws)
 
 
 def _anim_f(*keyframes):

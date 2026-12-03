@@ -632,6 +632,7 @@ foreach backend : backends
     'transform_clip',
     'emoji',
     'emoji_colr',
+    'emoji_sbix',
     'effect_targets',
     'effect_timing',
     'effect_line_height',

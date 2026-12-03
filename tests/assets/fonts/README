@@ -17,3 +17,9 @@ Fonts (https://github.com/google/fonts/tree/main/ofl/notocoloremoji, Open Font
 License), reduced the same way, without its SVG table:
 
     pyftsubset NotoColorEmoji-Regular.ttf --layout-features='*' --drop-tables+=SVG --unicodes=<the same>
+
+SbixTest.ttf is made for the tests, from images drawn by make_test_fonts.py
+(fontTools and Pillow): an sbix font with an image, its mirror image ('flip'),
+its duplicate ('dupe') and an image offset below the baseline.
+
+    python make_test_fonts.py
