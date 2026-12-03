@@ -4202,6 +4202,12 @@
           "desc": "seconds the start time of the parts takes after each word, word_delay past the end of the list"
         },
         {
+          "name": "part_starts",
+          "type": "f64_list",
+          "flags": ["live"],
+          "desc": "start times of the parts in seconds after start, in the order of the text, in place of the times the delays give them; the parts past the end of the list take their delays"
+        },
+        {
           "name": "shuffle",
           "type": "select",
           "default": "none",

@@ -101,6 +101,7 @@ struct text2deffect_opts {
     double word_delay;
     double line_delay;
     struct ngli_f64_darray word_delays;
+    struct ngli_f64_darray part_starts;
     int32_t shuffle;
     uint32_t shuffle_seed;
     struct ngl_node *opacity_node;
@@ -200,6 +201,15 @@ static const struct node_param text2deffect_params[] = {
         .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
         .desc   = NGLI_DOCSTRING("seconds the start time of the parts takes after each word, "
                                  "word_delay past the end of the list"),
+    },
+    {
+        .key    = "part_starts",
+        .type   = NGLI_PARAM_TYPE_F64LIST,
+        .offset = OFFSET(part_starts),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc   = NGLI_DOCSTRING("start times of the parts in seconds after start, in the order of the text, in "
+                                 "place of the times the delays give them; the parts past the end of the list "
+                                 "take their delays"),
     },
     {
         .key       = "shuffle",
@@ -631,9 +641,9 @@ static int shuffle_starts(const struct text2deffect_opts *o, const struct part_i
 
 /*
  * Parts of the layout of a text at box (x, y, width, height). Each part
- * starts once the parts before it take their delays: a character delay for
- * each character, a word delay for each word, and a line delay for each line
- * before its first character.
+ * starts at its time in part_starts, or once the parts before it take their
+ * delays: a character delay for each character, a word delay for each word,
+ * and a line delay for each line before its first character.
  */
 int ngli_text2deffect_get_parts(const struct ngl_node *node, const struct text2d_layout *layout,
                                 const float *box, struct text2d_parts *dst)
@@ -708,10 +718,10 @@ int ngli_text2deffect_get_parts(const struct ngl_node *node, const struct text2d
         const size_t words_before = get_rank(&words, info->first_word);
         for (; nb_words < words_before; nb_words++)
             word_delays += nb_words < o->word_delays.count ? o->word_delays.data[nb_words] : o->word_delay;
-        part->start = o->start
-                    + (double)get_rank(&chars, info->first_char) * o->char_delay
-                    + word_delays
-                    + (double)info->line * o->line_delay;
+        const double delays = (double)get_rank(&chars, info->first_char) * o->char_delay
+                            + word_delays
+                            + (double)info->line * o->line_delay;
+        part->start = o->start + (i < o->part_starts.count ? o->part_starts.data[i] : delays);
     }
 
     if (o->shuffle != SHUFFLE_NONE && (ret = shuffle_starts(o, &infos, dst)) < 0)

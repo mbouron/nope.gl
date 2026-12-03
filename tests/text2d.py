@@ -852,3 +852,76 @@ def _get_effect_colors_live_function():
 
 
 text2d_effect_colors_live = _get_effect_colors_live_function()
+
+
+def _appear(**kwargs):
+    return ngl.Text2DEffect(
+        opacity=_anim_f((0, 0, "linear"), (0.15, 1, "linear")),
+        translate=_anim_v2((0, (0, 0.5), "linear"), (0.15, (0, 0), "quadratic_out")),
+        translate_unit="part",
+        **kwargs,
+    )
+
+
+@test_render(keyframes=(0.1, 0.3, 0.5, 0.8), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_effect_part_starts(cfg: ngl.SceneCfg):
+    """Explicit start times: letters from the center outwards, the first two words listed and the others
+    delayed, listed times shuffled"""
+    nb_chars = len("outwards")
+    center = (nb_chars - 1) / 2
+    outwards = [0.6 * ((i - center) / center) ** 2 for i in range(nb_chars)]
+    texts = [
+        dict(text="outwards", effects=[_appear(target="char", part_starts=outwards)]),
+        dict(text="one two three four", effects=[_appear(target="word", part_starts=[0.6, 0], word_delay=0.2)]),
+        dict(
+            text="shuffled",
+            effects=[_appear(target="char", part_starts=[i * 0.08 for i in range(8)], shuffle="text", shuffle_seed=3)],
+        ),
+    ]
+    draws = [
+        ngl.Text2D(font_faces=_fonts(_LATIN), font_size=26, box=(8, 8 + i * 84, 240, 72), halign="center",
+                   valign="center", fill=_color(_WHITE), **kwargs)
+        for i, kwargs in enumerate(texts)
+    ]
+    return _canvas(cfg, *draws, duration=1.0)
+
+
+def _get_effect_part_starts_live_function():
+    effect = ngl.Text2DEffect(target="word", word_delay=0.3, opacity=_anim_f((0, 0, "linear"), (0.01, 1, "linear")))
+    text = ngl.Text2D(
+        text="one two three",
+        font_faces=_fonts(_LATIN),
+        font_size=30,
+        box=(8, 8, 240, 240),
+        halign="center",
+        valign="center",
+        fill=_color(_WHITE),
+        effects=[effect],
+    )
+
+    def change(t_id: int):
+        if t_id == 1:
+            effect.add_part_starts(0.5)
+        elif t_id == 2:
+            effect.add_part_starts(0.1, 0)
+        elif t_id == 3:
+            effect._param_swap_elem("part_starts", 0, 2)
+
+    @test_render(
+        keyframes=(0.4, 0.4, 0.4, 0.4),
+        keyframes_callback=change,
+        exercise_serialization=False,
+        tolerance=1,
+        diff_threshold=0.003,
+    )
+    @ngl.scene(width=W, height=H)
+    def text2d_effect_part_starts_live(cfg: ngl.SceneCfg):
+        """Start times added and swapped live: the delays, the first word started later, all the words
+        listed, the first and last times exchanged"""
+        return _canvas(cfg, text)
+
+    return text2d_effect_part_starts_live
+
+
+text2d_effect_part_starts_live = _get_effect_part_starts_live_function()

@@ -651,6 +651,8 @@ foreach backend : backends
     'effect_colors_background',
     'effect_colors_foreground',
     'effect_colors_live',
+    'effect_part_starts',
+    'effect_part_starts_live',
   ]
 
   tests_drawrect2d = [
