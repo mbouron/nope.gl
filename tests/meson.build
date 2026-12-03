@@ -663,6 +663,7 @@ foreach backend : backends
     'trim',
     'dash',
     'morph',
+    'fill',
   ]
 
   tests_drawrect2d = [

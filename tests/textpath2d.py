@@ -37,6 +37,8 @@ _RED = (0.85, 0.2, 0.2, 1.0)
 _GREEN = (0.2, 0.7, 0.3, 1.0)
 _BLUE = (0.15, 0.3, 0.85, 1.0)
 _WHITE = (1.0, 1.0, 1.0, 1.0)
+_BLACK = (0.0, 0.0, 0.0, 1.0)
+_PANGRAM = "The quick brown fox jumps over the lazy dog"
 
 
 def _color(color):
@@ -176,4 +178,63 @@ def textpath2d_morph(cfg: ngl.SceneCfg):
         ngl.DrawPath2D(path=ngl.PathMorph2D(path0=small, path1=large, ratio=ratio), fill=_color(_RED)),
         ngl.DrawPath2D(path=ngl.PathMorph2D(path0=one, path1=two, ratio=ratio), fill=_color(_GREEN)),
     ]
+    return _canvas(cfg, *draws)
+
+
+@test_render(keyframes=(0.0, 0.5, 1.0), tolerance=1)
+@ngl.scene(width=W, height=H)
+def textpath2d_fill(cfg: ngl.SceneCfg):
+    """A DrawPath2D fill of a TextPath2D overlays the Text2D of the same parameters pixel for pixel. The top
+    tiles show the path fills; the bottom tiles hold the 8-bit differences of the Text2D and path coverages,
+    red where the Text2D covers more, green where the path does: they must stay black. The glyphs do not
+    overlap (a path fills their union, Text2D blends them) and the boxes start off the pixel grid."""
+
+    def layouts():
+        """Fresh nodes for each draw: draw nodes do not share their animations"""
+        return [
+            dict(
+                text=_PANGRAM,
+                font_faces=_fonts(_LATIN),
+                font_size=_anim_f((0, 15), (1, 19)),
+                letter_spacing=_anim_f((0, 0), (1, 1.5)),
+                letter_spacing_mode="after",
+                halign="justify",
+                max_lines=4,
+                ellipsis=True,
+            ),
+            dict(
+                text="Hi こんにちは\nfallback 123",
+                font_faces=_fonts(_LATIN, _JAPANESE),
+                font_size=17,
+                letter_spacing=1.5,
+                word_spacing=_anim_f((0, 0), (1, 8)),
+                line_height=1.3,
+                halign="center",
+                valign="center",
+            ),
+        ]
+
+    def box(index):
+        x, y, w, h = _tile_box(index)
+        return (x + 0.31, y + 0.37, w, h)
+
+    draws = [
+        ngl.DrawPath2D(path=ngl.TextPath2D(box=box(i), **layout), fill=_color(_WHITE))
+        for i, layout in enumerate(layouts())
+    ]
+
+    # Differences on a black background: the coverages of each node added in its channel, then the coverages
+    # of the other one subtracted from it
+    draws.append(ngl.DrawRect2D(rect=(0, TILE, W, TILE), fill=_color(_BLACK)))
+    for i in range(2):
+        diff_box = box(2 + i)
+        red, green = _color((1, 0, 0, 1)), _color((0, 1, 0, 1))
+        draws += [
+            ngl.Text2D(box=diff_box, fill=red, blend_mode="add", **layouts()[i]),
+            ngl.DrawPath2D(path=ngl.TextPath2D(box=diff_box, **layouts()[i]), fill=green, blend_mode="add"),
+            ngl.DrawPath2D(path=ngl.TextPath2D(box=diff_box, **layouts()[i]), fill=red, blend_mode="subtract"),
+            ngl.Text2D(box=diff_box, fill=green, blend_mode="subtract", **layouts()[i]),
+        ]
+    # The subtractions also lowered the alpha
+    draws.append(ngl.DrawRect2D(rect=(0, TILE, W, TILE), fill=_color(_BLACK), blend_mode="add"))
     return _canvas(cfg, *draws)
