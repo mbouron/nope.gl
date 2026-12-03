@@ -370,6 +370,7 @@ foreach backend : backends
     'no_param',
     'nodes',
     'rational',
+    'u32s',
     'wrong_param',
     'scene_uninitialized',
     'evaluate_failure',
@@ -653,6 +654,8 @@ foreach backend : backends
     'effect_colors_live',
     'effect_part_starts',
     'effect_part_starts_live',
+    'effect_parts',
+    'effect_parts_live',
   ]
 
   tests_drawrect2d = [

@@ -112,6 +112,20 @@ def py_bindings_f64s():
     assert kf.add_easing_args(-0.4, 10.2, 7.3) == 0
 
 
+def py_bindings_u32s():
+    effect = ngl.Text2DEffect(parts=[3, 0])
+    assert effect.add_parts(7, 1) == 0
+    assert effect._param_swap_elem("parts", 0, 3) == 0
+    assert effect._param_move_elem("parts", 3, 1) == 0
+    assert effect._param_swap_elem("parts", 0, 4) != 0
+    try:
+        effect.add_parts(-1)
+    except OverflowError:
+        pass
+    else:
+        assert False
+
+
 def py_bindings_flags():
     draw = ngl.DrawColor()
     assert draw.set_color_write_mask("r+g+b+a") == 0

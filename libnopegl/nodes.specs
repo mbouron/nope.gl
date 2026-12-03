@@ -4166,6 +4166,12 @@
           "desc": "parts of the text the effect animates each on its own"
         },
         {
+          "name": "parts",
+          "type": "u32_list",
+          "flags": ["live"],
+          "desc": "indices of the parts the effect applies to, in the order of the text, all of them when empty; the parts take their start times among all the parts, and the indices past the last part select nothing"
+        },
+        {
           "name": "start",
           "type": "f64",
           "default": 0.000000,

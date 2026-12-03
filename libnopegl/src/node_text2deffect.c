@@ -29,6 +29,7 @@
 #include "math_utils.h"
 #include "node_animated.h"
 #include "node_text2deffect.h"
+#include "libnopeutil/memory.h"
 #include "utils/prng.h"
 #include "libnopeutil/utils.h"
 
@@ -95,6 +96,7 @@ static const struct param_choices unit_choices = {
 struct text2deffect_opts {
     int32_t layer;
     int32_t target;
+    struct ngli_u32_darray parts;
     double start;
     double end;
     double char_delay;
@@ -156,6 +158,15 @@ static const struct node_param text2deffect_params[] = {
         .choices   = &target_choices,
         .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
         .desc      = NGLI_DOCSTRING("parts of the text the effect animates each on its own"),
+    },
+    {
+        .key    = "parts",
+        .type   = NGLI_PARAM_TYPE_U32LIST,
+        .offset = OFFSET(parts),
+        .flags  = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
+        .desc   = NGLI_DOCSTRING("indices of the parts the effect applies to, in the order of the text, all "
+                                 "of them when empty; the parts take their start times among all the parts, "
+                                 "and the indices past the last part select nothing"),
     },
     {
         .key    = "start",
@@ -643,7 +654,8 @@ static int shuffle_starts(const struct text2deffect_opts *o, const struct part_i
  * Parts of the layout of a text at box (x, y, width, height). Each part
  * starts at its time in part_starts, or once the parts before it take their
  * delays: a character delay for each character, a word delay for each word,
- * and a line delay for each line before its first character.
+ * and a line delay for each line before its first character. The glyphs of
+ * the parts out of the selection are in none.
  */
 int ngli_text2deffect_get_parts(const struct ngl_node *node, const struct text2d_layout *layout,
                                 const float *box, struct text2d_parts *dst)
@@ -652,6 +664,7 @@ int ngli_text2deffect_get_parts(const struct ngl_node *node, const struct text2d
     const key_func part_key = get_part_key_func(o->target);
     struct u64_darray chars = {0}, words = {0}, parts = {0};
     struct part_info_darray infos = {0};
+    uint8_t *selected = NULL;
     int ret;
 
     ngli_darray_clear(&dst->parts);
@@ -727,7 +740,25 @@ int ngli_text2deffect_get_parts(const struct ngl_node *node, const struct text2d
     if (o->shuffle != SHUFFLE_NONE && (ret = shuffle_starts(o, &infos, dst)) < 0)
         goto end;
 
+    if (o->parts.count && dst->parts.count) {
+        selected = ngli_calloc(dst->parts.count, sizeof(*selected));
+        if (!selected) {
+            ret = NGL_ERROR_MEMORY;
+            goto end;
+        }
+        for (size_t i = 0; i < o->parts.count; i++) {
+            if (o->parts.data[i] < dst->parts.count)
+                selected[o->parts.data[i]] = 1;
+        }
+        for (size_t i = 0; i < dst->glyph_parts.count; i++) {
+            const uint32_t part = dst->glyph_parts.data[i];
+            if (part != NGLI_TEXT2D_NO_PART && !selected[part])
+                dst->glyph_parts.data[i] = NGLI_TEXT2D_NO_PART;
+        }
+    }
+
 end:
+    ngli_free(selected);
     ngli_darray_reset(&chars);
     ngli_darray_reset(&words);
     ngli_darray_reset(&parts);

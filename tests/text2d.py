@@ -925,3 +925,87 @@ def _get_effect_part_starts_live_function():
 
 
 text2d_effect_part_starts_live = _get_effect_part_starts_live_function()
+
+
+@test_render(keyframes=(0.1, 0.3, 0.5, 1.0), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_effect_parts(cfg: ngl.SceneCfg):
+    """Selected parts: even and odd lines sliding in from opposite sides, highlighted words fading in at their
+    times among all the words, every other word pill recolored, selected letters shuffled with an index past
+    the last one"""
+    yellow = (0.95, 0.8, 0.1)
+
+    def slide(x, parts):
+        translate = _anim_v2((0, (x, 0), "linear"), (0.3, (0, 0), "quadratic_out"))
+        return ngl.Text2DEffect(target="line", parts=parts, line_delay=0.15, translate=translate)
+
+    highlight = ngl.Text2DEffect(
+        target="word",
+        parts=[1, 3],
+        word_delay=0.2,
+        fill_color=yellow,
+        fill_color_mix=1,
+        opacity=_anim_f((0, 0, "linear"), (0.15, 1, "linear")),
+    )
+    pills = ngl.Text2DEffect(
+        layer="background",
+        target="word",
+        parts=[0, 2],
+        word_delay=0.2,
+        fill_color=yellow,
+        fill_color_mix=_anim_f((0, 0, "linear"), (0.2, 1, "linear")),
+    )
+    letters = _appear(target="char", parts=[0, 2, 4, 6, 99], char_delay=0.1, shuffle="text", shuffle_seed=3)
+    texts = [
+        dict(text="one\ntwo\nthree\nfour", effects=[slide(-30, [0, 2]), slide(30, [1, 3])]),
+        dict(text="the quick brown fox", effects=[highlight]),
+        dict(text="pills one two three", background=_color(_BLUE), background_target="word",
+             background_padding=(3, 1, 3, 1), background_corner_radius=6, effects=[pills]),
+        dict(text="shuffled", font_size=24, effects=[letters]),
+    ]
+    draws = [
+        ngl.Text2D(font_faces=_fonts(_LATIN), box=_tile_box(i), halign="center", valign="center",
+                   fill=_color(_WHITE), **{"font_size": 18, **kwargs})
+        for i, kwargs in enumerate(texts)
+    ]
+    return _canvas(cfg, *draws, duration=1.0)
+
+
+def _get_effect_parts_live_function():
+    effect = ngl.Text2DEffect(target="word", fill_color=(0.95, 0.3, 0.2), fill_color_mix=1)
+    text = ngl.Text2D(
+        text="one two three",
+        font_faces=_fonts(_LATIN),
+        font_size=30,
+        box=(8, 8, 240, 240),
+        halign="center",
+        valign="center",
+        fill=_color(_WHITE),
+        effects=[effect],
+    )
+
+    def change(t_id: int):
+        if t_id == 1:
+            effect.add_parts(2)
+        elif t_id == 2:
+            effect.add_parts(0, 9)
+        elif t_id == 3:
+            effect.set_target("char")
+
+    @test_render(
+        keyframes=(0, 0, 0, 0),
+        keyframes_callback=change,
+        exercise_serialization=False,
+        tolerance=1,
+        diff_threshold=0.003,
+    )
+    @ngl.scene(width=W, height=H)
+    def text2d_effect_parts_live(cfg: ngl.SceneCfg):
+        """Selection changed live: all the words, the last word, the first and last words with an index past
+        the last word, the same indices as characters"""
+        return _canvas(cfg, text)
+
+    return text2d_effect_parts_live
+
+
+text2d_effect_parts_live = _get_effect_parts_live_function()
