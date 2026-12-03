@@ -395,9 +395,10 @@ const struct param_choices ngli_colorconv_colorspace_choices = {
     }
 };
 
+/* sRGB transfer functions: https://registry.color.org/rgb-registry/srgb */
 static inline float linear2srgb(float x)
 {
-    return x < 0.0031308f ? x * 12.92f : powf(1.055f * x, 1.f/2.4f) - 0.055f;
+    return x < 0.0031308f ? x * 12.92f : 1.055f * powf(x, 1.f/2.4f) - 0.055f;
 }
 
 static inline float srgb2linear(float x)

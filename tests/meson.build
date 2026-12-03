@@ -164,6 +164,7 @@ foreach backend : backends
     'anim_srgb',
     'anim_hsl',
     'anim_hsv',
+    'anim_srgb_black_to_white',
     'negative_values_srgb',
     'static_srgb',
     'static_hsl',
