@@ -525,6 +525,25 @@ static int glcontext_probe_limits(struct glcontext *glcontext)
 
     GET(GL_MAX_DRAW_BUFFERS, &limits->max_draw_buffers);
 
+    /*
+     * Use dimensions supported by textures, renderbuffers and viewports.
+     * OpenGL ES 3.0 has no separate framebuffer size limits.
+     */
+    uint32_t max_renderbuffer_size;
+    GET(GL_MAX_RENDERBUFFER_SIZE, &max_renderbuffer_size);
+    GLint max_viewport_dims[2];
+    glcontext->funcs.GetIntegerv(GL_MAX_VIEWPORT_DIMS, max_viewport_dims);
+    const uint32_t max_attachment_size = NGPU_MIN(limits->max_texture_dimension_2d, max_renderbuffer_size);
+    limits->max_framebuffer_width = NGPU_MIN(max_attachment_size, (uint32_t)max_viewport_dims[0]);
+    limits->max_framebuffer_height = NGPU_MIN(max_attachment_size, (uint32_t)max_viewport_dims[1]);
+    if (glcontext->backend == NGPU_BACKEND_OPENGL || glcontext->version >= 310) {
+        uint32_t max_framebuffer_width, max_framebuffer_height;
+        GET(GL_MAX_FRAMEBUFFER_WIDTH, &max_framebuffer_width);
+        GET(GL_MAX_FRAMEBUFFER_HEIGHT, &max_framebuffer_height);
+        limits->max_framebuffer_width = NGPU_MIN(limits->max_framebuffer_width, max_framebuffer_width);
+        limits->max_framebuffer_height = NGPU_MIN(limits->max_framebuffer_height, max_framebuffer_height);
+    }
+
     return 0;
 }
 
