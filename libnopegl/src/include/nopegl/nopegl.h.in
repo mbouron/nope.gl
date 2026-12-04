@@ -1172,6 +1172,8 @@ struct ngl_config {
 #define NGL_CAP_MAX_COMPUTE_GROUP_SIZE_Y        NGLI_FOURCC('C','G','s','y')
 #define NGL_CAP_MAX_COMPUTE_GROUP_SIZE_Z        NGLI_FOURCC('C','G','s','z')
 #define NGL_CAP_MAX_COMPUTE_SHARED_MEMORY_SIZE  NGLI_FOURCC('C','S','M','s')
+#define NGL_CAP_MAX_FRAMEBUFFER_HEIGHT          NGLI_FOURCC('M','F','B','h')
+#define NGL_CAP_MAX_FRAMEBUFFER_WIDTH           NGLI_FOURCC('M','F','B','w')
 #define NGL_CAP_MAX_SAMPLES                     NGLI_FOURCC('M','S','A','A')
 #define NGL_CAP_MAX_TEXTURE_ARRAY_LAYERS        NGLI_FOURCC('M','T','A','L')
 #define NGL_CAP_MAX_TEXTURE_DIMENSION_1D        NGLI_FOURCC('M','T','D','1')
