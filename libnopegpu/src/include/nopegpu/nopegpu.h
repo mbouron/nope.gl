@@ -180,6 +180,8 @@ struct ngpu_limits {
     uint32_t max_texture_array_layers;
     uint32_t max_color_attachments;
     uint32_t max_draw_buffers;
+    uint32_t max_framebuffer_width;
+    uint32_t max_framebuffer_height;
 };
 
 /*

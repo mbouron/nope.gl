@@ -134,6 +134,10 @@ typedef void (NGPU_GL_APIENTRY *GLDEBUGPROC)(GLenum source, GLenum type, GLuint 
 # define GL_DYNAMIC_STORAGE_BIT                0x0100
 # define GL_CLIENT_STORAGE_BIT                 0x0200
 
+/* Framebuffer limits */
+# define GL_MAX_FRAMEBUFFER_WIDTH              0x9315
+# define GL_MAX_FRAMEBUFFER_HEIGHT             0x9316
+
 /* sRGB */
 # define GL_FRAMEBUFFER_SRGB                   0x8DB9
 # define GL_SR8                                0x8FBD
