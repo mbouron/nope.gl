@@ -23,6 +23,7 @@
 #include "libnopeutil/bits.h"
 #include "libnopeutil/utils.h"
 #include "texture.h"
+#include "utils/log.h"
 
 static void texture_freep(void **texturep)
 {
@@ -98,6 +99,17 @@ static uint64_t get_memory_size(const struct ngpu_texture_params *params)
 
 int ngpu_texture_init(struct ngpu_texture *s, const struct ngpu_texture_params *params)
 {
+    const uint32_t attachment_usage = NGPU_TEXTURE_USAGE_COLOR_ATTACHMENT_BIT |
+                                      NGPU_TEXTURE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT |
+                                      NGPU_TEXTURE_USAGE_TRANSIENT_ATTACHMENT_BIT;
+    const struct ngpu_limits *limits = &s->gpu_ctx->limits;
+    if ((params->usage & attachment_usage) &&
+        (params->width > limits->max_framebuffer_width || params->height > limits->max_framebuffer_height)) {
+        LOG(ERROR, "attachment dimensions (%ux%u) exceed GPU limits (%ux%u)",
+            params->width, params->height, limits->max_framebuffer_width, limits->max_framebuffer_height);
+        return NGPU_ERROR_GRAPHICS_LIMIT_EXCEEDED;
+    }
+
     const enum ngpu_import_type import_type = params->import_params.type;
     if (import_type == NGPU_IMPORT_TYPE_NONE) {
         ngpu_assert(NGPU_HAS_ALL_FLAGS(s->gpu_ctx->features, import_feature_map[import_type]));
