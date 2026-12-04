@@ -507,14 +507,15 @@ static int get_draw_bounds(const struct drawpath2d_priv *s, const struct ngl_ctx
 {
     if (!s->has_fill_glyph && !s->has_stroke_glyph)
         return 0;
-    const float margin = ngli_draw2d_get_units_per_pixel(ctx, modelview);
-    if (!(margin > 0.f))
+    float margin[2];
+    ngli_draw2d_get_units_per_pixel(ctx, modelview, margin);
+    if (!(margin[0] > 0.f))
         return 0;
     get_geometry_bounds(s, bounds);
-    bounds[0] -= margin;
-    bounds[1] -= margin;
-    bounds[2] += margin;
-    bounds[3] += margin;
+    bounds[0] -= margin[0];
+    bounds[1] -= margin[1];
+    bounds[2] += margin[0];
+    bounds[3] += margin[1];
     return 1;
 }
 

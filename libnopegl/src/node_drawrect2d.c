@@ -40,8 +40,7 @@
 
 struct drawrect2d_vert_data {
     float margin_uv[2];
-    float margin_px;
-    float _pad;
+    float margin[2];
 };
 
 struct drawrect2d_frag_data {
@@ -54,7 +53,7 @@ struct drawrect2d_frag_data {
 
 static const struct ngpu_block_field vert_fields[] = {
     {.name = "ngli_margin_uv", .type = NGPU_TYPE_VEC2},
-    {.name = "ngli_margin_px", .type = NGPU_TYPE_F32},
+    {.name = "ngli_margin",    .type = NGPU_TYPE_VEC2},
 };
 
 static const struct ngpu_block_field frag_fields[] = {
@@ -335,10 +334,18 @@ static int drawrect2d_update(struct ngl_node *node, double t)
     return 0;
 }
 
-/* Margin added around the rect: the outside part of the stroke, the reach of the blur and the AA fringe */
-static float get_margin(const struct drawrect2d_priv *s)
+/*
+ * Margin added around the rect: the outside part of the stroke, the reach of
+ * the blur and the AA fringe, a pixel across each axis
+ */
+static void get_margin(const struct drawrect2d_priv *s, const struct ngl_ctx *ctx,
+                       const struct ngli_mat4 *modelview, float *dst)
 {
-    return ngli_stroke2d_get_outer_edge(s->stroke) + ceilf(3.f * s->blur) + 2.f;
+    float units_per_pixel[2];
+    ngli_draw2d_get_units_per_pixel(ctx, modelview, units_per_pixel);
+    const float margin = ngli_stroke2d_get_outer_edge(s->stroke) + ceilf(3.f * s->blur);
+    dst[0] = margin + units_per_pixel[0];
+    dst[1] = margin + units_per_pixel[1];
 }
 
 static void drawrect2d_pre_draw(struct ngl_node *node)
@@ -364,10 +371,11 @@ static void drawrect2d_pre_draw(struct ngl_node *node)
     node2d_info->transform_matrix = modelview_matrix;
 
     /* The screen AABB covers the rendered geometry, margin included */
-    const float margin_px = get_margin(s);
+    float margin[2];
+    get_margin(s, ctx, &modelview_matrix, margin);
     struct aabb expanded_aabb = node2d_info->aabb;
-    expanded_aabb.extent[0] += margin_px;
-    expanded_aabb.extent[1] += margin_px;
+    expanded_aabb.extent[0] += margin[0];
+    expanded_aabb.extent[1] += margin[1];
     node2d_info->screen_aabb = ngli_aabb_apply_transform(&expanded_aabb, modelview_matrix.m);
 }
 
@@ -395,13 +403,14 @@ static void drawrect2d_draw(struct ngl_node *node)
     node2d_info->screen_aabb = ngli_aabb_apply_transform(&node2d_info->aabb, modelview_matrix.m);
 
     /* Dilate the quad by the margin, keeping the SDF and paint coordinates aligned */
-    const float margin_px = get_margin(s);
+    float margin[2];
+    get_margin(s, ctx, &modelview_matrix, margin);
     const struct drawrect2d_vert_data vert_data = {
         .margin_uv = {
-            s->rect[2] > 0.f ? margin_px / s->rect[2] : 0.f,
-            s->rect[3] > 0.f ? margin_px / s->rect[3] : 0.f,
+            s->rect[2] > 0.f ? margin[0] / s->rect[2] : 0.f,
+            s->rect[3] > 0.f ? margin[1] / s->rect[3] : 0.f,
         },
-        .margin_px = margin_px,
+        .margin = {margin[0], margin[1]},
     };
 
     const struct stroke2d_info *stroke = s->stroke;

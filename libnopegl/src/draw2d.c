@@ -806,20 +806,17 @@ static int push_user_block(struct draw2d *s)
 }
 
 /*
- * The inverse of the smallest singular value of the linear part of the local
- * to framebuffer map; 0 if it is degenerate
+ * Away from an edge x = c, x changes by the norm of the row x of the inverse
+ * map, |M e_y| / |det M|, per pixel of distance to the edge (and y likewise)
  */
-float ngli_draw2d_get_units_per_pixel(const struct ngl_ctx *ctx, const struct ngli_mat4 *modelview)
+void ngli_draw2d_get_units_per_pixel(const struct ngl_ctx *ctx, const struct ngli_mat4 *modelview, float *dst)
 {
     const struct window_map window = compute_window_map(&ctx->projection_2d_matrix, modelview, &ctx->viewport);
-    const float *l = window.lin;
-    const float sum = l[0] * l[0] + l[1] * l[1] + l[2] * l[2] + l[3] * l[3];
-    const float det = l[0] * l[3] - l[2] * l[1];
-    const float disc = sqrtf(NGLI_MAX(sum * sum - 4.f * det * det, 0.f));
-    const float sigma_max = sqrtf((sum + disc) * .5f);
-    /* 1 / sigma_min = sigma_max / |det|: sqrt((sum - disc) / 2) cancels out on the squashed maps */
-    const float units = det != 0.f ? sigma_max / fabsf(det) : 0.f;
-    return isfinite(units) ? units : 0.f;
+    const float x = hypotf(window.inv[0], window.inv[2]);
+    const float y = hypotf(window.inv[1], window.inv[3]);
+    const int valid = x > 0.f && y > 0.f && isfinite(x) && isfinite(y);
+    dst[0] = valid ? x : 0.f;
+    dst[1] = valid ? y : 0.f;
 }
 
 /*

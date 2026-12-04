@@ -40,6 +40,17 @@ vec2 ngli_snap_vertex(vec2 local_pos)
 }
 
 /*
+ * Units per framebuffer pixel across each axis of a space m maps linearly into
+ * the local space: the norms of the rows of the inverse of its map to the
+ * framebuffer, as ngli_draw2d_get_units_per_pixel()
+ */
+vec2 ngli_units_per_pixel(mat2 m)
+{
+    mat2 inv = inverse(m) * mat2(ngli_window_inv.xy, ngli_window_inv.zw);
+    return vec2(length(vec2(inv[0][0], inv[1][0])), length(vec2(inv[0][1], inv[1][1])));
+}
+
+/*
  * Emit a vertex at local_pos, in the node's local space, with rect_uv its
  * normalized coordinates in the paint rectangle.
  */

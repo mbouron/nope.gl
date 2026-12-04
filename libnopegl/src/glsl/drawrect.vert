@@ -30,7 +30,7 @@ void ngli_vertex()
 {
     vec2 uvcoord = uvcoords[ngl_vertex_index];
     vec2 dir = sign(uvcoord - 0.5);
-    vec2 local_pos = ngli_paint_rect.xy + uvcoord * ngli_paint_rect.zw + dir * ngli_margin_px;
+    vec2 local_pos = ngli_paint_rect.xy + uvcoord * ngli_paint_rect.zw + dir * ngli_margin;
     /* Match the geometry dilation for both coverage and paint coordinates */
     ngli_emit_vertex(local_pos, uvcoord + dir * ngli_margin_uv);
 }

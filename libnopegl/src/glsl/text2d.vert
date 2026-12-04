@@ -35,11 +35,15 @@ void ngli_vertex()
      * glyph as it moves.
      */
     float size = ngli_glyph_origin.z;
-    float margin = (ngli_margin * ngli_glyph_part_offset.w + 3.0 * ngli_glyph_scalars.w) / size;
-    vec2 em = mix(ngli_glyph_rect.xy - margin, ngli_glyph_rect.zw + margin, corners[ngl_vertex_index]);
-    vec2 rest_pos = ngli_glyph_origin.xy + em * size;
     mat2 part_matrix = mat2(ngli_glyph_part_matrix);
     mat2 path_matrix = mat2(ngli_glyph_path.xy, -ngli_glyph_path.y, ngli_glyph_path.x);
+    /* The blur of the fragment shader spreads the pixel too (text2d_blur_sigma()) */
+    vec2 fringe = ngli_units_per_pixel(path_matrix * part_matrix);
+    float blur = ngli_glyph_scalars.w;
+    float sigma = blur > 0.0 ? sqrt(blur * blur + dot(fringe, fringe) / 24.0) : 0.0;
+    vec2 margin = (fringe + 3.0 * sigma) / size;
+    vec2 em = mix(ngli_glyph_rect.xy - margin, ngli_glyph_rect.zw + margin, corners[ngl_vertex_index]);
+    vec2 rest_pos = ngli_glyph_origin.xy + em * size;
     vec2 part_pos = part_matrix * rest_pos + ngli_glyph_part_offset.xy;
     vec2 local_pos = path_matrix * part_pos + ngli_glyph_path.zw;
     /* On the subpixel grid, unless the effects flatten the quad, drawing nothing */

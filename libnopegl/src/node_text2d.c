@@ -338,7 +338,7 @@ struct glyph_instance {
     int32_t fill_glyph[4];
     int32_t stroke_glyph[4];
     float part_matrix[4]; /* effects transform: position = matrix * position at rest + offset */
-    float part_offset[4]; /* offset, opacity, factor of the anti-aliasing fringe */
+    float part_offset[4]; /* offset, opacity, unused */
     float part_clip[4];   /* effects clip window: x0, y0, x1, y1 */
     float part_feather[4]; /* widths of its soft edges: left, top, right, bottom */
     float path[4];        /* placement on the path: position = rotation (cos, sin) * position + offset */
@@ -432,7 +432,7 @@ static const struct ngpu_pgcraft_texture textures[] = {
 struct background_instance {
     float rect[4];        /* x0, y0, x1, y1 at rest */
     float part_matrix[4]; /* effects transform: position = matrix * position at rest + offset */
-    float part_offset[4]; /* offset, opacity, factor of the anti-aliasing fringe */
+    float part_offset[4]; /* offset, opacity, unused */
     float part_clip[4];   /* effects clip window: x0, y0, x1, y1 */
     float part_feather[4]; /* widths of its soft edges: left, top, right, bottom */
     float part_fill[4];   /* effects color over the paint, premultiplied */
@@ -486,20 +486,11 @@ static const struct ngpu_block_field background_frag_fields[] = {
     {.name = "ngli_corner_radius", .type = NGPU_TYPE_F32},
 };
 
-struct text2d_vert_data {
-    float margin; /* local units per pixel: the anti-aliasing fringe */
-    float _pad[3];
-};
-
 struct text2d_frag_data {
     int32_t fill_visible;
     int32_t has_stroke;
     int32_t stroke_alignment;
     int32_t supersample;
-};
-
-static const struct ngpu_block_field vert_fields[] = {
-    {.name = "ngli_margin", .type = NGPU_TYPE_F32},
 };
 
 static const struct ngpu_block_field frag_fields[] = {
@@ -664,9 +655,6 @@ static int text2d_init(struct ngl_node *node)
         .topology                 = NGPU_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
         .vert_base                = text2d_vert,
         .frag_base                = text2d_frag,
-        .vert_fields              = vert_fields,
-        .nb_vert_fields           = NGLI_ARRAY_SIZE(vert_fields),
-        .vert_data_size           = sizeof(struct text2d_vert_data),
         .frag_fields              = frag_fields,
         .nb_frag_fields           = NGLI_ARRAY_SIZE(frag_fields),
         .frag_data_size           = sizeof(struct text2d_frag_data),
@@ -689,9 +677,6 @@ static int text2d_init(struct ngl_node *node)
         .topology                 = NGPU_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
         .vert_base                = text2d_background_vert,
         .frag_base                = text2d_background_frag,
-        .vert_fields              = vert_fields,
-        .nb_vert_fields           = NGLI_ARRAY_SIZE(vert_fields),
-        .vert_data_size           = sizeof(struct text2d_vert_data),
         .frag_fields              = background_frag_fields,
         .nb_frag_fields           = NGLI_ARRAY_SIZE(background_frag_fields),
         .frag_data_size           = sizeof(struct text2d_background_frag_data),
@@ -1130,7 +1115,6 @@ static int set_part_state(float *matrix, float *offset, float *clip, float *feat
     offset[0] = state->offset[0];
     offset[1] = state->offset[1];
     offset[2] = state->opacity;
-    offset[3] = 1.f / min_scale; /* the fringe stays a pixel wide on the shrunk instances */
     memcpy(clip, state->clip, 4 * sizeof(*clip));
     memcpy(feather, state->feather, 4 * sizeof(*feather));
     *blur = state->blur;
@@ -1297,15 +1281,15 @@ static int get_path_placement(const struct text2d_priv *s, const struct path_ref
 }
 
 /* Grow bounds by the quad of a glyph instance, its margin in em included, as the vertex shader places it */
-static void grow_glyph_bounds(float *bounds, const struct glyph_instance *instance, float em_margin)
+static void grow_glyph_bounds(float *bounds, const struct glyph_instance *instance, const float *em_margin)
 {
     const float *origin = instance->origin;
     const float *m = instance->part_matrix;
     const float *offset = instance->part_offset;
     const float *path = instance->path;
     for (int j = 0; j < 4; j++) {
-        const float em_x = j & 1 ? instance->rect[2] + em_margin : instance->rect[0] - em_margin;
-        const float em_y = j & 2 ? instance->rect[3] + em_margin : instance->rect[1] - em_margin;
+        const float em_x = j & 1 ? instance->rect[2] + em_margin[0] : instance->rect[0] - em_margin[0];
+        const float em_y = j & 2 ? instance->rect[3] + em_margin[1] : instance->rect[1] - em_margin[1];
         const float x = origin[0] + em_x * origin[2];
         const float y = origin[1] + em_y * origin[2];
         const float px = m[0] * x + m[2] * y + offset[0];
@@ -1329,7 +1313,7 @@ static void build_path_bounds(struct text2d_priv *s)
         struct glyph_instance instance = s->glyph_instances.data[i];
         const struct path_ref *ref = &s->path_refs.data[s->instance_glyphs.data[i]];
         if (get_path_placement(s, ref, ref->pos, instance.path))
-            grow_glyph_bounds(b, &instance, 0.f);
+            grow_glyph_bounds(b, &instance, (const float[]){0.f, 0.f});
     }
     if (b[0] > b[2])
         memset(b, 0, sizeof(s->path_bounds));
@@ -1747,6 +1731,43 @@ static void compute_modelview(struct ngl_node *node, struct ngli_mat4 *modelview
     ngli_mat4_mul(modelview->m, node->ctx->transform_2d_matrix.m, trs_matrix.m);
 }
 
+/*
+ * Local units per pixel across the axes of an instance at rest, moved by its
+ * effects matrix and rotated (cos, sin) onto the path
+ */
+static void get_rest_units_per_pixel(const struct ngl_ctx *ctx, const struct ngli_mat4 *modelview,
+                                     const float *part_matrix, const float *rotation, float *dst)
+{
+    const float *m = part_matrix;
+    const float c = rotation[0];
+    const float sn = rotation[1];
+    const struct ngli_mat4 placement = {{
+        c * m[0] - sn * m[1], sn * m[0] + c * m[1], 0.f, 0.f,
+        c * m[2] - sn * m[3], sn * m[2] + c * m[3], 0.f, 0.f,
+        0.f, 0.f, 1.f, 0.f,
+        0.f, 0.f, 0.f, 1.f,
+    }};
+    struct ngli_mat4 rest_modelview;
+    ngli_mat4_mul(rest_modelview.m, modelview->m, placement.m);
+    ngli_draw2d_get_units_per_pixel(ctx, &rest_modelview, dst);
+}
+
+/*
+ * Margin of a glyph quad in em, as text2d.vert grows it: a pixel and the reach
+ * of the blur of the fragment shader, which blurs the pixel with the glyph
+ */
+static void get_glyph_margin(const struct ngl_ctx *ctx, const struct ngli_mat4 *modelview,
+                             const struct glyph_instance *instance, float *dst)
+{
+    float fringe[2];
+    get_rest_units_per_pixel(ctx, modelview, instance->part_matrix, instance->path, fringe);
+    const float blur = instance->part_blur;
+    const float pixel_var = (fringe[0] * fringe[0] + fringe[1] * fringe[1]) / 24.f;
+    const float sigma = blur > 0.f ? sqrtf(blur * blur + pixel_var) : 0.f;
+    dst[0] = (fringe[0] + 3.f * sigma) / instance->origin[2];
+    dst[1] = (fringe[1] + 3.f * sigma) / instance->origin[2];
+}
+
 static void text2d_pre_draw(struct ngl_node *node)
 {
     struct text2d_priv *s = node->priv_data;
@@ -1764,22 +1785,25 @@ static void text2d_pre_draw(struct ngl_node *node)
     compute_modelview(node, &modelview);
     node2d_info->transform_matrix = modelview;
 
-    /* The drawn quads, as the vertex shader places them, the reach of every blur included */
-    const float margin = ngli_draw2d_get_units_per_pixel(node->ctx, &modelview);
+    /* The drawn quads, as the vertex shaders place them, the reach of every blur included */
     float b[4] = {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX};
     for (size_t i = 0; i < s->instances.count; i++) {
         const struct glyph_instance *instance = &s->instances.data[i];
-        const float grow = margin * instance->part_offset[3] + 3.f * instance->part_blur;
-        grow_glyph_bounds(b, instance, grow / instance->origin[2]);
+        float em_margin[2];
+        get_glyph_margin(node->ctx, &modelview, instance, em_margin);
+        grow_glyph_bounds(b, instance, em_margin);
     }
     for (size_t i = 0; i < s->background_instances.count; i++) {
         const struct background_instance *instance = &s->background_instances.data[i];
         const float *m = instance->part_matrix;
         const float *offset = instance->part_offset;
-        const float box_margin = margin * offset[3] + 3.f * instance->part_blur;
+        float box_margin[2];
+        get_rest_units_per_pixel(node->ctx, &modelview, m, (const float[]){1.f, 0.f}, box_margin);
+        box_margin[0] += 3.f * instance->part_blur;
+        box_margin[1] += 3.f * instance->part_blur;
         for (int j = 0; j < 4; j++) {
-            const float x = j & 1 ? instance->rect[2] + box_margin : instance->rect[0] - box_margin;
-            const float y = j & 2 ? instance->rect[3] + box_margin : instance->rect[1] - box_margin;
+            const float x = j & 1 ? instance->rect[2] + box_margin[0] : instance->rect[0] - box_margin[0];
+            const float y = j & 2 ? instance->rect[3] + box_margin[1] : instance->rect[1] - box_margin[1];
             const float px = m[0] * x + m[2] * y + offset[0];
             const float py = m[1] * x + m[3] * y + offset[1];
             b[0] = NGLI_MIN(b[0], px);
@@ -1844,14 +1868,15 @@ static void text2d_draw(struct ngl_node *node)
         return;
     }
 
+    /* Nothing to draw through a degenerate map */
     struct ngli_mat4 modelview;
     compute_modelview(node, &modelview);
-    const float margin = ngli_draw2d_get_units_per_pixel(ctx, &modelview);
-    if (!(margin > 0.f))
+    float units_per_pixel[2];
+    ngli_draw2d_get_units_per_pixel(ctx, &modelview, units_per_pixel);
+    if (!(units_per_pixel[0] > 0.f))
         return;
 
     const struct stroke2d_info *stroke = s->stroke;
-    const struct text2d_vert_data vert_data = {.margin = margin};
     const struct text2d_frag_data frag_data = {
         .fill_visible     = o->fill_node != NULL,
         .has_stroke       = s->stroke_width > 0.f,
@@ -1889,11 +1914,11 @@ static void text2d_draw(struct ngl_node *node)
         const struct text2d_background_frag_data background_data = {
             .corner_radius = get_f32(o->background_corner_radius_node, &o->background_corner_radius),
         };
-        ret = ngli_draw2d_draw(&s->background_draw, &state, &vert_data, &background_data, 4,
+        ret = ngli_draw2d_draw(&s->background_draw, &state, NULL, &background_data, 4,
                                (uint32_t)s->background_instances.count);
     }
     if (ret >= 0 && s->instances.count)
-        ret = ngli_draw2d_draw(&s->draw, &state, &vert_data, &frag_data, 4, (uint32_t)s->instances.count);
+        ret = ngli_draw2d_draw(&s->draw, &state, NULL, &frag_data, 4, (uint32_t)s->instances.count);
     if (ret < 0)
         LOG(ERROR, "could not draw %s (%d)", node->label, ret);
 }
