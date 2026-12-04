@@ -649,6 +649,7 @@ foreach backend : backends
     'line_ends',
     'path',
     'path_animated',
+    'path_spacing',
     'letter_spacing_mode',
     'effect_colors',
     'effect_colors_background',

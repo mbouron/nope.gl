@@ -140,6 +140,8 @@ static const struct param_choices background_target_choices = {
 struct text2d_opts {
     struct text2d_layout_opts layout;
     struct ngl_node *path_node;
+    struct ngl_node *path_spacing_node;
+    float path_spacing;
     struct ngl_node *fill_node;
     struct ngl_node *stroke_node;
     int32_t supersample;
@@ -169,13 +171,27 @@ static const struct node_param text2d_params[] = {
         .desc       = NGLI_DOCSTRING("path the text follows, in its local space, as SVG lays text on a path: the "
                                      "first baseline runs along it, whatever the box y and the vertical alignment; "
                                      "the x of the middle of the advance of each character becomes its distance "
-                                     "along the path, the contours one after the other, and its offset below the "
-                                     "first baseline an offset along the tangent turned a quarter clockwise; each "
-                                     "character keeps its shape, turned along the path. The characters past the "
-                                     "ends of an open path, where the effects move them, are hidden; around a "
-                                     "single closed contour, the distances wrap and the characters of one turn from "
-                                     "the box x show. The effects, their clipping windows and the paints apply to "
-                                     "the text laid out straight; a text on a path has no background"),
+                                     "along the path, scaled by path_spacing, the contours one after the other, and "
+                                     "its offset below the first baseline an offset along the tangent turned a "
+                                     "quarter clockwise; each character keeps its shape, turned along the path. The "
+                                     "characters past the ends of an open path, where the effects move them, are "
+                                     "hidden; around a single closed contour, the distances wrap and the characters "
+                                     "of one turn from the box x show. The effects, their clipping windows and the "
+                                     "paints apply to the text laid out straight; a text on a path has no "
+                                     "background"),
+    },
+    {
+        .key       = "path_spacing",
+        .type      = NGLI_PARAM_TYPE_F32,
+        .offset    = OFFSET(path_spacing_node),
+        .def_value = {.f32 = 1.f},
+        .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
+        .desc      = NGLI_DOCSTRING("factor of the distances along the path from the point of each line its "
+                                    "horizontal alignment holds: the start, middle or end of the box, of the widest "
+                                    "line without box width, the start for the justified lines; the characters keep "
+                                    "their size, gathering toward that point below 1, spreading away from it above. "
+                                    "It applies after the effects, which move the letters in the text laid out "
+                                    "straight"),
     },
     {
         .key        = "fill",
@@ -540,9 +556,13 @@ NGLI_DECLARE_DARRAY_WITH_NAME(box_darray, struct text2d_box);
 NGLI_DECLARE_DARRAY_WITH_NAME(u64_darray, uint64_t);
 NGLI_DECLARE_DARRAY_WITH_NAME(background_instance_darray, struct background_instance);
 
-/* Point of a glyph the path places: the middle of the advance of its character, on its baseline */
+/*
+ * Point of a glyph the path places: the middle of the advance of its character,
+ * on its baseline, and the x of its line the path spacing scales the distances from
+ */
 struct path_ref {
     float pos[2];
+    float anchor;
 };
 
 NGLI_DECLARE_DARRAY_WITH_NAME(path_ref_darray, struct path_ref);
@@ -561,6 +581,7 @@ struct text2d_priv {
     uint64_t path_version;
     int path_measured;
     int path_closed; /* the distances wrap around it */
+    float path_spacing;
     struct path_ref_darray path_refs; /* of each layout glyph */
     float path_bounds[4]; /* glyph quads placed on the path, without margin */
 
@@ -1193,6 +1214,21 @@ static int build_instances(struct text2d_priv *s, float stroke_width, const floa
     return 0;
 }
 
+/* The x of a line its horizontal alignment holds, as the layout aligns it: justified lines hold their start */
+static float get_line_anchor(const struct text2d_line *line, int32_t halign)
+{
+    enum text2d_align align = (enum text2d_align)halign;
+    if (align == NGLI_TEXT2D_ALIGN_START || align == NGLI_TEXT2D_ALIGN_JUSTIFY)
+        align = line->rtl ? NGLI_TEXT2D_ALIGN_RIGHT : NGLI_TEXT2D_ALIGN_LEFT;
+    else if (align == NGLI_TEXT2D_ALIGN_END)
+        align = line->rtl ? NGLI_TEXT2D_ALIGN_LEFT : NGLI_TEXT2D_ALIGN_RIGHT;
+    switch (align) {
+    case NGLI_TEXT2D_ALIGN_RIGHT:  return line->right;
+    case NGLI_TEXT2D_ALIGN_CENTER: return (line->left + line->right) / 2.f;
+    default:                       return line->left;
+    }
+}
+
 /*
  * Points the path places the glyphs by: the glyphs of a character move
  * together, from the middle of its advance on the baseline of its line
@@ -1217,8 +1253,10 @@ static int build_path_refs(struct text2d_priv *s, const float *box)
             x0 = NGLI_MIN(x0, glyph->x);
             x1 = NGLI_MAX(x1, glyph->x + glyph->advance);
         }
+        const struct text2d_line *line = &layout->lines.data[first->line];
         const struct path_ref ref = {
-            .pos = {box[0] + (x0 + x1) / 2.f, box[1] + layout->lines.data[first->line].baseline},
+            .pos    = {box[0] + (x0 + x1) / 2.f, box[1] + line->baseline},
+            .anchor = box[0] + get_line_anchor(line, s->text_layout.key.halign),
         };
         for (size_t i = start; i < end; i++)
             s->path_refs.data[i] = ref;
@@ -1244,20 +1282,22 @@ static int is_closed_path(const struct path2d_measure *measure)
 
 /*
  * Placement on the path of a glyph whose point is ref at rest, moved to pos
- * by the effects: the rotation to the tangent at the distance pos.x along the
- * path, and the offset taking pos to the path point moved along the normal by
- * pos.y from the first baseline. Return false when the glyph is hidden.
+ * by the effects: the rotation to the tangent at the distance along the path
+ * of pos.x, scaled by the path spacing from the anchor of its line, and the
+ * offset taking pos to the path point moved along the normal by pos.y from
+ * the first baseline. Return false when the glyph is hidden.
  */
 static int get_path_placement(const struct text2d_priv *s, const struct path_ref *ref, const float *pos,
                               float *dst)
 {
     const struct path2d_measure *measure = &s->path_measure;
     const double length = measure->length;
-    double distance = pos[0];
+    const double spacing = s->path_spacing;
+    double distance = ref->anchor + spacing * ((double)pos[0] - ref->anchor);
     if (s->path_closed) {
         /* One turn from the box x, wherever the effects move it */
-        const double start = s->text_layout.key.box[0];
-        if (!(ref->pos[0] >= start && ref->pos[0] < start + length))
+        const double offset = (double)ref->pos[0] - s->text_layout.key.box[0];
+        if (!(offset >= 0.0 && fabs(spacing) * offset < length))
             return 0;
         /* Its distance within the turn: fmod is exact, whatever the distance */
         if (!isfinite(distance))
@@ -1692,7 +1732,7 @@ static int text2d_update(struct ngl_node *node, double t)
         s->built = 1;
     }
 
-    /* The path is measured once per version, the glyphs placed on it again without a new layout */
+    /* The path is measured once per version, the glyphs placed again on a new layout, path or spacing */
     int replace = rebuild;
     if (o->path_node) {
         const struct path2d_info *path = o->path_node->priv_data;
@@ -1704,6 +1744,11 @@ static int text2d_update(struct ngl_node *node, double t)
             s->path_closed = is_closed_path(&s->path_measure);
             s->path_version = path->version;
             s->path_measured = 1;
+            replace = 1;
+        }
+        const float spacing = get_f32(o->path_spacing_node, &o->path_spacing);
+        if (spacing != s->path_spacing) {
+            s->path_spacing = spacing;
             replace = 1;
         }
         if (replace)

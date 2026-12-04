@@ -649,6 +649,39 @@ def text2d_path_animated(cfg: ngl.SceneCfg):
     return _canvas(cfg, *draws, duration=1.5)
 
 
+@test_render(keyframes=(0.1, 0.6, 1.1), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_path_spacing(cfg: ngl.SceneCfg):
+    """Distances along the paths scaled from the anchors of the lines, the letters keeping their size: an arc and a
+    turning ring holding 0.9 of the text length, as the circular and round layouts of Mojo; two right aligned lines
+    spreading from their end; a text longer than a circle gathering into one turn"""
+    cx, cy = _tile_center(0)
+    radius = 48
+    arc = ngl.EllipsePath2D(center=(cx, cy + 30), radius=(radius, radius), start_angle=-171, sweep_angle=162)
+    ring_center = _tile_center(1)
+    ring_radius = 34
+    ring = ngl.EllipsePath2D(center=ring_center, radius=(ring_radius, ring_radius), start_angle=-171)
+    ring_length = 2 * math.pi * ring_radius
+    curve = ngl.Path2D(svg="M10 200 C40 150 90 150 118 200")
+    circle = ngl.EllipsePath2D(center=_tile_center(3), radius=(36, 36), start_angle=-90)
+    texts = [
+        dict(path=arc, text="CIRCULAR LAYOUT", font_size=15, box=(0, 0, 0.9 * math.pi * radius, 0),
+             halign="center", path_spacing=0.9),
+        dict(path=ring, text="ROUND TEXT LAYOUT IS HERE", font_size=12, box=(0, 0, 0.9 * ring_length, 0),
+             halign="center", path_spacing=0.9, anchor=ring_center,
+             rotation=_anim_f((0, 0, "linear"), (1.2, -27, "linear"))),
+        dict(path=curve, text="spacing from the end", font_size=12, box=(0, 0, 120, 0), halign="right",
+             path_spacing=_anim_f((0, 0.6, "linear"), (1.2, 1.3, "linear"))),
+        dict(path=circle, text="ONE TURN OF A TEXT LONGER THAN THE CIRCLE", font_size=12,
+             path_spacing=_anim_f((0, 1, "linear"), (1.2, 0.6, "linear"))),
+    ]
+    draws = []
+    for kwargs in texts:
+        draws.append(_path_stroke(kwargs["path"]))
+        draws.append(ngl.Text2D(font_faces=_fonts(_LATIN), fill=_color(_WHITE), **kwargs))
+    return _canvas(cfg, *draws, duration=1.5)
+
+
 @test_render(tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def text2d_letter_spacing_mode(cfg: ngl.SceneCfg):
