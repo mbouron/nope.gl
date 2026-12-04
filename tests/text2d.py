@@ -924,6 +924,46 @@ def _get_effect_part_starts_live_function():
     return text2d_effect_part_starts_live
 
 
+def _get_effect_word_delays_live_function():
+    effect = ngl.Text2DEffect(target="word", word_delay=0.3, opacity=_anim_f((0, 0, "linear"), (0.01, 1, "linear")))
+    text = ngl.Text2D(
+        text="one two three",
+        font_faces=_fonts(_LATIN),
+        font_size=30,
+        box=(8, 8, 240, 240),
+        halign="center",
+        valign="center",
+        fill=_color(_WHITE),
+        effects=[effect],
+    )
+
+    def change(t_id: int):
+        if t_id == 1:
+            effect.add_word_delays(0.05)
+        elif t_id == 2:
+            effect.add_word_delays(0.5)
+        elif t_id == 3:
+            effect._param_swap_elem("word_delays", 0, 1)
+
+    @test_render(
+        keyframes=(0.4, 0.4, 0.4, 0.4),
+        keyframes_callback=change,
+        exercise_serialization=False,
+        tolerance=1,
+        diff_threshold=0.003,
+    )
+    @ngl.scene(width=W, height=H)
+    def text2d_effect_word_delays_live(cfg: ngl.SceneCfg):
+        """Word delays added and swapped live: the word delay, every word shown, the last word delayed, the two
+        delays exchanged"""
+        return _canvas(cfg, text)
+
+    return text2d_effect_word_delays_live
+
+
+text2d_effect_word_delays_live = _get_effect_word_delays_live_function()
+
+
 text2d_effect_part_starts_live = _get_effect_part_starts_live_function()
 
 

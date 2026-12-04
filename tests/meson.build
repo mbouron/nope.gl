@@ -655,6 +655,7 @@ foreach backend : backends
     'effect_colors_live',
     'effect_part_starts',
     'effect_part_starts_live',
+    'effect_word_delays_live',
     'effect_parts',
     'effect_parts_live',
     'effect_blur',
