@@ -778,6 +778,10 @@ static int texture2d_init(struct ngl_node *node)
     if (s->is_rtt) {
         s->rtt_resizable = (i->params.width == 0 && i->params.height == 0);
 
+        int ret = ngli_rtt_check_dimensions(gpu_ctx, i->params.width, i->params.height);
+        if (ret < 0)
+            return ret;
+
         struct ngl_node *data_src = o->data_src;
         ngli_node_get_renderpass_reqs(&data_src, 1, &s->renderpass_reqs);
 

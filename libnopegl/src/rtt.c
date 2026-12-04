@@ -27,6 +27,7 @@
 
 #include "internal.h"
 #include "libnopeutil/memory.h"
+#include "log.h"
 #include "rtt.h"
 
 struct rtt_ctx {
@@ -49,6 +50,17 @@ struct rtt_ctx {
     struct ngpu_scissor prev_scissor;
     struct ngpu_rendertarget *prev_rendertarget;
 };
+
+int ngli_rtt_check_dimensions(struct ngpu_ctx *gpu_ctx, uint32_t width, uint32_t height)
+{
+    const struct ngpu_limits *limits = ngpu_ctx_get_limits(gpu_ctx);
+    if (width > limits->max_framebuffer_width || height > limits->max_framebuffer_height) {
+        LOG(ERROR, "render target dimensions (%u,%u) exceed device limits (%u,%u)",
+            width, height, limits->max_framebuffer_width, limits->max_framebuffer_height);
+        return NGL_ERROR_GRAPHICS_LIMIT_EXCEEDED;
+    }
+    return 0;
+}
 
 struct rtt_ctx *ngli_rtt_create(struct ngl_ctx *ctx)
 {
