@@ -273,6 +273,10 @@ static int gblur_init(struct ngl_node *node)
     s->dst_layout.colors[0].format = dst_info->params.format;
     s->dst_layout.nb_colors = 1;
 
+    int ret = ngli_rtt_check_dimensions(ctx->gpu_ctx, dst_info->params.width, dst_info->params.height);
+    if (ret < 0)
+        return ret;
+
     ngpu_block_desc_init(gpu_ctx, &s->direction_block_desc, NGPU_BLOCK_LAYOUT_STD140);
     ngpu_block_desc_add_field(&s->direction_block_desc, "direction", NGPU_TYPE_VEC2, 0);
     s->direction_block_size = ngpu_block_desc_get_size(&s->direction_block_desc, 0);
@@ -283,8 +287,6 @@ static int gblur_init(struct ngl_node *node)
     ngpu_block_desc_add_field(&s->kernel_block_desc, "weights", NGPU_TYPE_VEC2, MAX_KERNEL_SIZE);
     ngpu_block_desc_add_field(&s->kernel_block_desc, "nb_weights", NGPU_TYPE_I32, 0);
     s->kernel_block_size = ngpu_block_desc_get_size(&s->kernel_block_desc, 0);
-
-    int ret;
 
     const struct ngpu_pgcraft_iovar vert_out_vars[] = {
         {.name = "tex_coord", .type = NGPU_TYPE_VEC2},

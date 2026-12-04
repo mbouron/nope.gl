@@ -306,6 +306,11 @@ static int fgblur_init(struct ngl_node *node)
     dst_info->params.usage |= NGPU_TEXTURE_USAGE_COLOR_ATTACHMENT_BIT;
 
     s->dst_is_resizable = (dst_info->params.width == 0 && dst_info->params.height == 0);
+
+    int ret = ngli_rtt_check_dimensions(gpu_ctx, dst_info->params.width, dst_info->params.height);
+    if (ret < 0)
+        return ret;
+
     s->dst_layout.colors[0].format = dst_info->params.format;
     s->dst_layout.nb_colors = 1;
 
@@ -313,8 +318,6 @@ static int fgblur_init(struct ngl_node *node)
     ngpu_block_desc_add_field(&s->down_up_block_desc, "offset", NGPU_TYPE_F32, 0);
     s->down_up_block_size = ngpu_block_desc_get_size(&s->down_up_block_desc, 0);
     ngli_assert(s->down_up_block_size == sizeof(struct down_up_data_block));
-
-    int ret;
 
     s->dws.crafter = ngpu_pgcraft_create(gpu_ctx);
     s->ups.crafter = ngpu_pgcraft_create(gpu_ctx);

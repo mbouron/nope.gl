@@ -163,6 +163,10 @@ static int rtt_init(struct ngl_node *node)
         }
     }
 
+    int ret = ngli_rtt_check_dimensions(gpu_ctx, s->width, s->height);
+    if (ret < 0)
+        return ret;
+
     if (o->depth_texture) {
         const struct rtt_texture_info texture_info = get_rtt_texture_info(o->depth_texture);
 

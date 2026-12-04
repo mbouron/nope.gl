@@ -416,6 +416,11 @@ static int hblur_init(struct ngl_node *node)
     dst_info->params.usage |= NGPU_TEXTURE_USAGE_COLOR_ATTACHMENT_BIT;
 
     s->dst_is_resizable = (dst_info->params.width == 0 && dst_info->params.height == 0);
+
+    int ret = ngli_rtt_check_dimensions(gpu_ctx, dst_info->params.width, dst_info->params.height);
+    if (ret < 0)
+        return ret;
+
     s->pass2.layout.colors[0].format = dst_info->params.format;
     s->pass2.layout.nb_colors = 1;
 
@@ -424,8 +429,6 @@ static int hblur_init(struct ngl_node *node)
     ngpu_block_desc_add_field(&s->blur_block_desc, "nb_samples", NGPU_TYPE_I32, 0);
     s->blur_block_size = ngpu_block_desc_get_size(&s->blur_block_desc, 0);
     ngli_assert(s->blur_block_size == sizeof(struct blur_params_block));
-
-    int ret;
 
     /* The dummy map only stands in for an absent map node */
     if (!o->map && (ret = setup_dummy_map(node)) < 0)

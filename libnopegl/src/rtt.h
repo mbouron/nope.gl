@@ -44,6 +44,8 @@ struct rtt_params {
     struct ngpu_attachment depth_stencil;
 };
 
+int ngli_rtt_check_dimensions(struct ngpu_ctx *gpu_ctx, uint32_t width, uint32_t height);
+
 struct rtt_ctx *ngli_rtt_create(struct ngl_ctx *ctx);
 int ngli_rtt_init(struct rtt_ctx *s, const struct rtt_params *params);
 int ngli_rtt_from_texture_params(struct rtt_ctx *s, const struct ngpu_texture_params *params);
