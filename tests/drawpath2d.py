@@ -426,3 +426,26 @@ def drawpath2d_squashed(cfg: ngl.SceneCfg):
         ngl.DrawPath2D(path=horizontal, fill=_color(_BLUE), translate=(8, 224), scale=(10, 0.001), anchor=(0, 0)),
     ]
     return _canvas(cfg, *draws)
+
+
+@test_render()
+@ngl.scene(width=W, height=H)
+def drawpath2d_squashed_rotated(cfg: ngl.SceneCfg):
+    """Paths squashed by 2500 to 10000 to 1 into rotated hairlines, the ellipse fading at its ends"""
+    rect = ngl.RectPath2D(rect=(0, 0, 1000, 24))
+    ellipse = ngl.EllipsePath2D(center=(500, 12), radius=(500, 12))
+    specs = [
+        (rect, _WHITE, (0.0005, 5), 30),
+        (ellipse, _RED, (0.0005, 5), -45),
+        (rect, _GREEN, (0.001, 5), 60),
+        (rect, _BLUE, (0.002, 5), -20),
+    ]
+    draws = []
+    for i, (path, color, scale, rotation) in enumerate(specs):
+        tx, ty = _tile(i)
+        draws.append(
+            ngl.DrawPath2D(
+                path=path, fill=_color(color), translate=(tx + 64 - 500, ty + 64 - 12), scale=scale, rotation=rotation
+            )
+        )
+    return _canvas(cfg, *draws)
