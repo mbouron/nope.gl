@@ -282,11 +282,11 @@ static int drawpath_prepare(struct ngl_node *node,
         .vert_base        = path_vert,
         .frag_base        = path_frag,
         .textures         = textures,
-        .nb_textures      = NGLI_ARRAY_NB(textures),
+        .nb_textures      = NGLI_ARRAY_SIZE(textures),
         .blocks           = blocks,
-        .nb_blocks        = NGLI_ARRAY_NB(blocks),
+        .nb_blocks        = NGLI_ARRAY_SIZE(blocks),
         .vert_out_vars    = vert_out_vars,
-        .nb_vert_out_vars = NGLI_ARRAY_NB(vert_out_vars),
+        .nb_vert_out_vars = NGLI_ARRAY_SIZE(vert_out_vars),
     };
 
     s->crafter = ngpu_pgcraft_create(gpu_ctx);

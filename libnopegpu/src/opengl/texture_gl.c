@@ -388,7 +388,7 @@ struct ngpu_texture *ngpu_texture_gl_create(struct ngpu_ctx *gpu_ctx)
 }
 
 #define ADD_ATTRIB(name, value) do {                          \
-    ngpu_assert(nb_attribs + 3 < NGPU_ARRAY_NB(attribs));     \
+    ngpu_assert(nb_attribs + 3 < NGPU_ARRAY_SIZE(attribs));     \
     attribs[nb_attribs++] = (name);                           \
     attribs[nb_attribs++] = (EGLint)(value);                  \
     attribs[nb_attribs] = EGL_NONE;                           \

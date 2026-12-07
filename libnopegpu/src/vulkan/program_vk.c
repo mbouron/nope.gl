@@ -65,7 +65,7 @@ int ngpu_program_vk_init(struct ngpu_program *s, const struct ngpu_program_param
         {NGPU_PROGRAM_STAGE_COMP, params->compute},
     };
 
-    for (size_t i = 0; i < NGPU_ARRAY_NB(shaders); i++) {
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(shaders); i++) {
         if (!shaders[i].src)
             continue;
 
@@ -113,7 +113,7 @@ void ngpu_program_vk_freep(struct ngpu_program **sp)
     struct ngpu_ctx_vk *gpu_ctx_vk = NGPU_PRIV_VK(s->gpu_ctx);
     struct vkcontext *vk = gpu_ctx_vk->vkcontext;
 
-    for (size_t i = 0; i < NGPU_ARRAY_NB(s_priv->shaders); i++)
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(s_priv->shaders); i++)
         vk->funcs.DestroyShaderModule(vk->device, s_priv->shaders[i], NULL);
     ngpu_freep(sp);
 }

@@ -132,9 +132,9 @@ int main(int argc, char *argv[])
 
     SDL_Window *window = NULL;
 
-    int ret = opts_parse(argc, argc, argv, options, ARRAY_NB(options), &s);
+    int ret = opts_parse(argc, argc, argv, options, ARRAY_SIZE(options), &s);
     if (ret < 0 || ret == OPT_HELP) {
-        opts_print_usage(argv[0], options, ARRAY_NB(options), NULL);
+        opts_print_usage(argv[0], options, ARRAY_SIZE(options), NULL);
         return ret == OPT_HELP ? 0 : EXIT_FAILURE;
     }
 

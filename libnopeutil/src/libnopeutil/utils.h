@@ -76,7 +76,7 @@
     (dst)->nb_##name = nb;                                                      \
 } while (0)                                                                     \
 
-#define NPRIV_ARRAY_NB(x) (sizeof(x)/sizeof(*(x)))
+#define NPRIV_ARRAY_SIZE(x) (sizeof(x)/sizeof(*(x)))
 
 #define NPRIV_SWAP(a, b) do {               \
     __typeof__(a) npriv_swap_tmp_ = (b);    \

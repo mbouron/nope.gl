@@ -242,7 +242,7 @@ static void test_move(void)
     struct elem *const data = a.data;
     const size_t capacity = a.capacity;
     g_free_call_count = 0;
-    for (size_t i = 0; i < NPRIV_ARRAY_NB(cases); i++) {
+    for (size_t i = 0; i < NPRIV_ARRAY_SIZE(cases); i++) {
         for (int j = 0; j < 5; j++)
             a.data[j] = (struct elem){.id = j, .ptr = &values[j]};
 

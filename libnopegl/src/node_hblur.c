@@ -123,7 +123,7 @@ static enum ngpu_format get_preferred_format(struct ngpu_ctx *gpu_ctx)
         NGPU_FORMAT_R16G16B16A16_SFLOAT,
         NGPU_FORMAT_R8G8B8A8_UNORM,
     };
-    for (size_t i = 0; i < NGLI_ARRAY_NB(formats); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(formats); i++) {
         const uint32_t features = ngpu_ctx_get_format_features(gpu_ctx, formats[i]);
         if (NGLI_HAS_ALL_FLAGS(features, RENDER_TEXTURE_FEATURES))
             return formats[i];
@@ -227,11 +227,11 @@ static int setup_pass1_pipeline(struct ngl_node *node)
         .vert_base        = blur_hexagonal_vert,
         .frag_base        = blur_hexagonal_pass1_frag,
         .textures         = textures,
-        .nb_textures      = NGLI_ARRAY_NB(textures),
+        .nb_textures      = NGLI_ARRAY_SIZE(textures),
         .blocks           = blocks,
-        .nb_blocks        = NGLI_ARRAY_NB(blocks),
+        .nb_blocks        = NGLI_ARRAY_SIZE(blocks),
         .vert_out_vars    = vert_out_vars,
-        .nb_vert_out_vars = NGLI_ARRAY_NB(vert_out_vars),
+        .nb_vert_out_vars = NGLI_ARRAY_SIZE(vert_out_vars),
         .nb_frag_output   = 2,
     };
 
@@ -319,11 +319,11 @@ static int setup_pass2_pipeline(struct ngl_node *node)
         .vert_base        = blur_hexagonal_vert,
         .frag_base        = blur_hexagonal_pass2_frag,
         .textures         = textures,
-        .nb_textures      = NGLI_ARRAY_NB(textures),
+        .nb_textures      = NGLI_ARRAY_SIZE(textures),
         .blocks           = crafter_blocks,
-        .nb_blocks        = NGLI_ARRAY_NB(crafter_blocks),
+        .nb_blocks        = NGLI_ARRAY_SIZE(crafter_blocks),
         .vert_out_vars    = vert_out_vars,
-        .nb_vert_out_vars = NGLI_ARRAY_NB(vert_out_vars),
+        .nb_vert_out_vars = NGLI_ARRAY_SIZE(vert_out_vars),
     };
 
     s->pass2.crafter = ngpu_pgcraft_create(gpu_ctx);

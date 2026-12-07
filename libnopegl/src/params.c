@@ -167,7 +167,7 @@ const struct param_specs ngli_params_specs[] = {
 
 const struct param_specs *ngli_params_get_type_specs(enum param_type type)
 {
-    ngli_assert(type >= 0 && type < NGLI_ARRAY_NB(ngli_params_specs));
+    ngli_assert(type >= 0 && type < NGLI_ARRAY_SIZE(ngli_params_specs));
     return &ngli_params_specs[type];
 }
 
@@ -664,7 +664,7 @@ int ngli_params_set_node(uint8_t *dstp, const struct node_param *par, struct ngl
          * code has the NGLI_PARAM_FLAG_ALLOW_NODE flag set but no remapping
          * actually exists.
          */
-        ngli_assert(par->type >= 0 && par->type < NGLI_ARRAY_NB(param_type_to_nodes));
+        ngli_assert(par->type >= 0 && par->type < NGLI_ARRAY_SIZE(param_type_to_nodes));
         const uint32_t *node_types = param_type_to_nodes[par->type];
         ngli_assert(node_types);
 

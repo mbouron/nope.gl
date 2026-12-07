@@ -59,9 +59,9 @@ int main(int argc, char *argv[])
         .player_ui          = 1,
     };
 
-    int ret = opts_parse(argc, argc - 2, argv, options, ARRAY_NB(options), &s);
+    int ret = opts_parse(argc, argc - 2, argv, options, ARRAY_SIZE(options), &s);
     if (ret < 0 || ret == OPT_HELP || argc < 3) {
-        opts_print_usage(argv[0], options, ARRAY_NB(options), " <module> <scene_func>");
+        opts_print_usage(argv[0], options, ARRAY_SIZE(options), " <module> <scene_func>");
         return ret == OPT_HELP ? 0 : EXIT_FAILURE;
     }
 

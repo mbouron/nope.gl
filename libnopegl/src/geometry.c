@@ -226,7 +226,7 @@ void ngli_geometry_freep(struct geometry **sp)
         {OWN_NORMALS,  &s->normals},
         {OWN_INDICES,  &s->indices},
     };
-    for (size_t i = 0; i < NGLI_ARRAY_NB(buffers); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(buffers); i++) {
         if (s->buffer_ownership & buffers[i].ownership)
             ngli_buffer_resource_releasep(buffers[i].resource);
         else

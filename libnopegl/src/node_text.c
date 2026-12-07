@@ -462,9 +462,9 @@ static int bg_prepare(struct ngl_node *node, struct pipeline_desc_bg *desc,
         .vert_base                = text_bg_vert,
         .frag_base                = text_bg_frag,
         .blocks                   = blocks,
-        .nb_blocks                = NGLI_ARRAY_NB(blocks),
+        .nb_blocks                = NGLI_ARRAY_SIZE(blocks),
         .vertex_buffer_layouts    = vertex_buffer_layouts,
-        .nb_vertex_buffer_layouts = NGLI_ARRAY_NB(vertex_buffer_layouts),
+        .nb_vertex_buffer_layouts = NGLI_ARRAY_SIZE(vertex_buffer_layouts),
     };
 
     int ret = init_subdesc(node, &desc->common, &state, rendertarget_layout, &crafter_params);
@@ -622,13 +622,13 @@ static int fg_prepare(struct ngl_node *node, struct pipeline_desc_fg *desc,
         .vert_base                = text_slug_vert,
         .frag_base                = text_slug_frag,
         .blocks                   = blocks,
-        .nb_blocks                = NGLI_ARRAY_NB(blocks),
+        .nb_blocks                = NGLI_ARRAY_SIZE(blocks),
         .textures                 = textures,
-        .nb_textures              = NGLI_ARRAY_NB(textures),
+        .nb_textures              = NGLI_ARRAY_SIZE(textures),
         .vertex_buffer_layouts    = vertex_buffer_layouts,
-        .nb_vertex_buffer_layouts = NGLI_ARRAY_NB(vertex_buffer_layouts),
+        .nb_vertex_buffer_layouts = NGLI_ARRAY_SIZE(vertex_buffer_layouts),
         .vert_out_vars            = vert_out_vars,
-        .nb_vert_out_vars         = NGLI_ARRAY_NB(vert_out_vars),
+        .nb_vert_out_vars         = NGLI_ARRAY_SIZE(vert_out_vars),
     };
 
     int ret = init_subdesc(node, &desc->common, &state, rendertarget_layout, &crafter_params);

@@ -419,7 +419,7 @@ static enum ngpu_format get_preferred_distmap_format(const struct distmap *s)
         NGPU_FORMAT_R16_SFLOAT,
         NGPU_FORMAT_R8_UNORM,
     };
-    for (size_t i = 0; i < NGLI_ARRAY_NB(formats); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(formats); i++) {
         const uint32_t features = ngpu_ctx_get_format_features(gpu_ctx, formats[i]);
         if (NGLI_HAS_ALL_FLAGS(features, DISTMAP_FEATURES))
             return formats[i];
@@ -526,8 +526,8 @@ int ngli_distmap_finalize(struct distmap *s)
     ngpu_block_desc_init(gpu_ctx, &s->vert_block, NGPU_BLOCK_LAYOUT_STD140);
     ngpu_block_desc_init(gpu_ctx, &s->frag_block, NGPU_BLOCK_LAYOUT_STD140);
 
-    if ((ret = ngpu_block_desc_add_fields(&s->vert_block, vert_fields, NGLI_ARRAY_NB(vert_fields))) < 0 ||
-        (ret = ngpu_block_desc_add_fields(&s->frag_block, frag_fields, NGLI_ARRAY_NB(frag_fields))))
+    if ((ret = ngpu_block_desc_add_fields(&s->vert_block, vert_fields, NGLI_ARRAY_SIZE(vert_fields))) < 0 ||
+        (ret = ngpu_block_desc_add_fields(&s->frag_block, frag_fields, NGLI_ARRAY_SIZE(frag_fields))))
         return ret;
 
     s->vert_buffer = ngpu_buffer_create(gpu_ctx);
@@ -567,9 +567,9 @@ int ngli_distmap_finalize(struct distmap *s)
         .vert_base        = distmap_vert,
         .frag_base        = distmap_frag,
         .blocks           = crafter_blocks,
-        .nb_blocks        = NGLI_ARRAY_NB(crafter_blocks),
+        .nb_blocks        = NGLI_ARRAY_SIZE(crafter_blocks),
         .vert_out_vars    = vert_out_vars,
-        .nb_vert_out_vars = NGLI_ARRAY_NB(vert_out_vars),
+        .nb_vert_out_vars = NGLI_ARRAY_SIZE(vert_out_vars),
     };
 
     s->crafter = ngpu_pgcraft_create(gpu_ctx);

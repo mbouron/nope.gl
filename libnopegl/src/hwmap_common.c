@@ -176,7 +176,7 @@ static const struct format_desc {
 
 static const struct format_desc *common_get_format_desc(int pix_fmt)
 {
-    if (pix_fmt < 0 || pix_fmt >= NGLI_ARRAY_NB(format_descs))
+    if (pix_fmt < 0 || pix_fmt >= NGLI_ARRAY_SIZE(format_descs))
         return NULL;
 
     const struct format_desc *desc = &format_descs[pix_fmt];
@@ -282,7 +282,7 @@ static void common_uninit(struct hwmap *hwmap)
 {
     struct hwmap_common *common = hwmap->hwmap_priv_data;
 
-    for (size_t i = 0; i < NGLI_ARRAY_NB(common->planes); i++)
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(common->planes); i++)
         ngpu_texture_freep(&common->planes[i]);
 }
 

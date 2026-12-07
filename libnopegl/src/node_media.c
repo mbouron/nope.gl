@@ -128,7 +128,7 @@ ngli_printf_format(6, 0)
 static void callback_nmd_log(void *arg, int level, const char *filename, int ln,
                              const char *fn, const char *fmt, va_list vl)
 {
-    if (level < 0 || level >= NGLI_ARRAY_NB(log_levels))
+    if (level < 0 || level >= NGLI_ARRAY_SIZE(log_levels))
         return;
 
     const struct media_opts *o = arg;
@@ -525,7 +525,7 @@ static const char * const pix_fmt_names[] = {
 
 static const char *get_pix_fmt_name(int pix_fmt)
 {
-    if (pix_fmt < 0 || pix_fmt >= NGLI_ARRAY_NB(pix_fmt_names))
+    if (pix_fmt < 0 || pix_fmt >= NGLI_ARRAY_SIZE(pix_fmt_names))
         return NULL;
 
     return pix_fmt_names[pix_fmt];

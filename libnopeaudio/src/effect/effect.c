@@ -53,7 +53,7 @@ static const struct nau_effect_class *const classes[] = {
 
 static const struct nau_effect_class *get_class(enum nau_effect_type type)
 {
-    return (size_t)type < NAU_ARRAY_NB(classes) ? classes[type] : NULL;
+    return (size_t)type < NAU_ARRAY_SIZE(classes) ? classes[type] : NULL;
 }
 
 const struct nau_effect_info *nau_effect_get_info(enum nau_effect_type type)

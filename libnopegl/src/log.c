@@ -112,7 +112,7 @@ static void default_ngpu_callback(void *arg, enum ngpu_log_level level, const ch
         [NGPU_LOG_WARNING] = NGL_LOG_WARNING,
         [NGPU_LOG_ERROR]   = NGL_LOG_ERROR,
     };
-    if (level >= NGLI_ARRAY_NB(log_levels))
+    if (level >= NGLI_ARRAY_SIZE(log_levels))
         return;
 
     if (log_levels[level] < log_ctx.min_level)

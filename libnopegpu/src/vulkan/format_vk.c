@@ -94,7 +94,7 @@ VkFormat ngpu_format_ngl_to_vk(enum ngpu_format format)
         [NGPU_FORMAT_S8_UINT]              = VK_FORMAT_S8_UINT,
     };
 
-    ngpu_assert(format >= 0 && format < NGPU_ARRAY_NB(format_map));
+    ngpu_assert(format >= 0 && format < NGPU_ARRAY_SIZE(format_map));
     const VkFormat ret = format_map[format];
     ngpu_assert(format == NGPU_FORMAT_UNDEFINED || ret);
     return ret;

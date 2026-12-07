@@ -680,7 +680,7 @@ static VkResult create_swapchain(struct ngpu_ctx *s)
     };
     if (queue_family_indices[0] != queue_family_indices[1]) {
         swapchain_create_info.imageSharingMode = VK_SHARING_MODE_CONCURRENT;
-        swapchain_create_info.queueFamilyIndexCount = (uint32_t)NGPU_ARRAY_NB(queue_family_indices);
+        swapchain_create_info.queueFamilyIndexCount = (uint32_t)NGPU_ARRAY_SIZE(queue_family_indices);
         swapchain_create_info.pQueueFamilyIndices = queue_family_indices;
     }
 
@@ -982,7 +982,7 @@ static int vk_init(struct ngpu_ctx *s)
         VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME,
     };
     if ((s->params.platform == NGPU_PLATFORM_XLIB || s->params.platform == NGPU_PLATFORM_WAYLAND) &&
-        ngpu_vkcontext_has_extensions(vk, NGPU_ARRAY_NB(dmabuf_required_extensions), dmabuf_required_extensions, 1))
+        ngpu_vkcontext_has_extensions(vk, NGPU_ARRAY_SIZE(dmabuf_required_extensions), dmabuf_required_extensions, 1))
         s->features |= NGPU_FEATURE_IMPORT_DMA_BUF_BIT;
 
     static const char * const ahb_required_extensions[] = {
@@ -991,7 +991,7 @@ static int vk_init(struct ngpu_ctx *s)
         VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME,
     };
     if (s->params.platform == NGPU_PLATFORM_ANDROID &&
-        ngpu_vkcontext_has_extensions(vk, NGPU_ARRAY_NB(ahb_required_extensions), ahb_required_extensions, 1))
+        ngpu_vkcontext_has_extensions(vk, NGPU_ARRAY_SIZE(ahb_required_extensions), ahb_required_extensions, 1))
         s->features |= NGPU_FEATURE_IMPORT_AHARDWARE_BUFFER_BIT;
 
     if (s->params.platform == NGPU_PLATFORM_MACOS || s->params.platform == NGPU_PLATFORM_IOS) {
@@ -1169,7 +1169,7 @@ static int vk_begin_update(struct ngpu_ctx *s)
         s_priv->update_cmd_buffers[s->current_frame_index],
         s_priv->cmd_buffers[s->current_frame_index],
     };
-    for (size_t i = 0; i < NGPU_ARRAY_NB(cmd_buffers); i++) {
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(cmd_buffers); i++) {
         VkResult res = ngpu_cmd_buffer_vk_wait(cmd_buffers[i]);
         if (res != VK_SUCCESS)
             return ngpu_vk_res2ret(res);

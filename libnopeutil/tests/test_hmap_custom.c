@@ -100,7 +100,7 @@ static const struct {
 
 static size_t get_key_index(const struct key *key)
 {
-    for (size_t i = 0; i < NPRIV_ARRAY_NB(kvs); i++)
+    for (size_t i = 0; i < NPRIV_ARRAY_SIZE(kvs); i++)
         if (!memcmp(&kvs[i].key, key, sizeof(struct key)))
             return i;
     return SIZE_MAX;
@@ -156,7 +156,7 @@ int main(void)
     npriv_hmap_set_free_func(hm, free_func, NULL);
 
     /* Test addition */
-    for (size_t i = 0; i < NPRIV_ARRAY_NB(kvs); i++) {
+    for (size_t i = 0; i < NPRIV_ARRAY_SIZE(kvs); i++) {
         void *data = npriv_strdup(kvs[i].val);
         npriv_assert(npriv_hmap_try_set_ptr(hm, &kvs[i].key, data) >= 0);
         const char *val = npriv_hmap_get_ptr(hm, &kvs[i].key);
@@ -167,7 +167,7 @@ int main(void)
 
     PRINT_HMAP("init [%zu entries]:\n", npriv_hmap_count(hm));
 
-    for (size_t i = 0; i < NPRIV_ARRAY_NB(kvs) - 1; i++) {
+    for (size_t i = 0; i < NPRIV_ARRAY_SIZE(kvs) - 1; i++) {
         /* Test replace */
         if (i & 1) {
             void *data = npriv_strdup(RSTR);

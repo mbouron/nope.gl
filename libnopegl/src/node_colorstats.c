@@ -153,7 +153,7 @@ static int setup_waveform_compute(struct ngl_ctx *ctx, struct colorstats_priv *s
     const struct ngpu_pgcraft_params crafter_params = {
         .comp_base      = colorstats_waveform_comp,
         .textures       = textures,
-        .nb_textures    = NGLI_ARRAY_NB(textures),
+        .nb_textures    = NGLI_ARRAY_SIZE(textures),
         .blocks         = blocks,
         .nb_blocks      = nb_blocks,
         .workgroup_size = {s->group_size, 1, 1},
@@ -243,7 +243,7 @@ static int init_computes(struct ngl_node *node)
             .block    = &s->blk.block,
         },
     };
-    size_t nb_blocks = NGLI_ARRAY_NB(blocks);
+    size_t nb_blocks = NGLI_ARRAY_SIZE(blocks);
 
     int ret;
     if ((ret = setup_init_compute(ctx, s, blocks, nb_blocks)) < 0 ||
@@ -273,7 +273,7 @@ static int init_block(struct colorstats_priv *s, struct ngpu_ctx *gpu_ctx)
         {"summary",       NGPU_TYPE_UVEC4, 1 << MAX_BIT_DEPTH},
         {"data",          NGPU_TYPE_UVEC4, NGPU_BLOCK_DESC_VARIADIC_COUNT},
     };
-    int ret = ngpu_block_desc_add_fields(block, block_fields, NGLI_ARRAY_NB(block_fields));
+    int ret = ngpu_block_desc_add_fields(block, block_fields, NGLI_ARRAY_SIZE(block_fields));
     if (ret < 0)
         return ret;
 

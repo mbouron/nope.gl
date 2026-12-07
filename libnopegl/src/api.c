@@ -279,7 +279,7 @@ static int load_caps(struct ngl_backend *backend, const struct ngpu_ctx *gpu_ctx
         CAP(NGL_CAP_TEXT_LIBRARIES,                HAVE_TEXT_LIBRARIES),
     };
 
-    backend->nb_caps = NGLI_ARRAY_NB(caps);
+    backend->nb_caps = NGLI_ARRAY_SIZE(caps);
     backend->caps = ngli_try_memdup(caps, sizeof(caps));
     if (!backend->caps)
         return NGL_ERROR_MEMORY;
@@ -1000,12 +1000,12 @@ static int backends_probe(const struct ngl_config *user_config, size_t *nb_backe
 
     const enum ngl_platform_type platform = get_platform(user_config->platform);
 
-    struct ngl_backend *backends = ngli_try_calloc(NGLI_ARRAY_NB(api_map), sizeof(*backends));
+    struct ngl_backend *backends = ngli_try_calloc(NGLI_ARRAY_SIZE(api_map), sizeof(*backends));
     if (!backends)
         return NGL_ERROR_MEMORY;
     size_t nb_backends = 0;
 
-    for (size_t i = 0; i < NGLI_ARRAY_NB(api_map); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(api_map); i++) {
         if (!api_map[i])
             continue;
         const enum ngl_backend_type backend_id = (enum ngl_backend_type)i;
@@ -1045,7 +1045,7 @@ void ngl_backends_freep(struct ngl_backend **backendsp)
     struct ngl_backend *backends = *backendsp;
     if (!backends)
         return;
-    for (size_t i = 0; i < NGLI_ARRAY_NB(api_map); i++)
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(api_map); i++)
         backend_reset(&backends[i]);
     ngli_freep(backendsp);
 }
@@ -1135,7 +1135,7 @@ int ngl_configure(struct ngl_ctx *s, const struct ngl_config *user_config)
         config.platform = get_default_platform();
 
     if (config.backend < 0 ||
-        config.backend >= NGLI_ARRAY_NB(api_map)) {
+        config.backend >= NGLI_ARRAY_SIZE(api_map)) {
         LOG(ERROR, "unknown backend %u", config.backend);
         return NGL_ERROR_INVALID_ARG;
     }

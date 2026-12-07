@@ -74,9 +74,9 @@ int main(int argc, char *argv[])
         .export_height         = 720,
     };
 
-    int ret = opts_parse(argc, argc, argv, options, ARRAY_NB(options), &s);
+    int ret = opts_parse(argc, argc, argv, options, ARRAY_SIZE(options), &s);
     if (ret < 0 || ret == OPT_HELP) {
-        opts_print_usage(argv[0], options, ARRAY_NB(options), NULL);
+        opts_print_usage(argv[0], options, ARRAY_SIZE(options), NULL);
         return ret == OPT_HELP ? 0 : EXIT_FAILURE;
     }
 
@@ -84,7 +84,7 @@ int main(int argc, char *argv[])
     SDL_SetLogPriority(SDL_LOG_CATEGORY_APPLICATION, sdl_priority_from_ngl_level(s.log_level));
 
     /* Filter export profiles. */
-    for (int i = 0; i < nb_export_profiles && s.nb_avail_profiles < (int)ARRAY_NB(s.avail_profiles); i++) {
+    for (int i = 0; i < nb_export_profiles && s.nb_avail_profiles < (int)ARRAY_SIZE(s.avail_profiles); i++) {
         if (export_is_profile_available(i))
             s.avail_profiles[s.nb_avail_profiles++] = i;
     }

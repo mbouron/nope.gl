@@ -151,7 +151,7 @@ void ngpu_format_gl_init(struct glcontext *gl)
             {NGPU_FORMAT_B8G8R8A8_SINT,  NGPU_FORMAT_R8G8B8A8_SINT},
             {NGPU_FORMAT_B8G8R8A8_SRGB,  NGPU_FORMAT_R8G8B8A8_SRGB},
         };
-        for (size_t i = 0; i < NGPU_ARRAY_NB(bgra_formats); i++) {
+        for (size_t i = 0; i < NGPU_ARRAY_SIZE(bgra_formats); i++) {
             struct ngpu_format_gl *format_gl = &gl->formats[bgra_formats[i][0]];
             *format_gl = gl->formats[bgra_formats[i][1]];
             format_gl->features &= S|SL;
@@ -206,7 +206,7 @@ void ngpu_format_gl_init(struct glcontext *gl)
 
 const struct ngpu_format_gl *ngpu_format_get_gl_texture_format(struct glcontext *gl, enum ngpu_format format)
 {
-    ngpu_assert(format >= 0 && format < NGPU_ARRAY_NB(gl->formats));
+    ngpu_assert(format >= 0 && format < NGPU_ARRAY_SIZE(gl->formats));
     const struct ngpu_format_gl *format_gl = &gl->formats[format];
 
     if (format != NGPU_FORMAT_UNDEFINED)

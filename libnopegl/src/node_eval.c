@@ -136,7 +136,7 @@ static int register_component_names(struct hmap *vars, const char *base_name, si
     ngli_assert(nb_components > 1);
 
     char name[256];
-    for (size_t j = 0; j < NGLI_ARRAY_NB(comp_selectors); j++) {
+    for (size_t j = 0; j < NGLI_ARRAY_SIZE(comp_selectors); j++) {
         const char *selectors = comp_selectors[j];
         for (size_t i = 0; i < nb_components; i++) {
             const char component = selectors[i];

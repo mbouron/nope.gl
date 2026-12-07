@@ -179,7 +179,7 @@ int main(int ac, char **av)
         goto end;
 
     size_t failed = 0;
-    static const size_t nb_expr = NGLI_ARRAY_NB(expressions);
+    static const size_t nb_expr = NGLI_ARRAY_SIZE(expressions);
     for (size_t i = 0; i < nb_expr; i++)
         failed += test_expr(vars, &expressions[i]) < 0;
 

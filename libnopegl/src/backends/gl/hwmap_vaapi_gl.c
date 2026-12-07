@@ -77,7 +77,7 @@ static void vaapi_release_frame_resources(struct hwmap *hwmap)
     struct hwmap_vaapi *vaapi = hwmap->hwmap_priv_data;
 
     if (vaapi->surface_acquired) {
-        for (size_t i = 0; i < NGLI_ARRAY_NB(vaapi->planes); i++) {
+        for (size_t i = 0; i < NGLI_ARRAY_SIZE(vaapi->planes); i++) {
             ngpu_texture_freep(&vaapi->planes[i]);
         }
         for (uint32_t i = 0; i < vaapi->surface_descriptor.num_objects; i++) {
@@ -129,9 +129,9 @@ static int vaapi_map_frame(struct hwmap *hwmap, struct nmd_frame *frame, struct 
     }
 
     size_t num_layers = vaapi->surface_descriptor.num_layers;
-    if (num_layers > NGLI_ARRAY_NB(vaapi->planes)) {
-        LOG(WARNING, "vaapi layer count (%zu) exceeds plane count (%zu)", num_layers, NGLI_ARRAY_NB(vaapi->planes));
-        num_layers = NGLI_ARRAY_NB(vaapi->planes);
+    if (num_layers > NGLI_ARRAY_SIZE(vaapi->planes)) {
+        LOG(WARNING, "vaapi layer count (%zu) exceeds plane count (%zu)", num_layers, NGLI_ARRAY_SIZE(vaapi->planes));
+        num_layers = NGLI_ARRAY_SIZE(vaapi->planes);
     }
 
     for (size_t i = 0; i < num_layers; i++) {

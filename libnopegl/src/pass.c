@@ -109,7 +109,7 @@ static int init_builtin_blocks(struct pass *s)
      * Add builtin uniforms as the first fields of the user blocks so that
      * builtin and user uniforms share a single UBO push per stage at draw time.
      */
-    if ((ngpu_block_desc_add_fields(&s->user_vert_block, vert_fields, NGLI_ARRAY_NB(vert_fields))) < 0)
+    if ((ngpu_block_desc_add_fields(&s->user_vert_block, vert_fields, NGLI_ARRAY_SIZE(vert_fields))) < 0)
         return NGL_ERROR_MEMORY;
 
     s->resolution_field_index = ngpu_block_desc_add_field(&s->user_frag_block, "ngl_resolution", NGPU_TYPE_VEC2, 0);
@@ -549,14 +549,14 @@ int ngli_pass_prepare(struct pass *s,
             {"ngl_uvcoord",  geometry->uvcoords},
             {"ngl_normal",   geometry->normals},
         };
-        for (size_t i = 0; i < NGLI_ARRAY_NB(attributes); i++) {
+        for (size_t i = 0; i < NGLI_ARRAY_SIZE(attributes); i++) {
             const int32_t index = ngpu_pgcraft_get_vertex_buffer_index(s->crafter, attributes[i].name);
             ret = ngli_pipeline_set_vertex_source(desc->pipeline, index, attributes[i].resource);
             if (ret < 0 && ret != NGL_ERROR_NOT_FOUND)
                 return ret;
         }
         const struct hmap *maps[] = {s->params.attributes, s->params.instance_attributes};
-        for (size_t i = 0; i < NGLI_ARRAY_NB(maps); i++) {
+        for (size_t i = 0; i < NGLI_ARRAY_SIZE(maps); i++) {
             if (!maps[i])
                 continue;
             const struct hmap_entry *entry = NULL;
@@ -609,7 +609,7 @@ int ngli_pass_init(struct pass *s, struct ngl_ctx *ctx, const struct pass_params
         {&s->user_comp_block, "ngl_comp", NGPU_PROGRAM_STAGE_COMP},
     };
 
-    for (size_t i = 0; i < NGLI_ARRAY_NB(user_blocks); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(user_blocks); i++) {
         const size_t size = ngpu_block_desc_get_size(user_blocks[i].desc, 0);
         if (!size)
             continue;
@@ -677,7 +677,7 @@ int ngli_pass_exec(struct pass *s)
         {&s->user_comp_block, s->user_comp_block_index, NGPU_PROGRAM_STAGE_COMP},
     };
 
-    for (size_t b = 0; b < NGLI_ARRAY_NB(user_block_infos); b++) {
+    for (size_t b = 0; b < NGLI_ARRAY_SIZE(user_block_infos); b++) {
         const struct ngpu_block_desc *block = user_block_infos[b].desc;
         const int32_t block_idx = user_block_infos[b].index;
         const size_t block_size = ngpu_block_desc_get_size(block, 0);

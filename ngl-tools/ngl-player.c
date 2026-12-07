@@ -128,9 +128,9 @@ int main(int argc, char *argv[])
         .mipmap             = 0,
     };
 
-    int ret = opts_parse(argc, argc - 1, argv, options, ARRAY_NB(options), &s);
+    int ret = opts_parse(argc, argc - 1, argv, options, ARRAY_SIZE(options), &s);
     if (ret < 0 || ret == OPT_HELP || argc < 2) {
-        opts_print_usage(argv[0], options, ARRAY_NB(options), " <media>");
+        opts_print_usage(argv[0], options, ARRAY_SIZE(options), " <media>");
         return ret == OPT_HELP ? 0 : EXIT_FAILURE;
     }
 
