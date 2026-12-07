@@ -367,6 +367,7 @@ have_text_libs = dep_harfbuzz.found() and dep_harfbuzz_raster.found() and dep_fr
 if have_text_libs
   lib_deps += [dep_harfbuzz, dep_harfbuzz_raster, dep_fribidi]
   lib_src += files(
+    'src/text2d_band.c',
     'src/text2d_font.c',
     'src/text2d_layout.c',
   )
@@ -641,6 +642,7 @@ shaders = {
   'text2d.frag': 'text2d_frag.h',
   'text2d_background.frag': 'text2d_background_frag.h',
   'text2d_background.vert': 'text2d_background_vert.h',
+  'text2d_background_path.vert': 'text2d_background_path_vert.h',
   'text2d.vert': 'text2d_vert.h',
   'text_slug.vert': 'text_slug_vert.h',
 }

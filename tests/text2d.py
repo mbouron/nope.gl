@@ -684,6 +684,72 @@ def text2d_path_spacing(cfg: ngl.SceneCfg):
 
 @test_render(tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
+def text2d_path_background(cfg: ngl.SceneCfg):
+    """Background boxes bent along the paths: a rounded line box along an arc, its ends around the end letters with
+    the spacing of 0.9; a line longer than its circle making a ring; rounded word boxes along a curve, the last one
+    cut across the path ends; a translucent box along a zigzag, round around the outer side of the corners, meeting on
+    their bisectors inside"""
+    cx, cy = _tile_center(0)
+    radius = 48
+    arc = ngl.EllipsePath2D(center=(cx, cy + 30), radius=(radius, radius), start_angle=-171, sweep_angle=162)
+    ring_center = _tile_center(1)
+    ring = ngl.EllipsePath2D(center=ring_center, radius=(30, 30), start_angle=-90)
+    curve = ngl.Path2D(svg="M8 222 C40 170 70 250 100 190 C108 174 114 162 122 150")
+    zigzag = ngl.Path2D(svg="M134 220 L164 190 L194 220 L224 190 L254 220")
+    texts = [
+        dict(path=arc, text="CIRCULAR", font_size=16, box=(0, 0, math.pi * radius, 0), halign="center",
+             path_spacing=0.9, background_padding=(4, 1, 4, 1), background_corner_radius=8),
+        dict(path=ring, text="ALL AROUND THE RING AND BEYOND", font_size=11, background_padding=(4, 1, 4, 1),
+             background_corner_radius=4),
+        dict(path=curve, text="cut at both ends of the curve", font_size=13, background_target="word",
+             background_padding=(3, 0, 3, 0), background_corner_radius=5),
+        dict(path=zigzag, text="zig zag zig zag zig zag", font_size=12,
+             background=_color((0.15, 0.3, 0.85, 0.6)), background_padding=(2, 4, 2, 4)),
+    ]
+    draws = []
+    for kwargs in texts:
+        kwargs.setdefault("background", _color(_BLUE))
+        draws.append(_path_stroke(kwargs["path"]))
+        draws.append(ngl.Text2D(font_faces=_fonts(_LATIN), fill=_color(_WHITE), **kwargs))
+    return _canvas(cfg, *draws)
+
+
+@test_render(keyframes=(0.2, 0.6, 1.0), tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
+def text2d_path_background_effects(cfg: ngl.SceneCfg):
+    """Background boxes moved and blurred by the effects laid out straight before they bend: word boxes growing one
+    after the other along a curve; blurred line boxes of two lines around a circle, one inside the other; boxes of
+    words gathering as the path spacing shrinks; letters and boxes drifting along an arc"""
+    grow = ngl.Text2DEffect(layer="background", target="word", word_delay=0.2,
+                            scale=_anim_v2((0, (0.2, 0.2), "linear"), (0.6, (1, 1), "linear")))
+    blur = ngl.Text2DEffect(layer="background", target="line", blur=_anim_f((0, 0, "linear"), (1, 2, "linear")))
+    drift = [
+        ngl.Text2DEffect(layer=layer, target="line", translate=_anim_v2((0, (-30, 0), "linear"), (1, (30, 0), "linear")))
+        for layer in ("glyphs", "background")
+    ]
+    cx, cy = _tile_center(2)
+    texts = [
+        dict(path=ngl.Path2D(svg="M8 90 C40 20 90 110 120 40"), text="one by one", font_size=14,
+             background_target="word", background_corner_radius=5, effects=[grow]),
+        dict(path=ngl.EllipsePath2D(center=_tile_center(1), radius=(46, 46), start_angle=-150, sweep_angle=300),
+             text="blurred boxes of\ntwo lines", font_size=10, box=(0, 0, 240, 0), halign="center", effects=[blur]),
+        dict(path=ngl.Path2D(svg="M8 200 Q64 150 120 200"), text="gather in", font_size=14, box=(0, 0, 112, 0),
+             halign="center", background_target="word", background_corner_radius=4,
+             path_spacing=_anim_f((0, 1.2, "linear"), (1, 0.75, "linear"))),
+        dict(path=ngl.EllipsePath2D(center=(cx + 128, cy + 20), radius=(50, 50), start_angle=-170, sweep_angle=160),
+             text="drift", font_size=16, box=(0, 0, 157, 0), halign="center", background_corner_radius=6,
+             effects=drift),
+    ]
+    draws = []
+    for kwargs in texts:
+        draws.append(_path_stroke(kwargs["path"]))
+        draws.append(ngl.Text2D(font_faces=_fonts(_LATIN), fill=_color(_WHITE), background=_color(_BLUE),
+                                background_padding=(3, 1, 3, 1), **kwargs))
+    return _canvas(cfg, *draws, duration=1.2)
+
+
+@test_render(tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
 def text2d_letter_spacing_mode(cfg: ngl.SceneCfg):
     """Letter spacing split around the letters (top of each tile) or after them (bottom): a centered line half a
     spacing to the left, a right aligned line ending with its spacing, Arabic marks on their letters with the

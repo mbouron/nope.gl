@@ -46,6 +46,12 @@ ngli_coverage_info ngli_coverage()
         float sigma = sqrt(ngli_v_part_blur * ngli_v_part_blur + aa * aa / 3.0);
         fill = ngli_blurred_box(center_pos, half_size, vec2(radius), sigma);
     }
+    /* Along a path, the box stops across it at the ends of its contour */
+    float distance = ngli_v_path_distance;
+    vec2 range = ngli_v_path_range;
+    float aa_distance = max(fwidth(distance), 1e-6);
+    fill *= clamp((distance - range.x) / aa_distance + 0.5, 0.0, 1.0) *
+            clamp((range.y - distance) / aa_distance + 0.5, 0.0, 1.0);
     float alpha = text2d_part_alpha(ngli_v_part_pos, ngli_v_part_clip, ngli_v_part_feather, ngli_v_part_opacity);
     return ngli_coverage_info(fill, 0.0, alpha);
 }

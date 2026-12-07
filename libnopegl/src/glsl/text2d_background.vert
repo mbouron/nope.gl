@@ -45,5 +45,8 @@ void ngli_vertex()
     ngli_v_part_clip = ngli_box_part_clip;
     ngli_v_part_feather = ngli_box_part_feather;
     ngli_v_part_fill = ngli_box_part_fill;
+    /* No path to cut the box at */
+    ngli_v_path_distance = 0.0;
+    ngli_v_path_range = vec2(-1.0, 1.0);
     ngli_emit_vertex(local_pos, (rest_pos - ngli_paint_rect.xy) / ngli_paint_rect.zw);
 }

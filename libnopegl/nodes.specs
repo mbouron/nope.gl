@@ -4122,7 +4122,7 @@
           "type": "node",
           "node_types": ["DashPath2D", "EllipsePath2D", "Path2D", "PathMorph2D", "PolystarPath2D", "RectPath2D", "TextPath2D", "TrimPath2D"],
           "flags": [],
-          "desc": "path the text follows, in its local space, as SVG lays text on a path: the first baseline runs along it, whatever the box y and the vertical alignment; the x of the middle of the advance of each character becomes its distance along the path, scaled by path_spacing, the contours one after the other, and its offset below the first baseline an offset along the tangent turned a quarter clockwise; each character keeps its shape, turned along the path. The characters past the ends of an open path, where the effects move them, are hidden; around a single closed contour, the distances wrap and the characters of one turn from the box x show. The effects, their clipping windows and the paints apply to the text laid out straight; a text on a path has no background"
+          "desc": "path the text follows, in its local space, as SVG lays text on a path: the first baseline runs along it, whatever the box y and the vertical alignment; the x of the middle of the advance of each character becomes its distance along the path, scaled by path_spacing, the contours one after the other, and its offset below the first baseline an offset along the tangent turned a quarter clockwise; each character keeps its shape, turned along the path. The characters past the ends of an open path, where the effects move them, are hidden; around a single closed contour, the distances wrap and the characters of one turn from the box x show. The effects, their clipping windows and the paints apply to the text laid out straight, the background boxes bend along the path"
         },
         {
           "name": "path_spacing",
@@ -4164,7 +4164,7 @@
           "type": "node",
           "node_types": ["ColorPaint", "TexturePaint", "GradientPaint", "Gradient4Paint", "LinearGradientPaint", "RadialGradientPaint", "SweepGradientPaint", "NoisePaint", "CustomPaint"],
           "flags": [],
-          "desc": "paint of boxes under the letters, spanning the ascent and descent of their fonts"
+          "desc": "paint of boxes under the letters, spanning the ascent and descent of their fonts. On a path, a box bends into a band: its ends stay as far from the middle of its first and last characters as at rest, whatever the path spacing, its height runs along the normal; it goes round the corners of the path on their outer side and stops at their bisector on the inner one, overlapping itself there where the path turns again or the band ends within reach, and folds past the centres of curvature. A band stops across the path at the ends of its contour; around a single closed contour, a box covers the letters of the turn that shows, and one turn long or more, it becomes a ring. The effects move and blur the boxes laid out straight, the blur bending with them"
         },
         {
           "name": "background_target",

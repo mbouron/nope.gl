@@ -650,6 +650,8 @@ foreach backend : backends
     'path',
     'path_animated',
     'path_spacing',
+    'path_background',
+    'path_background_effects',
     'letter_spacing_mode',
     'effect_colors',
     'effect_colors_background',

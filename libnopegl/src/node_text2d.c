@@ -48,6 +48,7 @@
 #include "path2d_stroke.h"
 #include "resource.h"
 #include "slug.h"
+#include "text2d_band.h"
 #include "text2d_font.h"
 #include "text2d_layout.h"
 #include "libnopeutil/hmap.h"
@@ -56,6 +57,7 @@
 
 /* GLSL shaders as strings */
 #include "text2d_background_frag.h"
+#include "text2d_background_path_vert.h"
 #include "text2d_background_vert.h"
 #include "text2d_frag.h"
 #include "text2d_vert.h"
@@ -177,8 +179,8 @@ static const struct node_param text2d_params[] = {
                                      "characters past the ends of an open path, where the effects move them, are "
                                      "hidden; around a single closed contour, the distances wrap and the characters "
                                      "of one turn from the box x show. The effects, their clipping windows and the "
-                                     "paints apply to the text laid out straight; a text on a path has no "
-                                     "background"),
+                                     "paints apply to the text laid out straight, the background boxes bend along "
+                                     "the path"),
     },
     {
         .key       = "path_spacing",
@@ -229,7 +231,16 @@ static const struct node_param text2d_params[] = {
         .offset     = OFFSET(background_node),
         .node_types = ngli_paint_node_types,
         .desc       = NGLI_DOCSTRING("paint of boxes under the letters, spanning the ascent and descent of their "
-                                     "fonts"),
+                                     "fonts. On a path, a box bends into a band: its ends stay as far from the "
+                                     "middle of its first and last characters as at rest, whatever the path spacing, "
+                                     "its height runs along the normal; it goes round the corners of the path on "
+                                     "their outer side and stops at their bisector on the inner one, overlapping "
+                                     "itself there where the path turns again or the band ends within reach, and "
+                                     "folds past the centres of curvature. A band stops across the path at the ends "
+                                     "of its contour; around a single closed contour, a box covers the letters of "
+                                     "the turn that shows, and one turn long or more, it becomes a ring. The "
+                                     "effects move and blur the boxes laid out straight, the blur bending with "
+                                     "them"),
     },
     {
         .key       = "background_target",
@@ -482,6 +493,43 @@ static const struct ngpu_pgcraft_vertex_buffer_layout background_vertex_buffer_l
     },
 };
 
+/* One vertex of the background boxes bent along a path, in triangle strips */
+struct band_vertex {
+    float pos[4];          /* local x, y, then x, y at rest */
+    float part[4];         /* x, y moved by the effects in the text laid out straight, distance along the path, blur */
+    float range[4];        /* distances of the ends of its contour, opacity, unused */
+    float rect[4];         /* box at rest: x0, y0, x1, y1 */
+    float part_clip[4];
+    float part_feather[4];
+    float part_fill[4];
+};
+
+#define BAND_ATTRIBUTE(attr_name, field) { \
+    .name   = attr_name,                   \
+    .type   = NGPU_TYPE_VEC4,              \
+    .format = NGPU_FORMAT_R32G32B32A32_SFLOAT, \
+    .offset = offsetof(struct band_vertex, field), \
+}
+
+static const struct ngpu_pgcraft_attribute band_attributes[] = {
+    BAND_ATTRIBUTE("ngli_band_pos",          pos),
+    BAND_ATTRIBUTE("ngli_band_part",         part),
+    BAND_ATTRIBUTE("ngli_band_range",        range),
+    BAND_ATTRIBUTE("ngli_band_rect",         rect),
+    BAND_ATTRIBUTE("ngli_band_part_clip",    part_clip),
+    BAND_ATTRIBUTE("ngli_band_part_feather", part_feather),
+    BAND_ATTRIBUTE("ngli_band_part_fill",    part_fill),
+};
+
+static const struct ngpu_pgcraft_vertex_buffer_layout band_vertex_buffer_layouts[] = {
+    {
+        .attributes    = band_attributes,
+        .nb_attributes = NGLI_ARRAY_SIZE(band_attributes),
+        .stride        = sizeof(struct band_vertex),
+        .rate          = 0,
+    },
+};
+
 static const struct ngpu_pgcraft_iovar background_varyings[] = {
     {.name = "ngli_v_box_pos",      .type = NGPU_TYPE_VEC2},
     {.name = "ngli_v_box_rect",     .type = NGPU_TYPE_VEC4},
@@ -491,6 +539,8 @@ static const struct ngpu_pgcraft_iovar background_varyings[] = {
     {.name = "ngli_v_part_clip",    .type = NGPU_TYPE_VEC4},
     {.name = "ngli_v_part_feather", .type = NGPU_TYPE_VEC4},
     {.name = "ngli_v_part_fill",    .type = NGPU_TYPE_VEC4},
+    {.name = "ngli_v_path_distance", .type = NGPU_TYPE_F32},
+    {.name = "ngli_v_path_range",   .type = NGPU_TYPE_VEC2},
 };
 
 struct text2d_background_frag_data {
@@ -567,6 +617,31 @@ struct path_ref {
 
 NGLI_DECLARE_DARRAY_WITH_NAME(path_ref_darray, struct path_ref);
 
+/* Points on the path of the first and last characters of a background box, as their path_ref */
+struct box_ref {
+    float first;
+    float last;
+    float anchor;
+};
+
+/* Map of the x of a background box moved by the effects to its distance along the path */
+struct box_band {
+    float x;
+    float distance;
+    float spacing;
+};
+
+/* What the margins of the bands depend on, besides the boxes */
+struct band_key {
+    struct ngli_mat4 modelview;
+    struct ngli_mat4 projection;
+    struct ngpu_viewport viewport;
+};
+
+NGLI_DECLARE_DARRAY_WITH_NAME(box_ref_darray, struct box_ref);
+NGLI_DECLARE_DARRAY_WITH_NAME(box_band_darray, struct box_band);
+NGLI_DECLARE_DARRAY_WITH_NAME(band_vertex_darray, struct band_vertex);
+
 struct text2d_priv {
     struct ngli_node2d_info node2d_info;
     const struct stroke2d_info *stroke;
@@ -628,6 +703,17 @@ struct text2d_priv {
     size_t background_capacity;
     int background_changed;
 
+    /* Background boxes along the path */
+    struct text2d_band_path band_path;
+    struct box_ref_darray box_refs;            /* of each box */
+    struct box_band_darray box_bands;          /* of each background instance */
+    struct text2d_band_vertex_darray band_strip;
+    struct band_vertex_darray band_vertices;   /* drawn */
+    struct background_instance_darray band_instances; /* the bands are built from */
+    struct box_band_darray band_box_bands;
+    struct band_key band_key;
+    int bands_changed;                         /* the path or the layout */
+
     struct draw2d draw;
     struct draw2d background_draw;
 };
@@ -650,10 +736,6 @@ static int text2d_init(struct ngl_node *node)
     int ret = ngli_text2d_node_layout_init(&s->text_layout, &o->layout);
     if (ret < 0)
         return ret;
-    if (o->path_node && o->background_node) {
-        LOG(ERROR, "the background boxes of a Text2D cannot follow a path");
-        return NGL_ERROR_INVALID_USAGE;
-    }
     s->stroke = o->stroke_node ? ngli_stroke2d_get_info(o->stroke_node) : NULL;
 
     s->slug = ngli_slug_create(ctx);
@@ -693,18 +775,19 @@ static int text2d_init(struct ngl_node *node)
 
     if (!o->background_node)
         return 0;
+    /* One quad instance per box, or the strips of the boxes bent along the path */
     const struct draw2d_params background_params = {
         .label                    = "nopegl/text2d-background",
         .topology                 = NGPU_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP,
-        .vert_base                = text2d_background_vert,
+        .vert_base                = o->path_node ? text2d_background_path_vert : text2d_background_vert,
         .frag_base                = text2d_background_frag,
         .frag_fields              = background_frag_fields,
         .nb_frag_fields           = NGLI_ARRAY_SIZE(background_frag_fields),
         .frag_data_size           = sizeof(struct text2d_background_frag_data),
         .varyings                 = background_varyings,
         .nb_varyings              = NGLI_ARRAY_SIZE(background_varyings),
-        .vertex_buffer_layouts    = background_vertex_buffer_layouts,
-        .nb_vertex_buffer_layouts = NGLI_ARRAY_SIZE(background_vertex_buffer_layouts),
+        .vertex_buffer_layouts    = o->path_node ? band_vertex_buffer_layouts : background_vertex_buffer_layouts,
+        .nb_vertex_buffer_layouts = 1,
         .paint_tint               = 1,
     };
     return ngli_draw2d_craft(&s->background_draw, node, o->background_node, NULL, &background_params);
@@ -730,7 +813,8 @@ static int text2d_prepare(struct ngl_node *node, const struct ngpu_rendertarget_
         return 0;
     if ((ret = ngli_draw2d_prepare(&s->background_draw, layout, o->node2d.blend_mode)) < 0)
         return ret;
-    return ngli_draw2d_set_vertex_resource(&s->background_draw, background_attributes[0].name, s->background_buffer);
+    const char *name = o->path_node ? band_attributes[0].name : background_attributes[0].name;
+    return ngli_draw2d_set_vertex_resource(&s->background_draw, name, s->background_buffer);
 }
 
 /* Stroke width in pixels, doubled for the inside and outside alignments which keep half of it */
@@ -1280,6 +1364,13 @@ static int is_closed_path(const struct path2d_measure *measure)
     return closed != NULL;
 }
 
+/* Whether a glyph of point ref at rest shows around a closed path: within one turn from the box x */
+static int is_in_turn(const struct text2d_priv *s, const struct path_ref *ref)
+{
+    const double offset = (double)ref->pos[0] - s->text_layout.key.box[0];
+    return offset >= 0.0 && fabs((double)s->path_spacing) * offset < s->path_measure.length;
+}
+
 /*
  * Placement on the path of a glyph whose point is ref at rest, moved to pos
  * by the effects: the rotation to the tangent at the distance along the path
@@ -1295,9 +1386,8 @@ static int get_path_placement(const struct text2d_priv *s, const struct path_ref
     const double spacing = s->path_spacing;
     double distance = ref->anchor + spacing * ((double)pos[0] - ref->anchor);
     if (s->path_closed) {
-        /* One turn from the box x, wherever the effects move it */
-        const double offset = (double)ref->pos[0] - s->text_layout.key.box[0];
-        if (!(offset >= 0.0 && fabs(spacing) * offset < length))
+        /* Wherever the effects move it */
+        if (!is_in_turn(s, ref))
             return 0;
         /* Its distance within the turn: fmod is exact, whatever the distance */
         if (!isfinite(distance))
@@ -1318,6 +1408,14 @@ static int get_path_placement(const struct text2d_priv *s, const struct path_ref
     dst[2] = (float)(point[0] - tangent[0] * pos[0] + tangent[1] * baseline);
     dst[3] = (float)(point[1] - tangent[1] * pos[0] - tangent[0] * baseline);
     return 1;
+}
+
+static void grow_bounds(float *bounds, const float *pos)
+{
+    bounds[0] = NGLI_MIN(bounds[0], pos[0]);
+    bounds[1] = NGLI_MIN(bounds[1], pos[1]);
+    bounds[2] = NGLI_MAX(bounds[2], pos[0]);
+    bounds[3] = NGLI_MAX(bounds[3], pos[1]);
 }
 
 /* Grow bounds by the quad of a glyph instance, its margin in em included, as the vertex shader places it */
@@ -1378,9 +1476,14 @@ static int build_boxes(struct text2d_priv *s, const struct text2d_opts *o, const
     const struct text2d_layout *layout = &s->text_layout.layout;
     ngli_darray_clear(&s->boxes);
     ngli_darray_clear(&s->box_keys);
+    ngli_darray_clear(&s->box_refs);
     for (size_t i = 0; i < layout->glyphs.count; i++) {
         const struct text2d_glyph *glyph = &layout->glyphs.data[i];
         if (glyph->space)
+            continue;
+        /* Around a closed path, the letters of the turn that shows */
+        const struct path_ref *ref = o->path_node ? &s->path_refs.data[i] : NULL;
+        if (ref && s->path_closed && !is_in_turn(s, ref))
             continue;
         const struct text2d_line *line = &layout->lines.data[glyph->line];
         const int words = o->background_target == BACKGROUND_WORD;
@@ -1400,6 +1503,11 @@ static int build_boxes(struct text2d_priv *s, const struct text2d_opts *o, const
             const struct text2d_box new_box = {.rect = {rect[0], rect[1], rect[2], rect[3]}, .glyph = (uint32_t)i};
             if (ngli_darray_try_push(&s->boxes, new_box) < 0 || ngli_darray_try_push(&s->box_keys, key) < 0)
                 return NGL_ERROR_MEMORY;
+            if (ref) {
+                const struct box_ref box_ref = {.first = ref->pos[0], .last = ref->pos[0], .anchor = ref->anchor};
+                if (ngli_darray_try_push(&s->box_refs, box_ref) < 0)
+                    return NGL_ERROR_MEMORY;
+            }
             continue;
         }
         struct text2d_box *b = &s->boxes.data[index - 1];
@@ -1409,6 +1517,11 @@ static int build_boxes(struct text2d_priv *s, const struct text2d_opts *o, const
         b->rect[3] = NGLI_MAX(b->rect[3], rect[3]);
         if (glyph->grapheme < layout->glyphs.data[b->glyph].grapheme)
             b->glyph = (uint32_t)i;
+        if (ref) {
+            struct box_ref *box_ref = &s->box_refs.data[index - 1];
+            box_ref->first = NGLI_MIN(box_ref->first, ref->pos[0]);
+            box_ref->last = NGLI_MAX(box_ref->last, ref->pos[0]);
+        }
     }
 
     const float *padding = ngli_node_get_data_ptr(o->background_padding_node, o->background_padding);
@@ -1474,6 +1587,27 @@ static int apply_effect(struct text2d_priv *s, struct ngl_node *effect, double t
 }
 
 /*
+ * Map of the x of a background box to its distance along the path: its first
+ * and last characters where the path places them, its ends as far from them
+ * as at rest whatever the spacing. False for a box of no length.
+ */
+static int get_box_band(const struct text2d_priv *s, const struct box_ref *ref, const float *rect,
+                        struct box_band *dst)
+{
+    const double spacing = s->path_spacing;
+    const double side = spacing < 0.0 ? -1.0 : 1.0;
+    const double first = ref->anchor + spacing * ((double)ref->first - ref->anchor);
+    const double last = ref->anchor + spacing * ((double)ref->last - ref->anchor);
+    const double start = first - side * ((double)ref->first - rect[0]);
+    const double end = last + side * ((double)rect[2] - ref->last);
+    const double band_spacing = (end - start) / ((double)rect[2] - rect[0]);
+    if (!(rect[2] > rect[0]) || band_spacing == 0.0 || !isfinite(band_spacing))
+        return 0;
+    *dst = (struct box_band){.x = rect[0], .distance = (float)start, .spacing = (float)band_spacing};
+    return 1;
+}
+
+/*
  * Glyphs and background boxes to draw at time t: at rest moved by the
  * effects, without the ones they hide
  */
@@ -1532,6 +1666,7 @@ static int build_drawn_instances(struct ngl_node *node, double t)
     s->instances_changed = 1;
 
     ngli_darray_clear(&s->background_instances);
+    ngli_darray_clear(&s->box_bands);
     for (size_t i = 0; i < s->boxes.count; i++) {
         struct background_instance instance = {0};
         memcpy(instance.rect, s->boxes.data[i].rect, sizeof(instance.rect));
@@ -1541,10 +1676,19 @@ static int build_drawn_instances(struct ngl_node *node, double t)
         if (!SET_PART_STATE(&instance, &state))
             continue;
         memcpy(instance.part_fill, state.fill_color, sizeof(instance.part_fill));
+        if (o->path_node) {
+            struct box_band band;
+            if (!get_box_band(s, &s->box_refs.data[i], instance.rect, &band))
+                continue;
+            if (ngli_darray_try_push(&s->box_bands, band) < 0)
+                return NGL_ERROR_MEMORY;
+        }
         if (ngli_darray_try_push(&s->background_instances, instance) < 0)
             return NGL_ERROR_MEMORY;
     }
-    s->background_changed = 1;
+    /* Along the path, the bands built from them are uploaded */
+    if (!o->path_node)
+        s->background_changed = 1;
     return 0;
 }
 
@@ -1742,6 +1886,11 @@ static int text2d_update(struct ngl_node *node, double t)
             if ((ret = ngli_path2d_measure_init(&s->path_measure, &path->path)) < 0)
                 return ret;
             s->path_closed = is_closed_path(&s->path_measure);
+            if (o->background_node) {
+                ret = ngli_text2d_band_path_init(&s->band_path, &s->path_measure, s->path_closed);
+                if (ret < 0)
+                    return ret;
+            }
             s->path_version = path->version;
             s->path_measured = 1;
             replace = 1;
@@ -1751,8 +1900,10 @@ static int text2d_update(struct ngl_node *node, double t)
             s->path_spacing = spacing;
             replace = 1;
         }
-        if (replace)
+        if (replace) {
             build_path_bounds(s);
+            s->bands_changed = 1;
+        }
     }
 
     /* The effects and the background padding animate */
@@ -1813,6 +1964,143 @@ static void get_glyph_margin(const struct ngl_ctx *ctx, const struct ngli_mat4 *
     dst[1] = (fringe[1] + 3.f * sigma) / instance->origin[2];
 }
 
+/*
+ * The background boxes bent along the path, grown by a pixel across their
+ * axes at rest as the modelview shows them on the path, and the reach of
+ * their blur
+ */
+static int build_bands(struct ngl_node *node, const struct ngli_mat4 *modelview)
+{
+    struct text2d_priv *s = node->priv_data;
+    ngli_darray_clear(&s->band_strip);
+    ngli_darray_clear(&s->band_vertices);
+    if (!s->background_instances.count)
+        return 0;
+
+    const float baseline = s->text_layout.key.box[1] + s->text_layout.layout.lines.data[0].baseline;
+    for (size_t i = 0; i < s->background_instances.count; i++) {
+        const struct background_instance *instance = &s->background_instances.data[i];
+        const struct box_band *band = &s->box_bands.data[i];
+        const float *m = instance->part_matrix;
+        const struct text2d_band_params params = {
+            .rect     = {instance->rect[0], instance->rect[1], instance->rect[2], instance->rect[3]},
+            .matrix   = {m[0], m[1], m[2], m[3]},
+            .offset   = {instance->part_offset[0], instance->part_offset[1]},
+            .blur     = instance->part_blur,
+            .x        = band->x,
+            .distance = band->distance,
+            .spacing  = band->spacing,
+            .baseline = baseline,
+        };
+        const size_t start = s->band_strip.count;
+        int ring;
+        int ret = ngli_text2d_band_append(&s->band_path, node->ctx, modelview, &params, &s->band_strip, &ring);
+        if (ret < 0)
+            return ret;
+        if (ngli_darray_try_reserve(&s->band_vertices, s->band_strip.count) < 0)
+            return NGL_ERROR_MEMORY;
+
+        /* A ring has no ends */
+        const float *rect = instance->rect;
+        const float x0 = ring ? -NGLI_TEXT2D_UNBOUNDED : rect[0];
+        const float x1 = ring ? NGLI_TEXT2D_UNBOUNDED : rect[2];
+        for (size_t j = start; j < s->band_strip.count; j++) {
+            const struct text2d_band_vertex *v = &s->band_strip.data[j];
+            struct band_vertex vertex = {
+                .pos   = {v->pos[0], v->pos[1], v->rest[0], v->rest[1]},
+                .part  = {v->part[0], v->part[1], v->distance, instance->part_blur},
+                .range = {v->range[0], v->range[1], instance->part_offset[2], 0.f},
+                .rect  = {x0, rect[1], x1, rect[3]},
+            };
+            memcpy(vertex.part_clip, instance->part_clip, sizeof(vertex.part_clip));
+            memcpy(vertex.part_feather, instance->part_feather, sizeof(vertex.part_feather));
+            memcpy(vertex.part_fill, instance->part_fill, sizeof(vertex.part_fill));
+            s->band_vertices.data[s->band_vertices.count++] = vertex;
+        }
+    }
+    return 0;
+}
+
+/* Whether the bands are built from the background instances drawn */
+static int is_band_source(const struct text2d_priv *s)
+{
+    const size_t count = s->background_instances.count;
+    if (count != s->band_instances.count)
+        return 0;
+    if (!count)
+        return 1;
+    return !memcmp(s->band_instances.data, s->background_instances.data, count * sizeof(*s->band_instances.data)) &&
+           !memcmp(s->band_box_bands.data, s->box_bands.data, count * sizeof(*s->band_box_bands.data));
+}
+
+static int set_band_source(struct text2d_priv *s)
+{
+    const size_t count = s->background_instances.count;
+    ngli_darray_clear(&s->band_instances);
+    ngli_darray_clear(&s->band_box_bands);
+    if (!count)
+        return 0;
+    if (ngli_darray_try_reserve(&s->band_instances, count) < 0 ||
+        ngli_darray_try_reserve(&s->band_box_bands, count) < 0)
+        return NGL_ERROR_MEMORY;
+    memcpy(s->band_instances.data, s->background_instances.data, count * sizeof(*s->band_instances.data));
+    memcpy(s->band_box_bands.data, s->box_bands.data, count * sizeof(*s->band_box_bands.data));
+    s->band_instances.count = count;
+    s->band_box_bands.count = count;
+    return 0;
+}
+
+/*
+ * The bands for the modelview, built again when it, the boxes, the path, the
+ * layout or the map to the framebuffer change
+ */
+static int update_bands(struct ngl_node *node, const struct ngli_mat4 *modelview)
+{
+    struct text2d_priv *s = node->priv_data;
+    const struct ngl_ctx *ctx = node->ctx;
+    struct band_key key;
+    memset(&key, 0, sizeof(key));
+    key.modelview = *modelview;
+    key.projection = ctx->projection_2d_matrix;
+    key.viewport = ctx->viewport;
+    const int same_boxes = !s->bands_changed && is_band_source(s);
+    if (same_boxes && !memcmp(&key, &s->band_key, sizeof(key)))
+        return 0;
+
+    s->background_changed = 1;
+    int ret = build_bands(node, modelview);
+    if (ret < 0) {
+        ngli_darray_clear(&s->band_vertices);
+        return ret;
+    }
+    ret = set_band_source(s);
+    if (ret < 0) {
+        ngli_darray_clear(&s->band_vertices);
+        return ret;
+    }
+    s->band_key = key;
+    s->bands_changed = 0;
+    return 0;
+}
+
+/* Grow bounds by the quad of a background box, as text2d_background.vert grows and places it */
+static void grow_box_bounds(float *bounds, const struct ngl_ctx *ctx, const struct ngli_mat4 *modelview,
+                            const struct background_instance *instance)
+{
+    const float *m = instance->part_matrix;
+    const float *offset = instance->part_offset;
+    float box_margin[2];
+    get_rest_units_per_pixel(ctx, modelview, m, (const float[]){1.f, 0.f}, box_margin);
+    box_margin[0] += 3.f * instance->part_blur;
+    box_margin[1] += 3.f * instance->part_blur;
+    for (int j = 0; j < 4; j++) {
+        const float x = j & 1 ? instance->rect[2] + box_margin[0] : instance->rect[0] - box_margin[0];
+        const float y = j & 2 ? instance->rect[3] + box_margin[1] : instance->rect[1] - box_margin[1];
+        const float pos[2] = {m[0] * x + m[2] * y + offset[0], m[1] * x + m[3] * y + offset[1]};
+        grow_bounds(bounds, pos);
+    }
+}
+
 static void text2d_pre_draw(struct ngl_node *node)
 {
     struct text2d_priv *s = node->priv_data;
@@ -1838,24 +2126,19 @@ static void text2d_pre_draw(struct ngl_node *node)
         get_glyph_margin(node->ctx, &modelview, instance, em_margin);
         grow_glyph_bounds(b, instance, em_margin);
     }
-    for (size_t i = 0; i < s->background_instances.count; i++) {
-        const struct background_instance *instance = &s->background_instances.data[i];
-        const float *m = instance->part_matrix;
-        const float *offset = instance->part_offset;
-        float box_margin[2];
-        get_rest_units_per_pixel(node->ctx, &modelview, m, (const float[]){1.f, 0.f}, box_margin);
-        box_margin[0] += 3.f * instance->part_blur;
-        box_margin[1] += 3.f * instance->part_blur;
-        for (int j = 0; j < 4; j++) {
-            const float x = j & 1 ? instance->rect[2] + box_margin[0] : instance->rect[0] - box_margin[0];
-            const float y = j & 2 ? instance->rect[3] + box_margin[1] : instance->rect[1] - box_margin[1];
-            const float px = m[0] * x + m[2] * y + offset[0];
-            const float py = m[1] * x + m[3] * y + offset[1];
-            b[0] = NGLI_MIN(b[0], px);
-            b[1] = NGLI_MIN(b[1], py);
-            b[2] = NGLI_MAX(b[2], px);
-            b[3] = NGLI_MAX(b[3], py);
-        }
+    if (o->path_node) {
+        int ret = update_bands(node, &modelview);
+        if (ret < 0)
+            LOG(ERROR, "could not lay the background boxes of %s along the path (%d)", node->label, ret);
+        for (size_t i = 0; i < s->band_vertices.count; i++)
+            grow_bounds(b, s->band_vertices.data[i].pos);
+    } else {
+        for (size_t i = 0; i < s->background_instances.count; i++)
+            grow_box_bounds(b, node->ctx, &modelview, &s->background_instances.data[i]);
+    }
+    if (b[0] > b[2]) {
+        node2d_info->screen_aabb = NGLI_AABB_EMPTY;
+        return;
     }
     const struct aabb aabb = {
         .center = {(b[0] + b[2]) / 2.f, (b[1] + b[3]) / 2.f, 0.f, 1.f},
@@ -1897,15 +2180,29 @@ static void text2d_draw(struct ngl_node *node)
 
     ngli_node_draw_children(node);
 
+    struct ngli_mat4 modelview;
+    compute_modelview(node, &modelview);
+
     int ret = 0;
     if (s->instances_changed && s->instances.count) {
         ret = upload_instances(node, s->instance_buffer, &s->instance_capacity, s->instances.data,
                                s->instances.count, sizeof(*s->instances.data));
         s->instances_changed = 0;
     }
-    if (ret >= 0 && s->background_changed && s->background_instances.count) {
-        ret = upload_instances(node, s->background_buffer, &s->background_capacity, s->background_instances.data,
-                               s->background_instances.count, sizeof(*s->background_instances.data));
+    /* The quad of each box, or the vertices of the boxes bent along the path for this modelview */
+    const void *background_data = s->background_instances.data;
+    size_t nb_backgrounds = s->background_instances.count;
+    size_t background_size = sizeof(*s->background_instances.data);
+    if (o->path_node) {
+        if (ret >= 0)
+            ret = update_bands(node, &modelview);
+        background_data = s->band_vertices.data;
+        nb_backgrounds = s->band_vertices.count;
+        background_size = sizeof(*s->band_vertices.data);
+    }
+    if (ret >= 0 && s->background_changed && nb_backgrounds) {
+        ret = upload_instances(node, s->background_buffer, &s->background_capacity, background_data,
+                               nb_backgrounds, background_size);
         s->background_changed = 0;
     }
     if (ret < 0) {
@@ -1914,8 +2211,6 @@ static void text2d_draw(struct ngl_node *node)
     }
 
     /* Nothing to draw through a degenerate map */
-    struct ngli_mat4 modelview;
-    compute_modelview(node, &modelview);
     float units_per_pixel[2];
     ngli_draw2d_get_units_per_pixel(ctx, &modelview, units_per_pixel);
     if (!(units_per_pixel[0] > 0.f))
@@ -1955,12 +2250,14 @@ static void text2d_draw(struct ngl_node *node)
         .clip_rect          = ngli_node_get_data_ptr(o->clip_rect_node, o->clip_rect),
         .clip_corner_radius = ngli_node_get_data_ptr(o->clip_corner_radius_node, o->clip_corner_radius),
     };
-    if (s->background_instances.count) {
-        const struct text2d_background_frag_data background_data = {
+    if (nb_backgrounds) {
+        const struct text2d_background_frag_data background_frag_data = {
             .corner_radius = get_f32(o->background_corner_radius_node, &o->background_corner_radius),
         };
-        ret = ngli_draw2d_draw(&s->background_draw, &state, NULL, &background_data, 4,
-                               (uint32_t)s->background_instances.count);
+        const uint32_t nb_vertices = o->path_node ? (uint32_t)nb_backgrounds : 4;
+        const uint32_t nb_instances = o->path_node ? 1 : (uint32_t)nb_backgrounds;
+        ret = ngli_draw2d_draw(&s->background_draw, &state, NULL, &background_frag_data, nb_vertices,
+                               nb_instances);
     }
     if (ret >= 0 && s->instances.count)
         ret = ngli_draw2d_draw(&s->draw, &state, NULL, &frag_data, 4, (uint32_t)s->instances.count);
@@ -2008,6 +2305,13 @@ static void text2d_uninit(struct ngl_node *node)
     ngli_darray_reset(&s->box_keys);
     ngli_darray_reset(&s->box_states);
     ngli_darray_reset(&s->background_instances);
+    ngli_text2d_band_path_reset(&s->band_path);
+    ngli_darray_reset(&s->box_refs);
+    ngli_darray_reset(&s->box_bands);
+    ngli_darray_reset(&s->band_strip);
+    ngli_darray_reset(&s->band_vertices);
+    ngli_darray_reset(&s->band_instances);
+    ngli_darray_reset(&s->band_box_bands);
     ngli_slug_freep(&s->slug);
     ngli_hmap_freep(&s->glyph_index);
     ngli_darray_reset(&s->atlas_glyphs);
