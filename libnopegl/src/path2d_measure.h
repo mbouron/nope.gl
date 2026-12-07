@@ -92,4 +92,24 @@ int ngli_path2d_measure_get_point(const struct path2d_measure *s, double distanc
 int ngli_path2d_measure_get_contour_point(const struct path2d_measure *s, const struct path2d_contour *contour,
                                           double distance, double *point, double *tangent);
 
+/* A point of a path at a distance along it, its contours one after the other */
+struct path2d_sample {
+    double distance;
+    double point[2];
+    double tangent[2]; /* unit */
+    int contour_start; /* first sample of its contour */
+};
+
+NGLI_DECLARE_DARRAY_WITH_NAME(path2d_sample_darray, struct path2d_sample);
+
+/*
+ * Points of the contours of length, from their start to their end: the chords
+ * between them stay within tolerance of the path, the tangent turns by
+ * max_angle radians at most from one to the next. Where the tangent jumps, at
+ * the joins of the segments and the cusps, the point comes twice, with the
+ * tangent before then after.
+ */
+int ngli_path2d_measure_get_samples(const struct path2d_measure *s, double tolerance, double max_angle,
+                                    struct path2d_sample_darray *dst);
+
 #endif

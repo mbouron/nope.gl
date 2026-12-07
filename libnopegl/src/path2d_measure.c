@@ -468,3 +468,154 @@ int ngli_path2d_measure_get_contour_point(const struct path2d_measure *s, const 
     const struct path2d_segment *segments = &s->segments.data[contour->first_segment];
     return get_point(segments, contour->nb_segments, s->knots.data, contour->length, distance, point, tangent);
 }
+
+/* Arc length of a segment from its start to t: in its settled quadrature interval holding t, a single quadrature */
+static double get_length_at(const struct path2d_segment *s, const struct path2d_knot *knots, double t)
+{
+    if (t <= 0.0)
+        return 0.0;
+    if (t >= 1.0)
+        return s->length;
+    if (s->verb == NGLI_PATH2D_VERB_LINE)
+        return t * s->length;
+
+    /* The first knot at t or past it */
+    ngli_assert(s->nb_knots > 0);
+    const struct path2d_knot *k = &knots[s->first_knot];
+    size_t i0 = 0, i1 = s->nb_knots - 1;
+    while (i0 < i1) {
+        const size_t mid = i0 + (i1 - i0) / 2;
+        if (k[mid].t < t)
+            i0 = mid + 1;
+        else
+            i1 = mid;
+    }
+    const double t0 = i0 > 0 ? k[i0 - 1].t : 0.0;
+    const double l0 = i0 > 0 ? k[i0 - 1].length : 0.0;
+    return l0 + get_gauss_length(s, t0, t);
+}
+
+/* Deepest subdivision of a curve: past it, a tangent still turning too much jumps (a cusp) */
+#define MAX_SAMPLE_DEPTH 16
+
+/* 1 - cos of the turns at the joins of the segments too small to count, 1.4e-6 radians */
+#define JOIN_EPSILON 1e-12
+
+struct sampler {
+    const struct path2d_measure *measure;
+    const struct path2d_segment *segment;
+    double start; /* distance of the segment start */
+    double tolerance;
+    double min_cos; /* of the largest turn */
+    struct path2d_sample_darray *dst;
+};
+
+static void get_sample(const struct sampler *s, double t, struct path2d_sample *dst)
+{
+    *dst = (struct path2d_sample){.distance = s->start + get_length_at(s->segment, s->measure->knots.data, t)};
+    get_position(s->segment, t, dst->point);
+    double direction[2];
+    get_direction(s->segment, t, direction);
+    const double norm = get_norm(direction[0], direction[1]);
+    dst->tangent[0] = norm > 0.0 ? direction[0] / norm : 1.0;
+    dst->tangent[1] = norm > 0.0 ? direction[1] / norm : 0.0;
+}
+
+static double get_cos(const struct path2d_sample *a, const struct path2d_sample *b)
+{
+    return a->tangent[0] * b->tangent[0] + a->tangent[1] * b->tangent[1];
+}
+
+/* Distance from p to the chord [a, b] */
+static double get_chord_distance(const double *p, const double *a, const double *b)
+{
+    const double dx = b[0] - a[0], dy = b[1] - a[1];
+    const double len2 = dx * dx + dy * dy;
+    double u = len2 > 0.0 ? ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2 : 0.0;
+    u = NGLI_CLAMP(u, 0.0, 1.0);
+    return get_norm(p[0] - a[0] - u * dx, p[1] - a[1] - u * dy);
+}
+
+static int push_sample(struct path2d_sample_darray *dst, const struct path2d_sample *sample)
+{
+    return ngli_darray_try_push(dst, *sample) < 0 ? NGL_ERROR_MEMORY : 0;
+}
+
+/* The samples of a curve after a, its sample at t0, up to b, its sample at t1 */
+static int sample_curve(const struct sampler *s, const struct path2d_sample *a, double t0,
+                        const struct path2d_sample *b, double t1, int depth)
+{
+    const double tm = (t0 + t1) / 2.0;
+    struct path2d_sample mid;
+    get_sample(s, tm, &mid);
+    const int smooth = get_cos(a, b) >= s->min_cos && get_cos(a, &mid) >= s->min_cos &&
+                       get_cos(&mid, b) >= s->min_cos;
+    const int flat = get_chord_distance(mid.point, a->point, b->point) <= s->tolerance;
+    if (!(smooth && flat) && depth < MAX_SAMPLE_DEPTH) {
+        int ret = sample_curve(s, a, t0, &mid, tm, depth + 1);
+        if (ret < 0)
+            return ret;
+        return sample_curve(s, &mid, tm, b, t1, depth + 1);
+    }
+    if (get_cos(a, b) < s->min_cos) {
+        /* A cusp: the tangent jumps at b */
+        struct path2d_sample jump = *b;
+        memcpy(jump.tangent, a->tangent, sizeof(jump.tangent));
+        int ret = push_sample(s->dst, &jump);
+        if (ret < 0)
+            return ret;
+    }
+    return push_sample(s->dst, b);
+}
+
+int ngli_path2d_measure_get_samples(const struct path2d_measure *s, double tolerance, double max_angle,
+                                    struct path2d_sample_darray *dst)
+{
+    ngli_darray_clear(dst);
+    struct sampler sampler = {
+        .measure   = s,
+        .tolerance = tolerance,
+        .min_cos   = cos(max_angle),
+        .dst       = dst,
+    };
+    double position = 0.0;
+    for (size_t i = 0; i < s->contours.count; i++) {
+        const struct path2d_contour *contour = &s->contours.data[i];
+        /* The distances past a contour of no finite length have no meaning */
+        if (!isfinite(contour->length))
+            break;
+        if (!(contour->length > 0.0))
+            continue;
+        int started = 0;
+        for (size_t j = 0; j < contour->nb_segments; j++) {
+            const struct path2d_segment *segment = &s->segments.data[contour->first_segment + j];
+            if (!(segment->length > 0.0))
+                continue;
+            sampler.segment = segment;
+            sampler.start = position + segment->start;
+            struct path2d_sample a, b;
+            get_sample(&sampler, 0.0, &a);
+            get_sample(&sampler, 1.0, &b);
+            /* The start of the contour, or of a segment the tangent jumps to, where the previous one ends */
+            const struct path2d_sample *last = started ? ngli_darray_tail(dst) : NULL;
+            a.contour_start = !started;
+            if (!last || 1.0 - get_cos(last, &a) > JOIN_EPSILON) {
+                if (last)
+                    a.distance = last->distance;
+                int ret = push_sample(dst, &a);
+                if (ret < 0)
+                    return ret;
+            }
+            started = 1;
+            int ret;
+            if (segment->verb == NGLI_PATH2D_VERB_LINE)
+                ret = push_sample(dst, &b);
+            else
+                ret = sample_curve(&sampler, &a, 0.0, &b, 1.0, 0);
+            if (ret < 0)
+                return ret;
+        }
+        position += contour->length;
+    }
+    return 0;
+}

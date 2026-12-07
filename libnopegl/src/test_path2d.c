@@ -965,6 +965,86 @@ static void test_measure(void)
     ngli_path2d_reset(&p);
 }
 
+/* Samples of a path: their count, the turns and jumps of the tangent, and the chords within tolerance */
+static void check_samples(const struct path2d *p, double tolerance, double max_angle, size_t nb_samples,
+                          size_t nb_jumps, int line)
+{
+    struct path2d_measure measure;
+    struct path2d_sample_darray samples = {0};
+    if (ngli_path2d_measure_init(&measure, p) < 0 ||
+        ngli_path2d_measure_get_samples(&measure, tolerance, max_angle, &samples) < 0 || !samples.count) {
+        fprintf(stderr, "line %d: no samples\n", line);
+        nb_failures++;
+        goto end;
+    }
+    size_t jumps = 0;
+    for (size_t i = 1; i < samples.count; i++) {
+        const struct path2d_sample *a = &samples.data[i - 1];
+        const struct path2d_sample *b = &samples.data[i];
+        if (b->contour_start)
+            continue;
+        const double cos_turn = a->tangent[0] * b->tangent[0] + a->tangent[1] * b->tangent[1];
+        if (b->distance == a->distance) {
+            jumps++;
+            if (a->point[0] != b->point[0] || a->point[1] != b->point[1] || cos_turn >= 1.0) {
+                fprintf(stderr, "line %d: sample %zu is not a jump of the tangent\n", line, i);
+                nb_failures++;
+            }
+            continue;
+        }
+        /* The path halfway between the samples, off their chord */
+        double mid[2], tangent[2];
+        ngli_path2d_measure_get_point(&measure, (a->distance + b->distance) / 2.0, mid, tangent);
+        const double dx = b->point[0] - a->point[0], dy = b->point[1] - a->point[1];
+        const double off = fabs((mid[0] - a->point[0]) * dy - (mid[1] - a->point[1]) * dx) / sqrt(dx * dx + dy * dy);
+        if (!(b->distance > a->distance) || cos_turn < cos(max_angle) - 1e-12 || off > tolerance + 1e-6) {
+            fprintf(stderr, "line %d: samples %zu-%zu: distances %g %g, turn %g, %g off the chord\n", line, i - 1,
+                    i, a->distance, b->distance, acos(NGLI_CLAMP(cos_turn, -1.0, 1.0)), off);
+            nb_failures++;
+        }
+    }
+    if ((nb_samples && samples.count != nb_samples) || jumps != nb_jumps || samples.data[0].distance != 0.0 ||
+        fabs(ngli_darray_tail(&samples)->distance - measure.length) > 1e-9) {
+        fprintf(stderr, "line %d: %zu samples with %zu jumps, expected %zu with %zu, over %g of %g\n", line,
+                samples.count, jumps, nb_samples, nb_jumps, ngli_darray_tail(&samples)->distance, measure.length);
+        nb_failures++;
+    }
+end:
+    ngli_darray_reset(&samples);
+    ngli_path2d_measure_reset(&measure);
+}
+
+#define CHECK_SAMPLES(p, tolerance, max_angle, nb_samples, nb_jumps) \
+    check_samples(p, tolerance, max_angle, nb_samples, nb_jumps, __LINE__)
+
+static void test_samples(void)
+{
+    struct path2d p;
+    ngli_path2d_init(&p);
+
+    /* The ends of the lines, the corner twice */
+    CHECK(parse(&p, "M0,0 L100,0 L100,50") == 0);
+    CHECK_SAMPLES(&p, 0.01, 0.05, 4, 1);
+
+    /* A circle, its cubics joining smoothly */
+    ngli_path2d_clear(&p);
+    CHECK(ngli_path2d_add_ellipse(&p, (const float[]){10.f, 20.f}, (const float[]){50.f, 50.f}, 0.f, 360.f,
+                                  NGLI_PATH2D_ARC_MODE_OPEN) == 0);
+    CHECK_SAMPLES(&p, 0.01, 0.035, 0, 0);
+    CHECK_SAMPLES(&p, 1.0, 0.035, 0, 0);
+    CHECK_SAMPLES(&p, 0.001, 1.0, 0, 0);
+
+    /* The second contour from the end of the first one, then its closing line */
+    CHECK(parse(&p, "M0,0 L0,100 M200,0 L200,-50 L250,-50 Z") == 0);
+    CHECK_SAMPLES(&p, 0.01, 0.05, 2 + 6, 2);
+
+    /* A curve turning back on itself: the tangent jumps at its two cusps */
+    CHECK(parse(&p, "M0,0 C100,0 -50,0 50,0") == 0);
+    CHECK_SAMPLES(&p, 0.01, 0.05, 0, 2);
+
+    ngli_path2d_reset(&p);
+}
+
 /* Dash a path: the number of dashes and their total length */
 static void check_dash(const struct path2d *p, const double *intervals, size_t nb_intervals, float offset,
                        size_t nb_dashes, double length, int line)
@@ -1097,6 +1177,7 @@ int main(void)
     test_stroke_regions();
     test_trim();
     test_measure();
+    test_samples();
     test_dash();
     test_interpolate();
     if (nb_failures)
