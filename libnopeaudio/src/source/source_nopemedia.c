@@ -824,6 +824,9 @@ static bool ends_loop(const struct nau_media *m, const struct block *block)
  * If a later pass arrives before any block of the current pass, the current
  * pass starts past the end of the audio. Keep that block for the next wrap
  * and render silence until then; another request would seek to the same gap.
+ * Also keep it when the audio ends shortly before the loop end, for example
+ * after a skipped packet. A request would discard the next pass and repeat
+ * the pre-roll, which can delay audio after the wrap.
  *
  * Otherwise, request decoding again if a later pass arrives early, or if
  * stale blocks show that the decoder did not loop with the reader.
@@ -865,9 +868,20 @@ static bool take_block(struct nau_media *m)
             }
             continue;
         }
-        /* From a later pass: the rest of the pass being read is not coming */
+        /*
+         * The decoder has reached a later pass. If the reader has not taken
+         * any block of its current pass, or is within MAX_LATE_MS of the
+         * loop end, keep this block for the next wrap and render silence
+         * until then. Otherwise, discard it and request decoding from the
+         * reader's cursor to bring the decoder back in sync.
+         */
         if (block.pass > m->pass) {
-            if (!m->pass_started) {
+            int64_t loop_start, loop_end;
+            get_loop_range(m, &loop_start, &loop_end);
+            const int64_t remaining = loop_end - m->cursor;
+            const bool near_loop_end = loop_end > loop_start &&
+                remaining >= 0 && remaining <= frames_in(m, MAX_LATE_MS);
+            if (!m->pass_started || near_loop_end) {
                 m->block = block;
                 m->has_block = true;
                 m->block_read = 0;
