@@ -600,3 +600,81 @@ def effect2d_blur(cfg: ngl.SceneCfg):
         dilation=dilation,
     )
     return _canvas(cfg, blur, duration=4.0)
+
+
+# The shadow of the input and its far corners: the corners, outside of the children, must read transparent
+_SHADOW_GLSL = textwrap.dedent("""
+    vec4 main(const ngl_FragmentInput frag) {
+        vec4 color = ngl_texture_sample(frag);
+        float shadow = ngl_texture_sample(frag, frag.rect_uv - vec2(24.0, 16.0) / frag.rect_size).a;
+        vec4 corners = ngl_texture_sample(frag, vec2(0.0)) + ngl_texture_sample(frag, vec2(1.0));
+        return color + (1.0 - color.a) * vec4(0.0, 0.0, 0.0, 0.6) * shadow + corners;
+    }
+""")
+
+# A tint wherever the input is transparent, showing the whole composite quad
+_TINT_GLSL = textwrap.dedent("""
+    vec4 main(const ngl_FragmentInput frag) {
+        vec4 color = ngl_texture_sample(frag);
+        return color + (1.0 - color.a) * vec4(0.0, 0.08, 0.12, 0.2);
+    }
+""")
+
+# A halo around the input, sampled 10 pixels away in 8 directions
+_HALO_GLSL = textwrap.dedent("""
+    vec4 main(const ngl_FragmentInput frag) {
+        vec2 r = 10.0 / frag.rect_size;
+        float halo = 0.0;
+        for (int i = 0; i < 8; i++) {
+            float a = float(i) * 0.785398;
+            halo = max(halo, ngl_texture_sample(frag, frag.rect_uv + r * vec2(cos(a), sin(a))).a);
+        }
+        vec4 color = ngl_texture_sample(frag);
+        return color + (1.0 - color.a) * vec4(0.9, 0.7, 0.2, 1.0) * halo;
+    }
+""")
+
+
+def _large_margin_scene(cfg: ngl.SceneCfg):
+    translate = ngl.AnimatedVec2([ngl.AnimKeyFrameVec2(0.0, (0.0, 0.0)), ngl.AnimKeyFrameVec2(1.0, (40.0, 24.0))])
+    shadowed = ngl.Effect2D(
+        children=[
+            ngl.DrawRect2D(
+                rect=(40, 40, 40, 32),
+                corner_radius=(8, 8),
+                fill=ngl.ColorPaint(color=(0.9, 0.4, 0.1, 1.0)),
+                translate=translate,
+            )
+        ],
+        dilation=96,
+        shaders=[ngl.Effect2DShader(glsl=_SHADOW_GLSL)],
+    )
+    blurred = ngl.Effect2D(
+        children=[_colored_rect(176, 48, 32, 24, (0.2, 0.8, 0.3, 1.0))],
+        blur=6,
+        dilation=80,
+        rotation=15,
+        shaders=[ngl.Effect2DShader(glsl=_TINT_GLSL)],
+    )
+    halo = ngl.Effect2D(
+        children=[_colored_rect(112, 176, 32, 32, (0.2, 0.3, 0.9, 1.0))],
+        bounds="canvas",
+        shaders=[ngl.Effect2DShader(glsl=_HALO_GLSL)],
+    )
+    bg = _colored_rect(0, 0, W, H, (0.85, 0.85, 0.8, 1.0))
+    return _canvas(cfg, bg, blurred, shadowed, halo)
+
+
+@test_render(keyframes=2, tolerance=3, diff_threshold=0.005)
+@ngl.scene(width=W, height=H)
+def effect2d_large_margin(cfg: ngl.SceneCfg):
+    """Small children under large margins: a shadow and far corners within a dilation, a blur within a dilation
+    with the composite quad tinted, and a halo within the canvas bounds"""
+    return _large_margin_scene(cfg)
+
+
+@test_render(keyframes=2, tolerance=3, diff_threshold=0.005, rendering_hint=ngl.RenderingHint.SPEED)
+@ngl.scene(width=W, height=H)
+def effect2d_large_margin_speed(cfg: ngl.SceneCfg):
+    """The small children under large margins with the speed hint, the blur at a lower resolution"""
+    return _large_margin_scene(cfg)
