@@ -201,7 +201,7 @@ int main(int argc, char **argv)
         .end_time = -1.0,
     };
     int ret = 0;
-    if (test_empty(argv[1], &opts, "fps=1", 0.1) < 0)
+    if (test_empty(argv[1], &opts, "fps=1:start_time=1", 0.1) < 0)
         ret = -1;
     if (test_empty(argv[1], &opts, "select=gte(t\\,1)", 0.5) < 0)
         ret = -1;
