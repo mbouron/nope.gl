@@ -19,11 +19,12 @@
  * under the License.
  */
 
+#include "config.h"
+
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "config.h"
 #include "libnopeutil/memory.h"
 #include "libnopeutil/pthread_compat.h"
 #include "libnopeutil/thread.h"

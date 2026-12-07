@@ -22,11 +22,11 @@
 #include <math.h>
 #include <stdatomic.h>
 
-#include "nopeaudio/nopeaudio.h"
 #include "engine_internal.h"
 #include "internal.h"
 #include "libnopeutil/memory.h"
 #include "libnopeutil/utils.h"
+#include "nopeaudio/nopeaudio.h"
 
 /*
  * A gain following a target which can be set from any thread: the render

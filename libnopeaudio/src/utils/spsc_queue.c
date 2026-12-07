@@ -19,9 +19,9 @@
  * under the License.
  */
 
-#include "spsc_queue.h"
 #include "libnopeutil/memory.h"
 #include "nopeaudio/nopeaudio.h"
+#include "spsc_queue.h"
 
 int nau_spsc_queue_init_(struct spsc_queue *q, nau_spsc_queue_data_alias *data,
                          size_t capacity, size_t element_size, size_t alignment)

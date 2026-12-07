@@ -63,11 +63,11 @@
 #include <stddef.h>
 #include <string.h>
 
-#include "nopeaudio/nopeaudio.h"
 #include "engine_internal.h"
 #include "internal.h"
 #include "libnopeutil/memory.h"
 #include "libnopeutil/utils.h"
+#include "nopeaudio/nopeaudio.h"
 
 #define MAX_NODES 4096U
 #define MAX_INPUTS 64U

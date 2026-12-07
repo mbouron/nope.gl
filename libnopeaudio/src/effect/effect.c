@@ -39,13 +39,13 @@
 #include <stdbool.h>
 #include <string.h>
 
-#include "nopeaudio/nopeaudio.h"
 #include "effect/effect.h"
 #include "engine_internal.h"
 #include "internal.h"
-#include "ramp.h"
 #include "libnopeutil/memory.h"
 #include "libnopeutil/utils.h"
+#include "nopeaudio/nopeaudio.h"
+#include "ramp.h"
 
 static const struct nau_effect_class *const classes[] = {
     [NAU_EFFECT_PASSTHROUGH] = &nau_effect_passthrough,
