@@ -149,6 +149,7 @@ struct effect2d_priv {
     float local_effect_margin;
     float rect[4];
     float effect_rect[4];
+    float input_rect[4];
 
     /* Built-in uniform blocks shared by every shader program */
     struct ngpu_block_desc vert_block_desc;
@@ -1001,21 +1002,22 @@ fail:
 }
 
 /*
- * The composite samples the children through the crop. Blurred, they are
- * sampled by the blur, which writes them in the orientation of the composite.
+ * The composite samples the children through the crop of the input rect.
+ * Blurred, they are sampled by the blur, which writes them in the orientation
+ * of the composite.
  */
 static void set_input_coordinates(struct effect2d_priv *s, struct ngpu_ctx *gpu_ctx, bool blurred)
 {
-    const float w = s->rect[2];
-    const float h = s->rect[3];
+    const float w = s->input_rect[2];
+    const float h = s->input_rect[3];
     float sx = 1.f, sy = 1.f, tx = 0.f, ty = 0.f;
     if (w > 0.f) {
         sx = s->effect_rect[2] / w;
-        tx = (s->effect_rect[0] - s->rect[0]) / w;
+        tx = (s->effect_rect[0] - s->input_rect[0]) / w;
     }
     if (h > 0.f) {
         sy = s->effect_rect[3] / h;
-        ty = (s->effect_rect[1] - s->rect[1]) / h;
+        ty = (s->effect_rect[1] - s->input_rect[1]) / h;
     }
 
     struct ngli_mat4 crop = {.m = {
@@ -1060,8 +1062,22 @@ static float get_blur(const struct effect2d_opts *o)
     return isfinite(blur) ? NGLI_MAX(blur, 0.f) : 0.f;
 }
 
-/* Blur the rendered children with the standard deviation of each axis in texels */
-static int blur_children(struct ngl_node *node, const float *sigma)
+/*
+ * Texels [start, end) of the n texels covering [origin, origin + size] that
+ * the interval [min, max] touches, grown by pad texels on each side, within
+ * the n texels.
+ */
+static void get_texel_range(double min, double max, double origin, double size, uint32_t n, uint32_t pad,
+                            uint32_t *start, uint32_t *end)
+{
+    const double first = floor((min - origin) * (double)n / size) - (double)pad;
+    const double last = ceil((max - origin) * (double)n / size) + (double)pad;
+    *start = (uint32_t)NGLI_CLAMP(first, 0.0, (double)n - 1.0);
+    *end = (uint32_t)NGLI_CLAMP(last, (double)*start + 1.0, (double)n);
+}
+
+/* Blur the rendered children with the standard deviation and the radius of each axis in texels */
+static int blur_children(struct ngl_node *node, const float *sigma, const int32_t *radius)
 {
     struct effect2d_priv *s = node->priv_data;
 
@@ -1078,7 +1094,6 @@ static int blur_children(struct ngl_node *node, const float *sigma)
         s->blur = blur;
     }
 
-    const int32_t radius[] = {ngli_gaussian_blur_get_radius(sigma[0]), ngli_gaussian_blur_get_radius(sigma[1])};
     int ret = ngli_gaussian_blur_set_kernels(s->blur, sigma, radius);
     if (ret < 0)
         return ret;
@@ -1132,6 +1147,7 @@ static void effect2d_pre_draw(struct ngl_node *node)
         ngli_node_pre_draw(o->children.data[i]);
     for (size_t i = 0; i < o->mask_children.count; i++)
         ngli_node_pre_draw(o->mask_children.data[i]);
+    const struct aabb content_bbox = ngli_node_compute_children_bounding_box(o->children.data, o->children.count);
 
     /*
      * Compute or apply the bounding box and position of the composite quad.
@@ -1168,7 +1184,7 @@ static void effect2d_pre_draw(struct ngl_node *node)
             };
         }
     } else {
-        children_bbox = ngli_node_compute_children_bounding_box(o->children.data, o->children.count);
+        children_bbox = content_bbox;
         children_effect_margin = ngli_node_compute_children_effect_margin(o->children.data, o->children.count);
     }
 
@@ -1296,15 +1312,47 @@ static void effect2d_pre_draw(struct ngl_node *node)
     const uint32_t input_w = (uint32_t)ceil((double)w / (double)downscale);
     const uint32_t input_h = (uint32_t)ceil((double)h / (double)downscale);
 
-    int ret = resize_rtt(&s->rtt, s->input_image, ctx, input_w, input_h);
+    const float sigma[] = {blur * scale_x / downscale, blur * scale_y / downscale};
+    int32_t radius[] = {0, 0};
+    if (blurred) {
+        radius[0] = ngli_gaussian_blur_get_radius(sigma[0]);
+        radius[1] = ngli_gaussian_blur_get_radius(sigma[1]);
+    }
+
+    /*
+     * Keep the texels of the input_w x input_h grid that intersect the
+     * children's bounding box, plus the blur radius and a one-texel border,
+     * clipped to the composite quad. Where the crop removes empty space,
+     * this border keeps samples clamped to the input edge transparent.
+     */
+    NGLI_ALIGNED_VEC(content_min);
+    NGLI_ALIGNED_VEC(content_max);
+    ngli_aabb_get_min_max(&content_bbox, content_min, content_max);
+    const double quad_x0 = x0, quad_w = (double)x1 - (double)x0;
+    const double quad_y0 = y0, quad_h = (double)y1 - (double)y0;
+    uint32_t tx0, tx1, ty0, ty1;
+    get_texel_range(content_min[0], content_max[0], quad_x0, quad_w, input_w, (uint32_t)radius[0] + 1, &tx0, &tx1);
+    get_texel_range(content_min[1], content_max[1], quad_y0, quad_h, input_h, (uint32_t)radius[1] + 1, &ty0, &ty1);
+    const double input_x0 = quad_x0 + quad_w * (double)tx0 / (double)input_w;
+    const double input_x1 = quad_x0 + quad_w * (double)tx1 / (double)input_w;
+    const double input_y0 = quad_y0 + quad_h * (double)ty0 / (double)input_h;
+    const double input_y1 = quad_y0 + quad_h * (double)ty1 / (double)input_h;
+    const float input_rect[] = {
+        (float)input_x0, (float)input_y0, (float)(input_x1 - input_x0), (float)(input_y1 - input_y0),
+    };
+    memcpy(s->input_rect, input_rect, sizeof(s->input_rect));
+
+    const uint32_t rtt_w = tx1 - tx0;
+    const uint32_t rtt_h = ty1 - ty0;
+    int ret = resize_rtt(&s->rtt, s->input_image, ctx, rtt_w, rtt_h);
     if (ret < 0)
         return;
     if (s->mask_image) {
-        ret = resize_rtt(&s->mask_rtt, s->mask_image, ctx, w, h);
+        ret = resize_rtt(&s->mask_rtt, s->mask_image, ctx, rtt_w, rtt_h);
         if (ret < 0)
             return;
     }
-    if (blurred && (ret = resize_rtt(&s->blur_rtt, s->input_image, ctx, input_w, input_h)) < 0)
+    if (blurred && (ret = resize_rtt(&s->blur_rtt, s->input_image, ctx, rtt_w, rtt_h)) < 0)
         return;
     set_input_coordinates(s, gpu_ctx, blurred);
 
@@ -1317,7 +1365,8 @@ static void effect2d_pre_draw(struct ngl_node *node)
 
     struct ngli_mat4 fbo_base_projection;
     ngpu_ctx_get_projection_matrix(gpu_ctx, fbo_base_projection.m);
-    ngli_mat4_orthographic(ctx->projection_2d_matrix.m, x0, x1, y1, y0, -1.f, 1.f);
+    ngli_mat4_orthographic(ctx->projection_2d_matrix.m, (float)input_x0, (float)input_x1,
+                           (float)input_y1, (float)input_y0, -1.f, 1.f);
     ngli_mat4_mul(ctx->projection_2d_matrix.m, fbo_base_projection.m, ctx->projection_2d_matrix.m);
 
     for (size_t i = 0; i < o->children.count; i++) {
@@ -1327,8 +1376,7 @@ static void effect2d_pre_draw(struct ngl_node *node)
     ngli_rtt_end(s->rtt);
 
     if (blurred) {
-        const float sigma[] = {blur * scale_x / downscale, blur * scale_y / downscale};
-        ret = blur_children(node, sigma);
+        ret = blur_children(node, sigma, radius);
         if (ret < 0)
             LOG(ERROR, "could not blur %s (%d)", node->label, ret);
         s->blurred = ret >= 0;
