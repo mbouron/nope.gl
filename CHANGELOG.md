@@ -23,6 +23,8 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
 ### Fixed
 - Incorrect proportions when displaying videos with non-square pixels
 - `libnopemedia` decodes AAC streams with object type 0 as AAC LC on Android
+- `libnopemedia` avoids Android AAC decoder failures and hangs on zero-filled
+  packets
 
 ## [2026.10 / libnopegl 0.21.0 / libnopemedia 15.0.1 / libnopegpu 0.3.0 / libnopeaudio 0.1.0][2026.10] - 2026-12-01
 

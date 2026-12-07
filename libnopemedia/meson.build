@@ -318,4 +318,12 @@ if get_option('tests')
       test(test_name, test_exe, args: test_args, timeout: test_data.get('timeout', 60*60))
     endforeach
   endforeach
+
+  aac_packet_test = executable(
+    'test_aac_packet',
+    'tests/test_aac_packet.c',
+    dependencies: lib_deps,
+    include_directories: inc_dir,
+  )
+  test('AAC packet end marker', aac_packet_test)
 endif

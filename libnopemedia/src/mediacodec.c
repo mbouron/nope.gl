@@ -35,6 +35,7 @@
 #include <media/NdkMediaCodec.h>
 #include <media/NdkMediaFormat.h>
 
+#include "aac.h"
 #include "mediacodec.h"
 
 #define MAX_PTS_ENTRIES 64
@@ -186,6 +187,7 @@ struct nmdi_mediacodec {
     int64_t last_output_pts; // AV_NOPTS_VALUE if none
     bool skip_output;        // discard frames already output before a reset
 
+    bool check_aac_access_units;
     bool fix_aac_object_type; // the configuration has an object type of 0
 
     int width;
@@ -544,7 +546,13 @@ static void check_aac_config(struct nmdi_mediacodec *s)
     if (object_type == 0) {
         LOG(s, WARNING, "the AAC configuration has an object type of 0, assuming AAC LC");
         s->fix_aac_object_type = true;
+        object_type = AAC_AOT_LC;
     }
+
+    /* Main, LC, SSR, LTP, SBR and PS: the error resilient and USAC ones have no ID_END */
+    static const uint32_t checked_types[] = {1, 2, 3, 4, 5, 29};
+    for (size_t i = 0; i < FF_ARRAY_ELEMS(checked_types); i++)
+        s->check_aac_access_units |= object_type == checked_types[i];
 }
 
 static int set_codec_specific_data(struct nmdi_mediacodec *s, AMediaFormat *format)
@@ -1162,6 +1170,16 @@ static int queue_packet(struct nmdi_mediacodec *s, const AVPacket *pkt)
     int ret = dequeue_input(s);
     if (ret <= 0)
         return ret;
+
+    /*
+     * Zero-filled AAC packets can make the Android 17 in-process decoder fail, then hang
+     * when replayed after a reset. Keep the input buffer for the next packet when skipping
+     * one; libnopeaudio renders the gap as silence.
+     */
+    if (s->check_aac_access_units && !nmdi_aac_has_end_marker(pkt->data, (size_t)pkt->size)) {
+        LOG(s, WARNING, "skipping an AAC packet without an end marker (pts=%" PRId64 ")", pkt->pts);
+        return 1;
+    }
 
     ret = av_packet_ref(s->pkt, pkt);
     if (ret < 0)
