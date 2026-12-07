@@ -663,6 +663,7 @@ foreach backend : backends
     'effect_blur',
     'effect_blur_animated',
     'effect_blur_background',
+    'effect_squashed_background',
     'effect_blur_stroke',
   ]
 

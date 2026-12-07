@@ -1151,6 +1151,28 @@ def text2d_effect_blur_background(cfg: ngl.SceneCfg):
 
 @test_render(tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
+def text2d_effect_squashed_background(cfg: ngl.SceneCfg):
+    """Background boxes the effects scale unevenly, their edges anti-aliased over a pixel on every side: rounded
+    boxes of the words squashed into strips, boxes of the lines squashed into bars, squashed and turned, squashed
+    and blurred"""
+    texts = [
+        ("flat pills", "word", 8, dict(scale=(1, 0.15))),
+        ("thin\nbars", "line", 0, dict(scale=(0.08, 1))),
+        ("turned", "word", 6, dict(scale=(1, 0.2), rotation=20)),
+        ("soft flat", "word", 8, dict(scale=(1, 0.2), blur=1)),
+    ]
+    draws = [
+        ngl.Text2D(text=text, font_faces=_fonts(_LATIN), font_size=22, box=_tile_box(i), halign="center",
+                   valign="center", fill=_color(_WHITE), background=_color(_BLUE), background_target=target,
+                   background_padding=(4, 2, 4, 2), background_corner_radius=radius,
+                   effects=[ngl.Text2DEffect(layer="background", target=target, **effect)])
+        for i, (text, target, radius, effect) in enumerate(texts)
+    ]
+    return _canvas(cfg, *draws)
+
+
+@test_render(tolerance=1, diff_threshold=0.003)
+@ngl.scene(width=W, height=H)
 def text2d_effect_blur_stroke(cfg: ngl.SceneCfg):
     """Blurred strokes: centered with round joins over a fill, inside, outside with miter joins, and a thin stroke
     with bevel joins"""
