@@ -423,7 +423,12 @@ def _download_extract(args, dep_item):
             extract_dir = op.join(dst_base, dst_dir or _guess_base_dir(dirs))
             if not op.exists(extract_dir):
                 logging.info("extracting %s", dst_file)
-                tar.extractall(op.join(dst_base, dst_dir), filter="data")
+                dst = op.join(dst_base, dst_dir)
+                # Extraction filters are available on Python 3.12+ and some earlier patch releases.
+                if hasattr(tarfile, "data_filter"):
+                    tar.extractall(dst, filter="data")
+                else:
+                    tar.extractall(dst)
                 extracted = True
 
     elif zipfile.is_zipfile(dst_path):
