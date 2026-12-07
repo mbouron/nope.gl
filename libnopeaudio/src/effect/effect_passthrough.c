@@ -25,8 +25,8 @@
 
 #include <string.h>
 
-#include "nopeaudio/nopeaudio.h"
 #include "effect/effect.h"
+#include "nopeaudio/nopeaudio.h"
 
 static void passthrough_render(void *state, const float *params, const struct nau_block *chunk)
 {

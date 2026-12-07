@@ -24,28 +24,29 @@
 #include <stdatomic.h>
 #include <stdbool.h>
 #include <stdio.h>
+
 #include <SDL3/SDL_atomic.h>
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_error.h>
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_hints.h>
 #include <SDL3/SDL_init.h>
-#include <SDL3/SDL_mutex.h>
 /*
  * Only included for SDL_SetMainReady(). main() belongs to the application:
  * SDL_MAIN_HANDLED keeps SDL_main.h from defining it on iOS and Windows.
  */
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL_main.h>
+#include <SDL3/SDL_mutex.h>
 #include <SDL3/SDL_timer.h>
 #include <SDL3/SDL_version.h>
 
+#include "libnopeutil/memory.h"
+#include "libnopeutil/time.h"
+#include "libnopeutil/utils.h"
 #include "nopeaudio/nopeaudio.h"
 #include "sdl3.h"
 #include "sink/sink_internal.h"
-#include "libnopeutil/memory.h"
-#include "libnopeutil/utils.h"
-#include "libnopeutil/time.h"
 
 /*
  * SDL exposes neither presentation timestamps nor backend buffering.

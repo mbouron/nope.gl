@@ -21,19 +21,19 @@
 
 #include <math.h>
 #include <stdatomic.h>
-#include <stdckdint.h>
 #include <stdbool.h>
+#include <stdckdint.h>
 #include <stdint.h>
 #include <string.h>
 
-#include "nopeaudio/nopeaudio.h"
 #include "effect/effect.h"
 #include "export/export.h"
-#include "ramp.h"
 #include "libnopeutil/memory.h"
 #include "libnopeutil/pthread_compat.h"
 #include "libnopeutil/time.h"
 #include "libnopeutil/utils.h"
+#include "nopeaudio/nopeaudio.h"
+#include "ramp.h"
 
 /*
  * The player assembles an engine and a transport, with a sink for device output.

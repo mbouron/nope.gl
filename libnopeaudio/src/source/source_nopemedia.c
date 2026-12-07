@@ -21,8 +21,8 @@
 
 #include <math.h>
 #include <stdatomic.h>
-#include <stdckdint.h>
 #include <stdbool.h>
+#include <stdckdint.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
