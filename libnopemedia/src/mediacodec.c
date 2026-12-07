@@ -186,6 +186,8 @@ struct nmdi_mediacodec {
     int64_t last_output_pts; // AV_NOPTS_VALUE if none
     bool skip_output;        // discard frames already output before a reset
 
+    bool fix_aac_object_type; // the configuration has an object type of 0
+
     int width;
     int height;
     enum AVColorRange color_range;
@@ -501,6 +503,50 @@ end:
     return ret;
 }
 
+enum {
+    AAC_AOT_LC     = 2,
+    AAC_AOT_ESCAPE = 31,
+};
+
+/* Read 1-25 bits, MSB first, from extradata with AV_INPUT_BUFFER_PADDING_SIZE padding. */
+static uint32_t get_bits(const uint8_t *data, uint32_t *pos, uint32_t n)
+{
+    av_assert2(n > 0 && n <= 25);
+    const uint32_t bits = AV_RB32(data + (*pos >> 3)) << (*pos & 7);
+    *pos += n;
+    return bits >> (32 - n);
+}
+
+/* Audio object type of an AudioSpecificConfig (ISO 14496-3 1.6.2.1) */
+static int parse_aac_object_type(const uint8_t *data, size_t size, uint32_t *object_type)
+{
+    if (!size)
+        return AVERROR_INVALIDDATA;
+
+    uint32_t pos = 0;
+    *object_type = get_bits(data, &pos, 5);
+    if (*object_type == AAC_AOT_ESCAPE) {
+        if (size < 2)
+            return AVERROR_INVALIDDATA;
+        *object_type = 32 + get_bits(data, &pos, 6);
+    }
+
+    return 0;
+}
+
+static void check_aac_config(struct nmdi_mediacodec *s)
+{
+    const AVCodecParameters *par = s->par;
+    uint32_t object_type;
+    if (parse_aac_object_type(par->extradata, (size_t)par->extradata_size, &object_type) < 0)
+        return;
+
+    if (object_type == 0) {
+        LOG(s, WARNING, "the AAC configuration has an object type of 0, assuming AAC LC");
+        s->fix_aac_object_type = true;
+    }
+}
+
 static int set_codec_specific_data(struct nmdi_mediacodec *s, AMediaFormat *format)
 {
     const AVCodecParameters *par = s->bsf ? s->bsf->par_out : s->par;
@@ -517,10 +563,18 @@ static int set_codec_specific_data(struct nmdi_mediacodec *s, AMediaFormat *form
             AMediaFormat_setBuffer(format, "csd-0", data, size);
         return 0;
     case AV_CODEC_ID_AAC:   // AudioSpecificConfig, ADTS headers in the packets otherwise
-        if (size)
-            AMediaFormat_setBuffer(format, "csd-0", data, size);
-        else
+        if (!size) {
             AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_IS_ADTS, 1);
+        } else if (s->fix_aac_object_type) {
+            uint8_t *config = av_memdup(data, size);
+            if (!config)
+                return AVERROR(ENOMEM);
+            config[0] = (uint8_t)((config[0] & 0x07) | AAC_AOT_LC << 3);
+            AMediaFormat_setBuffer(format, "csd-0", config, size);
+            av_free(config);
+        } else {
+            AMediaFormat_setBuffer(format, "csd-0", data, size);
+        }
         return 0;
     default:
         return 0;
@@ -997,6 +1051,9 @@ static int init_decoder(struct nmdi_mediacodec *s, const struct nmdi_mediacodec_
     int ret = init_bsf(s);
     if (ret < 0)
         return ret;
+
+    if (par->codec_id == AV_CODEC_ID_AAC)
+        check_aac_config(s);
 
     if (s->type == AVMEDIA_TYPE_VIDEO) {
         ret = init_reader(s, params->max_images);
