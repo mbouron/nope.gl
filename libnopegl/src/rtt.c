@@ -301,7 +301,7 @@ void ngli_rtt_freep(struct rtt_ctx **sp)
     ngpu_texture_freep(&s->ms_depth);
     ngpu_texture_freep(&s->color);
 
-    for (size_t i = 0; i < NGLI_ARRAY_NB(s->images); i++)
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(s->images); i++)
         ngli_image_unrefp(&s->images[i]);
     ngli_freep(sp);
 }

@@ -175,7 +175,7 @@ static void print_node_params(const char *name, const struct node_param *p, cons
             };
             printf(I "\"flags\": [");
             int ihasflag = 0;
-            for (size_t i = 0; i < NGLI_ARRAY_NB(flag_names); i++) {
+            for (size_t i = 0; i < NGLI_ARRAY_SIZE(flag_names); i++) {
                 if (!(p->flags & flag_names[i].flag))
                     continue;
                 printf("%s\"%s\"", ihasflag ? ", " : "", flag_names[i].name);
@@ -238,7 +238,7 @@ static int print_choices(void)
     if (!choices_map)
         return -1;
 
-    for (size_t i = 0; i < NGLI_ARRAY_NB(node_classes); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(node_classes); i++) {
         const struct node_class *c = node_classes[i];
 
         if (!c->params)
@@ -427,7 +427,7 @@ static int print_nodes(void)
     if (ret < 0)
         goto end;
 
-    for (size_t i = 0; i < NGLI_ARRAY_NB(node_classes); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(node_classes); i++) {
         const struct node_class *c = node_classes[i];
         const struct node_param *p = &c->params[0];
 

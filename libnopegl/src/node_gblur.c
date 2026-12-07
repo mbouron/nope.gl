@@ -318,11 +318,11 @@ static int gblur_init(struct ngl_node *node)
         .vert_base        = blur_gaussian_vert,
         .frag_base        = blur_gaussian_frag,
         .textures         = textures,
-        .nb_textures      = NGLI_ARRAY_NB(textures),
+        .nb_textures      = NGLI_ARRAY_SIZE(textures),
         .blocks           = crafter_blocks,
-        .nb_blocks        = NGLI_ARRAY_NB(crafter_blocks),
+        .nb_blocks        = NGLI_ARRAY_SIZE(crafter_blocks),
         .vert_out_vars    = vert_out_vars,
-        .nb_vert_out_vars = NGLI_ARRAY_NB(vert_out_vars),
+        .nb_vert_out_vars = NGLI_ARRAY_SIZE(vert_out_vars),
     };
     s->crafter = ngpu_pgcraft_create(gpu_ctx);
     if (!s->crafter)

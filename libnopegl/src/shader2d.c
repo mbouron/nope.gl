@@ -53,7 +53,7 @@ int ngli_shader2d_check_key(const char *key, const char *label)
         goto fail;
 
     const char * const reserved[] = {"gl_", "ngl_", "ngli_"};
-    for (size_t i = 0; i < NGLI_ARRAY_NB(reserved); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(reserved); i++) {
         if (!strncmp(key, reserved[i], strlen(reserved[i])))
             goto fail;
     }

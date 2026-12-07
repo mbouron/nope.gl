@@ -335,7 +335,7 @@ static int test_svg_parsing(void)
     };
 
     int ret = 0;
-    for (size_t i = 0; i < NGLI_ARRAY_NB(tests); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(tests); i++) {
         struct path *path = ngli_path_create();
         if (!path)
             return -1;

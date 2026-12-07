@@ -68,7 +68,7 @@ static void test_scene_sharing(void)
 {
     const uint32_t leaf_types[] = {NGL_NODE_IDENTITY, NGL_NODE_GROUP};
     const int expected_results[] = {0, NGL_ERROR_INVALID_USAGE};
-    for (size_t i = 0; i < NGLI_ARRAY_NB(leaf_types); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(leaf_types); i++) {
         struct ngl_node *root = ngl_node_create(NGL_NODE_GROUP);
         struct ngl_node *a = ngl_node_create(NGL_NODE_GROUP);
         struct ngl_node *b = ngl_node_create(NGL_NODE_GROUP);
@@ -263,12 +263,12 @@ static void test_resources_retry(void)
     for (size_t attempt = 0; attempt < 2; attempt++) {
         for (size_t i = 0; i < 2; i++)
             ngli_assert(ngli_node_set_ctx(&consumers[i], &ctx) == 0);
-        ngli_assert(ngli_node_prepare_nodes(&ctx, NGLI_ARRAY_NB(roots), roots,
+        ngli_assert(ngli_node_prepare_nodes(&ctx, NGLI_ARRAY_SIZE(roots), roots,
                                             &ctx.default_rendertarget_layout) == NGL_ERROR_MEMORY);
         ngli_assert(retry.allocation == NULL && retry.unprepare_count == attempt + 1);
         ngli_assert(retry.init_count == 1 && retry.uninit_count == 0);
         ngli_assert(texture->ctx == &ctx && ctx.resource_nodes.count == 3);
-        for (size_t i = 0; i < NGLI_ARRAY_NB(resources); i++) {
+        for (size_t i = 0; i < NGLI_ARRAY_SIZE(resources); i++) {
             const struct texture_info *info = (struct texture_info *)texture->priv_data;
             ngli_assert(consumers[i].ctx == &ctx);
             ngli_assert(resources[i] == info->resource);
@@ -278,7 +278,7 @@ static void test_resources_retry(void)
     retry.fail = false;
     for (size_t i = 0; i < 2; i++)
         ngli_assert(ngli_node_set_ctx(&consumers[i], &ctx) == 0);
-    ngli_assert(ngli_node_prepare_nodes(&ctx, NGLI_ARRAY_NB(roots), roots,
+    ngli_assert(ngli_node_prepare_nodes(&ctx, NGLI_ARRAY_SIZE(roots), roots,
                                         &ctx.default_rendertarget_layout) == 0);
     ngli_ctx_release_resources(&ctx);
     ngli_assert(retry.allocation == NULL);
@@ -302,17 +302,17 @@ static void test_add_edges_rollback(void)
     ngli_assert(root && a && b && c && shared && foreign);
 
     struct ngl_node *children[] = {a, shared, b, shared};
-    ngli_assert(ngl_node_param_add_nodes(root, "children", NGLI_ARRAY_NB(children), children) == 0);
+    ngli_assert(ngl_node_param_add_nodes(root, "children", NGLI_ARRAY_SIZE(children), children) == 0);
 
     struct ngl_scene *scene = create_scene(root);
     struct ngl_scene *foreign_scene = create_scene(foreign);
 
     struct ngl_node *added_children[] = {shared, c, shared, foreign};
-    const int ret = ngli_scene_add_edges(root, 1, NGLI_ARRAY_NB(added_children), added_children);
+    const int ret = ngli_scene_add_edges(root, 1, NGLI_ARRAY_SIZE(added_children), added_children);
     ngli_assert(ret == NGL_ERROR_INVALID_USAGE);
 
-    ngli_assert(root->children.count == NGLI_ARRAY_NB(children));
-    for (size_t i = 0; i < NGLI_ARRAY_NB(children); i++)
+    ngli_assert(root->children.count == NGLI_ARRAY_SIZE(children));
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(children); i++)
         ngli_assert(root->children.data[i] == children[i]);
     ngli_assert(a->parents.count == 1 && a->parents.data[0] == root);
     ngli_assert(b->parents.count == 1 && b->parents.data[0] == root);
@@ -598,7 +598,7 @@ static void test_children_range(void)
     struct ngl_node *first[] = {&child, &child};
     struct multi_list_opts opts = {
         .prefix = &child,
-        .first = {.data = first, .count = NGLI_ARRAY_NB(first)},
+        .first = {.data = first, .count = NGLI_ARRAY_SIZE(first)},
     };
     struct ngl_node node = {.cls = &multi_list_class, .opts = &opts};
     struct ngli_node_graph_range range = ngli_node_graph_get_param_range(&node, &multi_list_params[2]);
@@ -747,7 +747,7 @@ static void test_reparent_notifications(int state, int failures, uint32_t child_
     struct ngl_node from, to;
     init_multi_list(&from, &from_opts);
     init_multi_list(&to, &to_opts);
-    struct node_param params[NGLI_ARRAY_NB(multi_list_params)];
+    struct node_param params[NGLI_ARRAY_SIZE(multi_list_params)];
     memcpy(params, multi_list_params, sizeof(params));
     params[4].key = "children";
     params[4].update_func = list_update;
@@ -806,7 +806,7 @@ static void test_reparent_notifications(int state, int failures, uint32_t child_
     ngl_node_unrefp(&holder);
     ngli_params_free(from.opts, from.cls->params);
     ngli_params_free(to.opts, to.cls->params);
-    for (size_t i = 0; i < NGLI_ARRAY_NB(containers); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(containers); i++) {
         ngli_darray_reset(&containers[i]->children);
         ngli_darray_reset(&containers[i]->parents);
     }
@@ -859,7 +859,7 @@ static void test_reparent_rollback(void)
     check_multi_list_edges(from);
     check_multi_list_edges(to);
     ngli_assert(from->children.count == 3 && !to->children.count);
-    for (size_t i = 0; i < NGLI_ARRAY_NB(children); i++)
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(children); i++)
         ngli_assert(from->children.data[i] == children[i]);
     ngli_assert(child->refcount == child_refs && child->ctx == &ctx && child->prepared);
     ngli_assert(child->parents.count == 1 && child->parents.data[0] == from);
@@ -888,7 +888,7 @@ static void test_list_edit_states(void)
         struct multi_list_opts opts;
         struct ngl_node root;
         init_multi_list(&root, &opts);
-        struct node_param params[NGLI_ARRAY_NB(multi_list_params)];
+        struct node_param params[NGLI_ARRAY_SIZE(multi_list_params)];
         memcpy(params, multi_list_params, sizeof(params));
         params[4].update_func = list_update;
         const struct node_class cls = {
@@ -986,7 +986,7 @@ static void test_list_edit_permissions(void)
     struct multi_list_opts opts;
     struct ngl_node root;
     init_multi_list(&root, &opts);
-    struct node_param params[NGLI_ARRAY_NB(multi_list_params)];
+    struct node_param params[NGLI_ARRAY_SIZE(multi_list_params)];
     memcpy(params, multi_list_params, sizeof(params));
     params[2].flags = 0;
     const struct node_class cls = {.name = "NonLiveList", .params = params};
@@ -1048,7 +1048,7 @@ static void test_option_insert(void)
         struct multi_list_opts opts;
         struct ngl_node root;
         init_multi_list(&root, &opts);
-        struct node_param params[NGLI_ARRAY_NB(multi_list_params)];
+        struct node_param params[NGLI_ARRAY_SIZE(multi_list_params)];
         memcpy(params, multi_list_params, sizeof(params));
         params[4].flags = retained ? NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE : 0;
         params[4].update_func = list_update;
@@ -1069,7 +1069,7 @@ static void test_option_insert(void)
         ngli_assert(ngli_node_graph_edit_insert_children(&root, &params[4], 1, 0, NULL) == 0);
         ngli_assert(ngli_node_graph_edit_insert_children(&root, &params[4], 1, 2, (struct ngl_node *[]){a, c}) == 0);
         struct ngl_node *expected[] = {a, a, c, b, a};
-        ngli_assert(opts.second.count == NGLI_ARRAY_NB(expected));
+        ngli_assert(opts.second.count == NGLI_ARRAY_SIZE(expected));
         for (size_t i = 0; i < opts.second.count; i++)
             ngli_assert(opts.second.data[i] == expected[i]);
         ngli_assert(a->refcount == 4 && b->refcount == 2 && c->refcount == 2);
@@ -1108,17 +1108,17 @@ static void test_live_multiple_lists_rollback(size_t index)
     ngli_assert(ngl_node_param_set_node(&root, "prefix", shared) == 0);
     ngli_assert(ngl_node_param_add_nodes(&root, "first", 1, &kept) == 0);
     struct ngl_node *original[] = {shared, shared};
-    ngli_assert(ngl_node_param_add_nodes(&root, "second", NGLI_ARRAY_NB(original), original) == 0);
+    ngli_assert(ngl_node_param_add_nodes(&root, "second", NGLI_ARRAY_SIZE(original), original) == 0);
     struct ngl_scene *scene = create_scene(&root);
     ngli_assert(ngli_node_attach_ctx(&root, &ctx) == 0);
     const int shared_refs = shared->refcount;
     struct ngl_node *added[] = {shared, good, shared, bad};
-    const size_t nb_added = NGLI_ARRAY_NB(added);
+    const size_t nb_added = NGLI_ARRAY_SIZE(added);
     ngli_assert(ngli_node_check_not_traversing(&root) == 0);
     ngli_assert(ngli_node_graph_edit_insert_children(&root, &multi_list_params[4], index, nb_added, added) == NGL_ERROR_MEMORY);
     ngli_assert(opts.first.count == 1 && opts.first.data[0] == kept);
-    ngli_assert(opts.second.count == NGLI_ARRAY_NB(original));
-    for (size_t i = 0; i < NGLI_ARRAY_NB(original); i++)
+    ngli_assert(opts.second.count == NGLI_ARRAY_SIZE(original));
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(original); i++)
         ngli_assert(opts.second.data[i] == original[i]);
     ngli_assert(shared->refcount == shared_refs && shared->scene == scene);
     ngli_assert(!good->scene && !bad->scene && kept->scene == scene);
@@ -1127,12 +1127,12 @@ static void test_live_multiple_lists_rollback(size_t index)
     retry.fail = false;
     ngli_assert(ngli_node_check_not_traversing(&root) == 0);
     ngli_assert(ngli_node_graph_edit_insert_children(&root, &multi_list_params[4], index, nb_added, added) == 0);
-    ngli_assert(opts.second.count == NGLI_ARRAY_NB(original) + nb_added);
+    ngli_assert(opts.second.count == NGLI_ARRAY_SIZE(original) + nb_added);
     for (size_t i = 0; i < index; i++)
         ngli_assert(opts.second.data[i] == original[i]);
     for (size_t i = 0; i < nb_added; i++)
         ngli_assert(opts.second.data[index + i] == added[i]);
-    for (size_t i = index; i < NGLI_ARRAY_NB(original); i++)
+    for (size_t i = index; i < NGLI_ARRAY_SIZE(original); i++)
         ngli_assert(opts.second.data[nb_added + i] == original[i]);
     ngli_assert(shared->refcount == shared_refs + 2);
     ngli_assert(retry.init_count == 1 && retry.prepare_count == 2);

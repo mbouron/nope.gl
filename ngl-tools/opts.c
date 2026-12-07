@@ -78,7 +78,7 @@ static int opt_loglevel(const char *arg, void *dst)
         {"error",   NGL_LOG_ERROR},
         {"quiet",   NGL_LOG_QUIET},
     };
-    const int lvl = s2i(loglevel_map, ARRAY_NB(loglevel_map), arg);
+    const int lvl = s2i(loglevel_map, ARRAY_SIZE(loglevel_map), arg);
     if (lvl < 0) {
         fprintf(stderr, "invalid log level \"%s\"\n", arg);
         return lvl;

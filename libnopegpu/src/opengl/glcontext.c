@@ -264,7 +264,7 @@ static int glcontext_load_functions(struct glcontext *glcontext)
 {
     const struct glfunctions *gl = &glcontext->funcs;
 
-    for (size_t i = 0; i < NGPU_ARRAY_NB(glfunction_load_infos); i++) {
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(glfunction_load_infos); i++) {
         const struct glfunction_load_info *func_load_info = &glfunction_load_infos[i];
 
         void *func = ngpu_glcontext_get_proc_address(glcontext, func_load_info->name);
@@ -437,7 +437,7 @@ static int glcontext_probe_extensions(struct glcontext *glcontext)
     if (!features_str)
         return NGPU_ERROR_MEMORY;
 
-    for (size_t i = 0; i < NGPU_ARRAY_NB(glfeatures); i++) {
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(glfeatures); i++) {
         const struct glfeature *glfeature = &glfeatures[i];
 
         const char **extensions = es ? glfeature->es_extensions : glfeature->extensions;
@@ -510,13 +510,13 @@ static int glcontext_probe_limits(struct glcontext *glcontext)
     }
 
     if (glcontext->features & NGPU_FEATURE_GL_COMPUTE_SHADER) {
-        for (GLuint i = 0; i < (GLuint)NGPU_ARRAY_NB(limits->max_compute_work_group_count); i++) {
+        for (GLuint i = 0; i < (GLuint)NGPU_ARRAY_SIZE(limits->max_compute_work_group_count); i++) {
             GET_I(GL_MAX_COMPUTE_WORK_GROUP_COUNT, i, &limits->max_compute_work_group_count[i]);
         }
 
         GET(GL_MAX_COMPUTE_WORK_GROUP_INVOCATIONS, &limits->max_compute_work_group_invocations);
 
-        for (GLuint i = 0; i < (GLuint)NGPU_ARRAY_NB(limits->max_compute_work_group_size); i++) {
+        for (GLuint i = 0; i < (GLuint)NGPU_ARRAY_SIZE(limits->max_compute_work_group_size); i++) {
             GET_I(GL_MAX_COMPUTE_WORK_GROUP_SIZE, i, &limits->max_compute_work_group_size[i]);
         }
 
@@ -672,11 +672,11 @@ static int glcontext_load_extensions(struct glcontext *glcontext)
 
 struct glcontext *ngpu_glcontext_create(const struct glcontext_params *params)
 {
-    if (params->platform < 0 || params->platform >= NGPU_ARRAY_NB(platform_to_glplatform))
+    if (params->platform < 0 || params->platform >= NGPU_ARRAY_SIZE(platform_to_glplatform))
         return NULL;
 
     const int glplatform = platform_to_glplatform[params->platform];
-    if (glplatform < 0 || glplatform >= NGPU_ARRAY_NB(glcontext_class_map))
+    if (glplatform < 0 || glplatform >= NGPU_ARRAY_SIZE(glcontext_class_map))
         return NULL;
 
     struct glcontext *glcontext = ngpu_try_calloc(1, sizeof(*glcontext));

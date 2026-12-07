@@ -215,7 +215,7 @@ static VkResult create_desc_set_layout_bindings(struct ngpu_bindgroup_layout *s)
         return res;
 
     s_priv->desc_pool_size_count = 0;
-    for (size_t i = 0; i < NGPU_ARRAY_NB(desc_pool_size_map); i++) {
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(desc_pool_size_map); i++) {
         if (desc_pool_size_map[i].descriptorCount)
             s_priv->desc_pool_sizes[s_priv->desc_pool_size_count++] = desc_pool_size_map[i];
     }

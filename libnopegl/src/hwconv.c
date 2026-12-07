@@ -217,7 +217,7 @@ int ngli_hwconv_init(struct hwconv *hwconv, struct ngl_ctx *ctx,
                 {.name = "dst_black", .type = NGPU_TYPE_F32},
                 {.name = "dst_peak",  .type = NGPU_TYPE_F32},
             };
-            ret = ngpu_block_desc_add_fields(&hwconv->block_desc, fields, NGLI_ARRAY_NB(fields));
+            ret = ngpu_block_desc_add_fields(&hwconv->block_desc, fields, NGLI_ARRAY_SIZE(fields));
             if (ret < 0)
                 return ret;
         }
@@ -238,11 +238,11 @@ int ngli_hwconv_init(struct hwconv *hwconv, struct ngl_ctx *ctx,
         .vert_base        = vert_base,
         .frag_base        = frag_base,
         .textures         = textures,
-        .nb_textures      = NGLI_ARRAY_NB(textures),
+        .nb_textures      = NGLI_ARRAY_SIZE(textures),
         .blocks           = &block,
         .nb_blocks        = block_name ? 1 : 0,
         .vert_out_vars    = vert_out_vars,
-        .nb_vert_out_vars = NGLI_ARRAY_NB(vert_out_vars),
+        .nb_vert_out_vars = NGLI_ARRAY_SIZE(vert_out_vars),
     };
 
     hwconv->crafter = ngpu_pgcraft_create(gpu_ctx);

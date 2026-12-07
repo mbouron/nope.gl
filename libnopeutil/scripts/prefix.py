@@ -101,7 +101,7 @@ HEADER_NAMES = [
     "ARG_VEC3",
     "ARG_VEC4",
     "ARRAY_MEMDUP",
-    "ARRAY_NB",
+    "ARRAY_SIZE",
     "ATTR_ALIGNED",
     "CLAMP",
     "CRC32_INIT",

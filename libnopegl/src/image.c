@@ -70,7 +70,7 @@ static const size_t nb_planes_map[] = {
     [NGLI_IMAGE_LAYOUT_YUV]            = 3,
 };
 
-NGLI_STATIC_ASSERT(NGLI_ARRAY_NB(nb_planes_map) == NGLI_NB_IMAGE_LAYOUTS, "nb planes map");
+NGLI_STATIC_ASSERT(NGLI_ARRAY_SIZE(nb_planes_map) == NGLI_NB_IMAGE_LAYOUTS, "nb planes map");
 
 struct ngli_image {
     struct ngli_rc rc;
@@ -134,9 +134,9 @@ struct ngli_image *ngli_image_create(const struct ngli_image_params *params)
      * the empty parameters carry NGLI_IMAGE_LAYOUT_NONE, so patching a plane
      * into them would otherwise yield a plane-less image without any hint.
      */
-    for (size_t i = s->nb_planes; i < NGLI_ARRAY_NB(params->planes); i++)
+    for (size_t i = s->nb_planes; i < NGLI_ARRAY_SIZE(params->planes); i++)
         ngli_assert(!params->planes[i]);
-    for (size_t i = 0; i < NGLI_ARRAY_NB(s->params.planes); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(s->params.planes); i++) {
         s->params.planes[i] = i < s->nb_planes && params->planes[i] ? ngpu_texture_ref(params->planes[i]) : NULL;
         s->params.samplers[i] = i < s->nb_planes ? params->samplers[i] : NULL;
     }

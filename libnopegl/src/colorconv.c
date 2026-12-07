@@ -69,7 +69,7 @@ NGLI_STATIC_ASSERT(COLORMATRIX_UNDEFINED == 0, "undefined colormatrix is 0");
 
 static const char *get_col_spc_str(int color_space)
 {
-    if (color_space < 0 || color_space >= NGLI_ARRAY_NB(nmd_col_spc_str))
+    if (color_space < 0 || color_space >= NGLI_ARRAY_SIZE(nmd_col_spc_str))
         return NULL;
     return nmd_col_spc_str[color_space];
 }
@@ -91,7 +91,7 @@ static int get_colormatrix_from_nmd(int color_space)
         return DEFAULT_COLORMATRIX;
     }
 
-    if (color_space < 0 || color_space >= NGLI_ARRAY_NB(color_space_map))
+    if (color_space < 0 || color_space >= NGLI_ARRAY_SIZE(color_space_map))
         return unsupported_colormatrix(color_space);
 
     const int colormatrix = color_space_map[color_space];
@@ -109,7 +109,7 @@ static const struct k_constants {
     [COLORMATRIX_BT2020] = {.r = 0.2627f, .g = 0.6780f, .b = 0.0593f},
 };
 
-NGLI_STATIC_ASSERT(NGLI_ARRAY_NB(k_constants_infos) == COLORMATRIX_NB, "colormatrix size");
+NGLI_STATIC_ASSERT(NGLI_ARRAY_SIZE(k_constants_infos) == COLORMATRIX_NB, "colormatrix size");
 
 struct range_info {
     float max, y, uv, y_off, uv_off;
@@ -279,7 +279,7 @@ static const struct raw_primaries primaries_map[] = {
 
 static const struct raw_primaries *get_primaries(int primaries)
 {
-    ngli_assert(primaries >= 0 && primaries < NGLI_ARRAY_NB(primaries_map));
+    ngli_assert(primaries >= 0 && primaries < NGLI_ARRAY_SIZE(primaries_map));
     return &primaries_map[primaries];
 }
 

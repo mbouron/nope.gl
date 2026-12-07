@@ -165,11 +165,11 @@ static int setup_down_up_pipeline(struct ngl_ctx *ctx,
         .vert_base        = blur_common_vert,
         .frag_base        = frag_base,
         .textures         = textures,
-        .nb_textures      = NGLI_ARRAY_NB(textures),
+        .nb_textures      = NGLI_ARRAY_SIZE(textures),
         .blocks           = blocks,
-        .nb_blocks        = NGLI_ARRAY_NB(blocks),
+        .nb_blocks        = NGLI_ARRAY_SIZE(blocks),
         .vert_out_vars    = vert_out_vars,
-        .nb_vert_out_vars = NGLI_ARRAY_NB(vert_out_vars),
+        .nb_vert_out_vars = NGLI_ARRAY_SIZE(vert_out_vars),
     };
 
     int ret = ngpu_pgcraft_craft(crafter, &crafter_params);
@@ -239,11 +239,11 @@ static int setup_interpolate_pipeline(struct ngl_node *node)
         .vert_base        = blur_common_vert,
         .frag_base        = blur_interpolate_frag,
         .textures         = interpolate_textures,
-        .nb_textures      = NGLI_ARRAY_NB(interpolate_textures),
+        .nb_textures      = NGLI_ARRAY_SIZE(interpolate_textures),
         .blocks           = crafter_blocks,
-        .nb_blocks        = NGLI_ARRAY_NB(crafter_blocks),
+        .nb_blocks        = NGLI_ARRAY_SIZE(crafter_blocks),
         .vert_out_vars    = vert_out_vars,
-        .nb_vert_out_vars = NGLI_ARRAY_NB(vert_out_vars),
+        .nb_vert_out_vars = NGLI_ARRAY_SIZE(vert_out_vars),
     };
 
     int ret = ngpu_pgcraft_craft(s->interpolate.crafter, &crafter_params);

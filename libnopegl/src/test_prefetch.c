@@ -128,7 +128,7 @@ static void test_update_range(uint32_t type, struct range first, const struct ra
 int main(void)
 {
     const uint32_t types[] = {NGL_NODE_TIMERANGEFILTER, NGL_NODE_TIMERANGEFILTER2D};
-    for (size_t i = 0; i < NGLI_ARRAY_NB(types); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(types); i++) {
         const uint32_t type = types[i];
         /* Already visible: prepare for the current scene time, 2.5s. */
         test_prefetch(type, 2.5, 0, 0, (struct range){0, -1, -1}, NULL, false, 2.5);

@@ -310,13 +310,13 @@ static int drawmask_prepare(struct ngl_node *node,
         .vert_base                = source_mask_vert,
         .frag_base                = s->combined_fragment,
         .textures                 = textures,
-        .nb_textures              = NGLI_ARRAY_NB(textures),
+        .nb_textures              = NGLI_ARRAY_SIZE(textures),
         .blocks                   = blocks,
-        .nb_blocks                = NGLI_ARRAY_NB(blocks),
+        .nb_blocks                = NGLI_ARRAY_SIZE(blocks),
         .vertex_buffer_layouts    = vertex_buffer_layouts,
-        .nb_vertex_buffer_layouts = NGLI_ARRAY_NB(vertex_buffer_layouts),
+        .nb_vertex_buffer_layouts = NGLI_ARRAY_SIZE(vertex_buffer_layouts),
         .vert_out_vars            = vert_out_vars,
-        .nb_vert_out_vars         = NGLI_ARRAY_NB(vert_out_vars),
+        .nb_vert_out_vars         = NGLI_ARRAY_SIZE(vert_out_vars),
     };
 
     s->crafter = ngpu_pgcraft_create(gpu_ctx);
@@ -376,7 +376,7 @@ static int drawmask_prepare(struct ngl_node *node,
         return ret;
 
     const struct texture_info *texture_infos[] = {content_info, mask_info};
-    for (size_t i = 0; i < NGLI_ARRAY_NB(texture_infos); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(texture_infos); i++) {
         ret = ngli_pipeline_set_image_source(desc->pipeline, (int32_t)i, texture_infos[i]->resource);
         if (ret < 0 && ret != NGL_ERROR_NOT_FOUND)
             return ret;

@@ -113,7 +113,7 @@ int ngpu_program_gl_init(struct ngpu_program *s, const struct ngpu_program_param
 
     s_priv->program = gl->funcs.CreateProgram();
 
-    for (size_t i = 0; i < NGPU_ARRAY_NB(shaders); i++) {
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(shaders); i++) {
         if (!shaders[i].src)
             continue;
         GLuint shader = gl->funcs.CreateShader(shaders[i].type);
@@ -140,7 +140,7 @@ int ngpu_program_gl_init(struct ngpu_program *s, const struct ngpu_program_param
         if (bstr) {
             ngpu_bstr_printf(bstr, "failed to link shaders \"%s\":",
                              params->label ? params->label : "");
-            for (size_t i = 0; i < NGPU_ARRAY_NB(shaders); i++) {
+            for (size_t i = 0; i < NGPU_ARRAY_SIZE(shaders); i++) {
                 if (!shaders[i].src)
                     continue;
                 char *s_with_numbers = ngpu_numbered_lines(shaders[i].src);
@@ -155,14 +155,14 @@ int ngpu_program_gl_init(struct ngpu_program *s, const struct ngpu_program_param
         goto fail;
     }
 
-    for (size_t i = 0; i < NGPU_ARRAY_NB(shaders); i++)
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(shaders); i++)
         if (shaders[i].shader != 0)
             gl->funcs.DeleteShader(shaders[i].shader);
 
     return 0;
 
 fail:
-    for (size_t i = 0; i < NGPU_ARRAY_NB(shaders); i++)
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(shaders); i++)
         gl->funcs.DeleteShader(shaders[i].shader);
 
     return ret;

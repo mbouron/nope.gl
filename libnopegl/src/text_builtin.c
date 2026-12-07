@@ -173,7 +173,7 @@ static int atlas_create(struct text *text, struct text_builtin_atlas *atlas)
         0.f, (float)s->chr_h, 0.f, 1.f,
     }};
 
-    for (size_t i = 0; i < NGLI_ARRAY_NB(outlines); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(outlines); i++) {
         ngli_path_clear(path);
 
         ret = ngli_path_add_svg_path(path, outlines[i]);
@@ -198,7 +198,7 @@ static int atlas_create(struct text *text, struct text_builtin_atlas *atlas)
         goto end;
 
     /* Retrieve glyph data after finalize (band_transform, glyph_loc, band_max are now valid) */
-    for (size_t i = 0; i < NGLI_ARRAY_NB(outlines); i++)
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(outlines); i++)
         ngli_slug_get_glyph_data(atlas->slug, (int32_t)i, &atlas->slug_data[FIRST_CHAR + i]);
 
 end:

@@ -207,8 +207,8 @@ static const struct counter_spec {
     #undef COUNTER
 };
 
-NGLI_STATIC_ASSERT(NGLI_ARRAY_NB(latency_specs) == NB_LATENCY, "hud nb latency");
-NGLI_STATIC_ASSERT(NGLI_ARRAY_NB(counter_specs) == NB_COUNTERS, "hud nb counters");
+NGLI_STATIC_ASSERT(NGLI_ARRAY_SIZE(latency_specs) == NB_LATENCY, "hud nb latency");
+NGLI_STATIC_ASSERT(NGLI_ARRAY_SIZE(counter_specs) == NB_COUNTERS, "hud nb counters");
 
 /* Widget init */
 
@@ -216,7 +216,7 @@ static int widget_latency_init(struct hud *s, struct widget *widget)
 {
     struct widget_latency *priv = widget->priv_data;
 
-    ngli_assert(NB_LATENCY == NGLI_ARRAY_NB(priv->measures));
+    ngli_assert(NB_LATENCY == NGLI_ARRAY_SIZE(priv->measures));
 
     s->measure_window = NGLI_MAX(s->measure_window, 1);
     for (size_t i = 0; i < NB_LATENCY; i++) {
@@ -949,13 +949,13 @@ int ngli_hud_init(struct hud *s)
         .vert_base                = vertex_data,
         .frag_base                = fragment_data,
         .blocks                   = blocks,
-        .nb_blocks                = NGLI_ARRAY_NB(blocks),
+        .nb_blocks                = NGLI_ARRAY_SIZE(blocks),
         .textures                 = textures,
-        .nb_textures              = NGLI_ARRAY_NB(textures),
+        .nb_textures              = NGLI_ARRAY_SIZE(textures),
         .vertex_buffer_layouts    = vertex_buffer_layouts,
-        .nb_vertex_buffer_layouts = NGLI_ARRAY_NB(vertex_buffer_layouts),
+        .nb_vertex_buffer_layouts = NGLI_ARRAY_SIZE(vertex_buffer_layouts),
         .vert_out_vars            = vert_out_vars,
-        .nb_vert_out_vars         = NGLI_ARRAY_NB(vert_out_vars),
+        .nb_vert_out_vars         = NGLI_ARRAY_SIZE(vert_out_vars),
     };
 
     s->crafter = ngpu_pgcraft_create(gpu_ctx);

@@ -351,19 +351,19 @@ static int update_image_bindings(struct ngli_pipeline *s, int32_t index,
     int32_t indices[4];
     get_image_texture_indices(info, indices);
 
-    struct ngpu_texture_binding bindings[NGLI_ARRAY_NB(indices)] = {0};
+    struct ngpu_texture_binding bindings[NGLI_ARRAY_SIZE(indices)] = {0};
     if (params->layout == NGLI_IMAGE_LAYOUT_NONE) {
         bindings[0].texture = empty_texture;
     } else {
         const int8_t *slots = layout_plane_slots[params->layout];
-        for (size_t i = 0; i < NGLI_ARRAY_NB(params->planes) && slots[i] >= 0; i++)
+        for (size_t i = 0; i < NGLI_ARRAY_SIZE(params->planes) && slots[i] >= 0; i++)
             bindings[slots[i]] = (struct ngpu_texture_binding) {
                 .texture           = params->planes[i],
                 .immutable_sampler = params->samplers[i],
             };
     }
 
-    for (size_t i = 0; i < NGLI_ARRAY_NB(indices); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(indices); i++) {
         const int ret = update_texture(s, indices[i], &bindings[i]);
         /* NOT_FOUND simply means this sampling variant was not generated */
         if (ret < 0 && ret != NGL_ERROR_NOT_FOUND)
@@ -624,7 +624,7 @@ int ngli_pipeline_set_image_source(struct ngli_pipeline *s, int32_t image_index,
     int32_t indices[4];
     get_image_texture_indices(info, indices);
     int used = info->metadata_index >= 0 && s->texture_infos.block_index >= 0;
-    for (size_t i = 0; i < NGLI_ARRAY_NB(indices); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(indices); i++) {
         const int32_t index = indices[i];
         if (index < 0)
             continue;
@@ -636,7 +636,7 @@ int ngli_pipeline_set_image_source(struct ngli_pipeline *s, int32_t image_index,
         return NGL_ERROR_NOT_FOUND;
 
     const enum slot_mode mode = resource ? SLOT_IMAGE : SLOT_UNBOUND;
-    for (size_t i = 0; i < NGLI_ARRAY_NB(indices); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(indices); i++) {
         if (indices[i] < 0)
             continue;
         s->texture_slots[indices[i]].mode = mode;

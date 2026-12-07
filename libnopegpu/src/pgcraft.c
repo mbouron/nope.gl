@@ -328,7 +328,7 @@ static const struct sampler_desc sampler_descs[] = {
         },
     },
 };
-#define NB_SAMPLER_DESCS NGPU_ARRAY_NB(sampler_descs)
+#define NB_SAMPLER_DESCS NGPU_ARRAY_SIZE(sampler_descs)
 
 static int is_type_supported(const struct ngpu_pgcraft *s, enum ngpu_type type)
 {
@@ -530,7 +530,7 @@ static int inject_texture_info_block(struct ngpu_pgcraft *s)
             continue;
 
         ngpu_bstr_print(b, "struct ngl_texinfo_data {\n");
-        for (size_t i = 0; i < NGPU_ARRAY_NB(fields); i++)
+        for (size_t i = 0; i < NGPU_ARRAY_SIZE(fields); i++)
             ngpu_bstr_printf(b, "    %s %s;\n", fields[i].type, fields[i].name);
         ngpu_bstr_print(b, "};\n");
 
@@ -544,7 +544,7 @@ static int inject_texture_info_block(struct ngpu_pgcraft *s)
         ngpu_darray_foreach(texture, &s->textures) {
             if (texture->no_metadata)
                 continue;
-            for (size_t i = 0; i < NGPU_ARRAY_NB(fields); i++)
+            for (size_t i = 0; i < NGPU_ARRAY_SIZE(fields); i++)
                 ngpu_bstr_printf(b, "#define %s_%s ngl_texinfo[%zu].%s\n", texture->name, fields[i].name, index, fields[i].name);
             index++;
         }
@@ -1476,7 +1476,7 @@ void ngpu_pgcraft_freep(struct ngpu_pgcraft **sp)
     ngpu_darray_reset(&s->texture_infos);
     ngpu_darray_reset(&s->vert_out_vars);
 
-    for (size_t i = 0; i < NGPU_ARRAY_NB(s->shaders); i++)
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(s->shaders); i++)
         ngpu_bstr_freep(&s->shaders[i]);
 
     ngpu_darray_reset(&s->symbols);

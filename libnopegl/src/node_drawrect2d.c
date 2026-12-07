@@ -428,7 +428,7 @@ static int register_image_sources(struct drawrect2d_priv *s)
         [PAINT_SHADER_ROLE_FILL]   = s->fill_paint,
         [PAINT_SHADER_ROLE_STROKE] = s->stroke_paint,
     };
-    for (size_t i = 0; i < NGLI_ARRAY_NB(paints); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(paints); i++) {
         const struct paint_info *paint = paints[i];
         if (!paint)
             continue;
@@ -518,7 +518,7 @@ static int drawrect2d_init(struct ngl_node *node)
     s->pipeline = NULL;
 
     const struct paint_info *paints[] = {fill_paint, stroke_paint};
-    for (size_t i = 0; i < NGLI_ARRAY_NB(paints); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(paints); i++) {
         if (!paints[i])
             continue;
         for (size_t j = 0; j < paints[i]->custom_textures.count; j++) {
@@ -587,7 +587,7 @@ static int drawrect2d_init(struct ngl_node *node)
         UV_TRANSFORM_FIELDS("ngli_vert_stroke_tex_uv"),
     };
     ngpu_block_desc_init(gpu_ctx, &s->vert_block_desc, NGPU_BLOCK_LAYOUT_STD140);
-    ret = ngpu_block_desc_add_fields(&s->vert_block_desc, vert_fields, NGLI_ARRAY_NB(vert_fields));
+    ret = ngpu_block_desc_add_fields(&s->vert_block_desc, vert_fields, NGLI_ARRAY_SIZE(vert_fields));
     if (ret < 0)
         return ret;
     s->vert_block_size = ngpu_block_desc_get_size(&s->vert_block_desc, 0);
@@ -616,7 +616,7 @@ static int drawrect2d_init(struct ngl_node *node)
     };
 
     ngpu_block_desc_init(gpu_ctx, &s->frag_block_desc, NGPU_BLOCK_LAYOUT_STD140);
-    ret = ngpu_block_desc_add_fields(&s->frag_block_desc, frag_static_fields, NGLI_ARRAY_NB(frag_static_fields));
+    ret = ngpu_block_desc_add_fields(&s->frag_block_desc, frag_static_fields, NGLI_ARRAY_SIZE(frag_static_fields));
     if (ret < 0)
         return ret;
 
@@ -912,7 +912,7 @@ static int drawrect2d_init(struct ngl_node *node)
         return NGL_ERROR_MEMORY;
     }
     ret = ngli_shader2d_write_vertex(&s->shader, vert, drawrect_vert,
-                                     vert_out_vars, NGLI_ARRAY_NB(vert_out_vars), "ngli_v_rect_uv");
+                                     vert_out_vars, NGLI_ARRAY_SIZE(vert_out_vars), "ngli_v_rect_uv");
     if (ret < 0) {
         ngli_bstr_freep(&vert);
         ngli_darray_reset(&textures);

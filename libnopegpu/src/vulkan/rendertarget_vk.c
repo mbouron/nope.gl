@@ -207,7 +207,7 @@ static VkResult vk_create_compatible_renderpass(struct ngpu_ctx *s, const struct
         .pAttachments    = descs,
         .subpassCount    = 1,
         .pSubpasses      = &subpass_description,
-        .dependencyCount = (uint32_t)NGPU_ARRAY_NB(dependencies),
+        .dependencyCount = (uint32_t)NGPU_ARRAY_SIZE(dependencies),
         .pDependencies   = dependencies,
     };
 

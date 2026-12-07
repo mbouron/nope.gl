@@ -400,7 +400,7 @@ static int offscreencanvas2d_resize(struct ngl_node *node)
     return 0;
 
 fail:
-    for (size_t i = 0; i < NGLI_ARRAY_NB(images); i++)
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(images); i++)
         ngli_image_unrefp(&images[i]);
     ngli_image_unrefp(&depth_image);
     for (size_t i = 0; i < o->color_textures.count; i++)

@@ -60,7 +60,7 @@ static int face_has_outlines(hb_face_t *face)
         HB_TAG('V', 'A', 'R', 'C'),
         HB_TAG('G', 'L', 'Y', 'F'),
     };
-    for (size_t i = 0; i < NGLI_ARRAY_NB(tags); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(tags); i++) {
         hb_blob_t *table = hb_face_reference_table(face, tags[i]);
         const unsigned length = hb_blob_get_length(table);
         hb_blob_destroy(table);

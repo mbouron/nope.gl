@@ -291,7 +291,7 @@ static VkResult pipeline_graphics_init(struct ngpu_pipeline *s)
 
     const VkPipelineDynamicStateCreateInfo dynamic_state_create_info = {
         .sType             = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO,
-        .dynamicStateCount = (uint32_t)NGPU_ARRAY_NB(dynamic_states),
+        .dynamicStateCount = (uint32_t)NGPU_ARRAY_SIZE(dynamic_states),
         .pDynamicStates    = dynamic_states,
     };
 
@@ -317,7 +317,7 @@ static VkResult pipeline_graphics_init(struct ngpu_pipeline *s)
 
     const VkGraphicsPipelineCreateInfo pipeline_create_info = {
         .sType               = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
-        .stageCount          = (uint32_t)NGPU_ARRAY_NB(shader_stage_create_info),
+        .stageCount          = (uint32_t)NGPU_ARRAY_SIZE(shader_stage_create_info),
         .pStages             = shader_stage_create_info,
         .pVertexInputState   = &vertex_input_state_create_info,
         .pInputAssemblyState = &input_assembly_state_create_info,

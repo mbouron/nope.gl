@@ -91,7 +91,7 @@ static int compare_matrices(const float *a, const float *b)
 {
     int fail = 0;
     float diff[4 * 4];
-    for (size_t i = 0; i < NGLI_ARRAY_NB(diff); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(diff); i++) {
         diff[i] = fabsf(a[i] - b[i]);
         fail += diff[i] > 1e-6;
     }
@@ -112,7 +112,7 @@ static int check_reference_levels(const struct color_info *cinfo, int depth)
 
     const struct ngli_mat4 mat = ngli_colorconv_get_ycbcr_to_rgb_color_matrix(cinfo, depth, 1.f);
     int fail = 0;
-    for (size_t i = 0; i < NGLI_ARRAY_NB(expected); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(expected); i++) {
         NGLI_ALIGNED_VEC(ycbcr) = {expected[i][0] / max, neutral / max, neutral / max, 1.f};
         NGLI_ALIGNED_VEC(rgb);
         ngli_mat4_mul_vec4(rgb, mat.m, ycbcr);
@@ -151,7 +151,7 @@ static const struct {
 static int check_primaries_matrices(void)
 {
     int fail = 0;
-    for (size_t i = 0; i < NGLI_ARRAY_NB(to_bt2020); i++) {
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(to_bt2020); i++) {
         const struct ngli_mat4 mat = ngli_colorconv_get_primaries_color_matrix(to_bt2020[i].src, NMD_COL_PRI_BT2020);
         printf("%s to bt2020:\n" NGLI_FMT_MAT4 "\n\n", to_bt2020[i].name, NGLI_ARG_MAT4(mat.m));
         for (int c = 0; c < 3; c++) {
@@ -177,9 +177,9 @@ int main(void)
     int fail = 0;
     struct color_info cinfo = NGLI_COLOR_INFO_DEFAULTS;
 
-    for (size_t r = 0; r < NGLI_ARRAY_NB(ranges); r++) {
+    for (size_t r = 0; r < NGLI_ARRAY_SIZE(ranges); r++) {
         cinfo.range = ranges[r].val;
-        for (size_t s = 0; s < NGLI_ARRAY_NB(spaces); s++) {
+        for (size_t s = 0; s < NGLI_ARRAY_SIZE(spaces); s++) {
             cinfo.space = spaces[s].val;
             const struct ngli_mat4 mat = ngli_colorconv_get_ycbcr_to_rgb_color_matrix(&cinfo, 8, 1.f);
             printf("%s %s:\n" NGLI_FMT_MAT4 "\n\n", spaces[s].name, ranges[r].name, NGLI_ARG_MAT4(mat.m));
@@ -188,7 +188,7 @@ int main(void)
                 fail++;
             }
             static const int depths[] = {8, 10, 16};
-            for (size_t d = 0; d < NGLI_ARRAY_NB(depths); d++)
+            for (size_t d = 0; d < NGLI_ARRAY_SIZE(depths); d++)
                 fail += check_reference_levels(&cinfo, depths[d]);
         }
     }

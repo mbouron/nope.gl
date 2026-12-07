@@ -352,7 +352,7 @@ static int add_progress_bar(struct player *p, struct ngl_scene *scene)
     ngl_node_param_set_dict(draw, "frag_resources", "opacity",  v_opacity);
     ngl_node_param_set_select(draw, "blend_mode", "src_over");
 
-    ngl_node_param_add_nodes(group, "children", ARRAY_NB(children), children);
+    ngl_node_param_add_nodes(group, "children", ARRAY_SIZE(children), children);
 
     ngl_node_param_set_vec4(text, "box", text_box);
     ngl_node_param_set_f32(text, "bg_opacity", 0.f);

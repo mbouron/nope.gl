@@ -136,7 +136,7 @@ static VkResult load_functions(struct vkcontext *s, bool instance, bool device)
 {
     struct vk_functions *funcs = &s->funcs;
 
-    for (size_t i = 0; i < NGPU_ARRAY_NB(vk_load_infos); i++) {
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(vk_load_infos); i++) {
         const struct vk_function_load_info *info = &vk_load_infos[i];
         if (info->instance != instance || info->device != device)
             continue;
@@ -184,7 +184,7 @@ static VkResult load_libvulkan(struct vkcontext *s)
 #endif
     };
 
-    for (size_t i = 0; i < NGPU_ARRAY_NB(lib_names); i++) {
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(lib_names); i++) {
 #if defined(TARGET_WINDOWS)
         s->libvulkan = (void *)LoadLibraryA(lib_names[i]);
 #else
@@ -277,7 +277,7 @@ static VkResult create_instance(struct vkcontext *s, enum ngpu_platform_type pla
             s->extensions[i].extensionName, s->extensions[i].specVersion);
     }
 
-    if (platform < 0 || platform >= NGPU_ARRAY_NB(platform_ext_names)) {
+    if (platform < 0 || platform >= NGPU_ARRAY_SIZE(platform_ext_names)) {
         LOG(ERROR, "unsupported platform: %u", platform);
         return VK_ERROR_UNKNOWN;
     }
@@ -296,7 +296,7 @@ static VkResult create_instance(struct vkcontext *s, enum ngpu_platform_type pla
     NGPU_DARRAY(const char *) extensions = {0};
     NGPU_DARRAY(const char *) layers = {0};
 
-    for (size_t i = 0; i < NGPU_ARRAY_NB(mandatory_extensions); i++) {
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(mandatory_extensions); i++) {
         if (ngpu_darray_try_push(&extensions, mandatory_extensions[i]) < 0) {
             res = VK_ERROR_OUT_OF_HOST_MEMORY;
             goto end;
@@ -567,7 +567,7 @@ static void get_memory_property_flags_str(struct bstr *bstr, VkMemoryPropertyFla
     };
 
     int nb_props = 0;
-    for (size_t i = 0; i < NGPU_ARRAY_NB(vk_mem_prop_map); i++) {
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(vk_mem_prop_map); i++) {
         if (vk_mem_prop_map[i].property & flags) {
             ngpu_bstr_printf(bstr, "%s%s", nb_props == 0 ? "" : "|", vk_mem_prop_map[i].name);
             nb_props++;
@@ -615,7 +615,7 @@ static VkResult select_physical_device(struct vkcontext *s, VkSurfaceKHR surface
         VkPhysicalDeviceMemoryProperties mem_props;
         s->funcs.GetPhysicalDeviceMemoryProperties(phy_device, &mem_props);
 
-        if (dev_props.deviceType >= NGPU_ARRAY_NB(types)) {
+        if (dev_props.deviceType >= NGPU_ARRAY_SIZE(types)) {
             LOG(ERROR, "device %s has unknown type: 0x%x, skipping", dev_props.deviceName, dev_props.deviceType);
             continue;
         }
@@ -796,7 +796,7 @@ static VkResult create_device(struct vkcontext *s)
 #endif
     };
 
-    for (size_t i = 0; i < NGPU_ARRAY_NB(mandatory_device_extensions); i++) {
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(mandatory_device_extensions); i++) {
         if (ngpu_darray_try_push(&enabled_extensions, mandatory_device_extensions[i]) < 0) {
             ngpu_darray_reset(&enabled_extensions);
             return VK_ERROR_OUT_OF_HOST_MEMORY;
@@ -817,7 +817,7 @@ static VkResult create_device(struct vkcontext *s)
 #endif
     };
 
-    for (size_t i = 0; i < NGPU_ARRAY_NB(optional_device_extensions); i++) {
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(optional_device_extensions); i++) {
         if (ngpu_vkcontext_has_extension(s, optional_device_extensions[i], 1)) {
             if (ngpu_darray_try_push(&enabled_extensions, optional_device_extensions[i]) < 0) {
                 ngpu_darray_reset(&enabled_extensions);
@@ -1042,7 +1042,7 @@ static int load_ext_function(struct vkcontext *s, const struct vk_ext_function *
 
 static VkResult load_ext_functions(struct vkcontext *s)
 {
-    for (size_t i = 0; i < NGPU_ARRAY_NB(vk_extensions); i++) {
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(vk_extensions); i++) {
         struct vk_extension *ext = &vk_extensions[i];
         if (!ngpu_vkcontext_has_extension(s, ext->name, ext->device))
             continue;

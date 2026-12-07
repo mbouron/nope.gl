@@ -358,7 +358,7 @@ static void ngpu_ctx_info_init(struct ngpu_ctx *s)
     s->version = gl->version;
     s->language_version = gl->glsl_version;
 
-    for (size_t i = 0; i < NGPU_ARRAY_NB(feature_map); i++) {
+    for (size_t i = 0; i < NGPU_ARRAY_SIZE(feature_map); i++) {
         const uint64_t feature = feature_map[i].feature;
         const uint64_t feature_gl = feature_map[i].feature_gl;
         if (NGPU_HAS_ALL_FLAGS(gl->features, feature_gl))

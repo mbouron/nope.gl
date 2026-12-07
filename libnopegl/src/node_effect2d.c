@@ -619,7 +619,7 @@ static int effect2d_init(struct ngl_node *node)
         {.name = "rect",              .type = NGPU_TYPE_VEC4},
         {.name = "effect_rect",       .type = NGPU_TYPE_VEC4},
     };
-    ret = ngpu_block_desc_add_fields(&s->vert_block_desc, vert_fields, NGLI_ARRAY_NB(vert_fields));
+    ret = ngpu_block_desc_add_fields(&s->vert_block_desc, vert_fields, NGLI_ARRAY_SIZE(vert_fields));
     if (ret < 0)
         return ret;
     s->vert_block_size = ngpu_block_desc_get_size(&s->vert_block_desc, 0);
@@ -631,7 +631,7 @@ static int effect2d_init(struct ngl_node *node)
         {.name = "opacity", .type = NGPU_TYPE_F32},
         {.name = "ngli_effect_size", .type = NGPU_TYPE_VEC2},
     };
-    ret = ngpu_block_desc_add_fields(&s->frag_block_desc, frag_fields, NGLI_ARRAY_NB(frag_fields));
+    ret = ngpu_block_desc_add_fields(&s->frag_block_desc, frag_fields, NGLI_ARRAY_SIZE(frag_fields));
     if (ret < 0)
         return ret;
     s->frag_block_size = ngpu_block_desc_get_size(&s->frag_block_desc, 0);
@@ -799,7 +799,7 @@ static int prepare_program(struct ngl_node *node, struct effect2d_program *progr
         return NGL_ERROR_MEMORY;
     }
     ret = ngli_shader2d_write_vertex(&program->shader, vert, effect2d_composite_vert,
-                                     vert_out_vars, NGLI_ARRAY_NB(vert_out_vars), "ngli_v_rect_uv");
+                                     vert_out_vars, NGLI_ARRAY_SIZE(vert_out_vars), "ngli_v_rect_uv");
     if (ret < 0) {
         ngli_bstr_freep(&vert);
         ngli_darray_reset(&textures);
