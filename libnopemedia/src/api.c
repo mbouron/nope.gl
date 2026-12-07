@@ -38,6 +38,7 @@
 #include "async.h"
 #include "log.h"
 #include "internal.h"
+#include "libnopeutil/utils.h"
 
 #if HAVE_MEDIACODEC_HWACCEL
 #include <unistd.h>
@@ -433,7 +434,7 @@ static const int col_spc_map[] = {
     [AVCOL_SPC_ICTCP]              = NMD_COL_SPC_ICTCP,
 };
 
-NMDI_STATIC_ASSERT(col_spc_map, FF_ARRAY_ELEMS(col_spc_map) < 32);
+NMDI_STATIC_ASSERT(FF_ARRAY_ELEMS(col_spc_map) < 32, "col_spc_map");
 
 static void set_color_metadata(struct nmd_frame *frame, const AVFrame *avframe)
 {
@@ -472,7 +473,7 @@ static const int col_rng_map[] = {
     [AVCOL_RANGE_JPEG]        = NMD_COL_RNG_FULL,
 };
 
-NMDI_STATIC_ASSERT(col_rng_map, FF_ARRAY_ELEMS(col_rng_map) < 32);
+NMDI_STATIC_ASSERT(FF_ARRAY_ELEMS(col_rng_map) < 32, "col_rng_map");
 
 static int get_nmd_col_rng(int avcol_rng)
 {
@@ -498,7 +499,7 @@ static const int col_pri_map[] = {
     [AVCOL_PRI_JEDEC_P22]   = NMD_COL_PRI_JEDEC_P22,
 };
 
-NMDI_STATIC_ASSERT(col_pri_map, FF_ARRAY_ELEMS(col_pri_map) < 32);
+NMDI_STATIC_ASSERT(FF_ARRAY_ELEMS(col_pri_map) < 32, "col_pri_map");
 
 static int get_nmd_col_pri(int avcol_pri)
 {
@@ -529,7 +530,7 @@ static const int col_trc_map[] = {
     [AVCOL_TRC_ARIB_STD_B67] = NMD_COL_TRC_ARIB_STD_B67,
 };
 
-NMDI_STATIC_ASSERT(col_trc_map, FF_ARRAY_ELEMS(col_trc_map) < 32);
+NMDI_STATIC_ASSERT(FF_ARRAY_ELEMS(col_trc_map) < 32, "col_trc_map");
 
 static int get_nmd_col_trc(int avcol_trc)
 {
