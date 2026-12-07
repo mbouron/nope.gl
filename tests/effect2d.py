@@ -421,6 +421,24 @@ def effect2d_shader_premultiplied_passthrough(cfg: ngl.SceneCfg):
     return _canvas(cfg, bg, baseline, identity)
 
 
+@test_render()
+@ngl.scene(width=W, height=H)
+def effect2d_nested_canvas(cfg: ngl.SceneCfg):
+    """Check that effects preserve the size and position of nested canvas content.
+
+    All three squares must be 32x32. From left to right: direct rendering,
+    an effect containing a canvas with explicit dimensions, and an effect
+    containing a canvas with automatic dimensions.
+    """
+    color = (1, 0, 0, 1)
+    children = [_colored_rect(32, 112, 32, 32, color)]
+    for x, size in ((112, (W, H)), (192, (0, 0))):
+        child = _colored_rect(x, 112, 32, 32, color)
+        canvas = ngl.Canvas2D(children=[child], width=size[0], height=size[1])
+        children.append(ngl.Effect2D(children=[canvas], bounds="canvas"))
+    return _canvas(cfg, *children)
+
+
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_nested_in_group2d(cfg: ngl.SceneCfg):

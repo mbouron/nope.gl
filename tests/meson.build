@@ -693,6 +693,7 @@ foreach backend : backends
     'enabled_shaders',
     'shader_passthrough_entry',
     'shader_premultiplied_passthrough',
+    'nested_canvas',
     'nested_in_group2d',
     'nested_transform_bounds',
     'resource_scene_texture',

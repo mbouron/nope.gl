@@ -146,6 +146,7 @@ struct effect2d_priv {
     float local_effect_margin;
     float rect[4];
     float effect_rect[4];
+    float input_rect[4];
 
     /* Built-in uniform blocks shared by every shader program */
     struct ngpu_block_desc vert_block_desc;
@@ -1034,18 +1035,19 @@ fail:
     return ret;
 }
 
+/* Map the full effect coordinates to the cropped input texture. */
 static void set_input_coordinates(struct effect2d_priv *s, struct ngpu_ctx *gpu_ctx)
 {
-    const float w = s->rect[2];
-    const float h = s->rect[3];
+    const float w = s->input_rect[2];
+    const float h = s->input_rect[3];
     float sx = 1.f, sy = 1.f, tx = 0.f, ty = 0.f;
     if (w > 0.f) {
         sx = s->effect_rect[2] / w;
-        tx = (s->effect_rect[0] - s->rect[0]) / w;
+        tx = (s->effect_rect[0] - s->input_rect[0]) / w;
     }
     if (h > 0.f) {
         sy = s->effect_rect[3] / h;
-        ty = (s->effect_rect[1] - s->rect[1]) / h;
+        ty = (s->effect_rect[1] - s->input_rect[1]) / h;
     }
 
     struct ngli_mat4 crop = {.m = {
@@ -1147,6 +1149,40 @@ static void draw_direct(struct ngl_node *node)
     ctx->opacity_2d = prev_opacity_2d;
 }
 
+/* Canvas2D rebuilds its projection from the full viewport of the current pass. */
+static bool children_draw_canvas(struct ngl_node *const *children, size_t count)
+{
+    for (size_t i = 0; i < count; i++) {
+        const struct ngl_node *child = children[i];
+        const uint32_t id = child->cls->id;
+        if (id == NGL_NODE_CANVAS2D)
+            return true;
+        if (!(child->cls->flags & NGLI_NODE_FLAG_2D) || id == NGL_NODE_OFFSCREENCANVAS2D)
+            continue;
+        if (id == NGL_NODE_EFFECT2D || id == NGL_NODE_LAYER2D || id == NGL_NODE_MASK2D) {
+            const struct effect2d_priv *s = child->priv_data;
+            if (!s->direct_passthrough_active)
+                continue;
+        }
+        if (children_draw_canvas(child->children.data, child->children.count))
+            return true;
+    }
+    return false;
+}
+
+/*
+ * Map [min, max] to texels [start, end) within the n texels covering
+ * [origin, origin + size]. Include a one-texel border on each side.
+ */
+static void get_texel_range(double min, double max, double origin, double size, uint32_t n,
+                            uint32_t *start, uint32_t *end)
+{
+    const double first = floor((min - origin) * (double)n / size) - 1.0;
+    const double last = ceil((max - origin) * (double)n / size) + 1.0;
+    *start = (uint32_t)NGLI_CLAMP(first, 0.0, (double)n - 1.0);
+    *end = (uint32_t)NGLI_CLAMP(last, (double)*start + 1.0, (double)n);
+}
+
 static void effect2d_pre_draw(struct ngl_node *node)
 {
     struct ngl_ctx *ctx = node->ctx;
@@ -1191,6 +1227,7 @@ static void effect2d_pre_draw(struct ngl_node *node)
         ngli_node_pre_draw(o->children.data[i]);
     for (size_t i = 0; i < o->mask_children.count; i++)
         ngli_node_pre_draw(o->mask_children.data[i]);
+    const struct aabb content_bbox = ngli_node_compute_children_bounding_box(o->children.data, o->children.count);
 
     /*
      * Compute or apply the bounding box and position of the composite quad.
@@ -1227,7 +1264,7 @@ static void effect2d_pre_draw(struct ngl_node *node)
             };
         }
     } else {
-        children_bbox = ngli_node_compute_children_bounding_box(o->children.data, o->children.count);
+        children_bbox = content_bbox;
         children_effect_margin = ngli_node_compute_children_effect_margin(o->children.data, o->children.count);
     }
 
@@ -1318,14 +1355,43 @@ static void effect2d_pre_draw(struct ngl_node *node)
     if (!isfinite(scaled_w) || !isfinite(scaled_h) || scaled_w <= 0.0 || scaled_h <= 0.0)
         return;
 
-    const uint32_t w = (uint32_t)fmin(scaled_w, max_w);
-    const uint32_t h = (uint32_t)fmin(scaled_h, max_h);
+    const uint32_t input_w = (uint32_t)fmin(scaled_w, max_w);
+    const uint32_t input_h = (uint32_t)fmin(scaled_h, max_h);
 
-    int ret = resize_rtt(&s->rtt, s->input_image, ctx, w, h, &s->rtt_layout);
+    /*
+     * Keep the texels of the input_w x input_h grid that intersect the
+     * children's bounding box, plus a one-texel border, clipped to the
+     * composite quad. Where the crop removes empty space, this border
+     * keeps samples clamped to the input edge transparent.
+     */
+    NGLI_ALIGNED_VEC(content_min);
+    NGLI_ALIGNED_VEC(content_max);
+    ngli_aabb_get_min_max(&content_bbox, content_min, content_max);
+    const double quad_x0 = x0, quad_w = (double)x1 - (double)x0;
+    const double quad_y0 = y0, quad_h = (double)y1 - (double)y0;
+    uint32_t tx0 = 0, tx1 = input_w, ty0 = 0, ty1 = input_h;
+    /* Keep the full viewport when a canvas draws into either input target. */
+    if (!children_draw_canvas(o->children.data, o->children.count) &&
+        !children_draw_canvas(o->mask_children.data, o->mask_children.count)) {
+        get_texel_range(content_min[0], content_max[0], quad_x0, quad_w, input_w, &tx0, &tx1);
+        get_texel_range(content_min[1], content_max[1], quad_y0, quad_h, input_h, &ty0, &ty1);
+    }
+    const double input_x0 = quad_x0 + quad_w * (double)tx0 / (double)input_w;
+    const double input_x1 = quad_x0 + quad_w * (double)tx1 / (double)input_w;
+    const double input_y0 = quad_y0 + quad_h * (double)ty0 / (double)input_h;
+    const double input_y1 = quad_y0 + quad_h * (double)ty1 / (double)input_h;
+    const float input_rect[] = {
+        (float)input_x0, (float)input_y0, (float)(input_x1 - input_x0), (float)(input_y1 - input_y0),
+    };
+    memcpy(s->input_rect, input_rect, sizeof(s->input_rect));
+
+    const uint32_t rtt_w = tx1 - tx0;
+    const uint32_t rtt_h = ty1 - ty0;
+    int ret = resize_rtt(&s->rtt, s->input_image, ctx, rtt_w, rtt_h, &s->rtt_layout);
     if (ret < 0)
         return;
     if (s->mask_image) {
-        ret = resize_rtt(&s->mask_rtt, s->mask_image, ctx, w, h, &s->layout);
+        ret = resize_rtt(&s->mask_rtt, s->mask_image, ctx, rtt_w, rtt_h, &s->layout);
         if (ret < 0)
             return;
     }
@@ -1340,7 +1406,8 @@ static void effect2d_pre_draw(struct ngl_node *node)
 
     struct ngli_mat4 fbo_base_projection;
     ngpu_ctx_get_projection_matrix(gpu_ctx, fbo_base_projection.m);
-    ngli_mat4_orthographic(ctx->projection_2d_matrix.m, x0, x1, y1, y0, -1.f, 1.f);
+    ngli_mat4_orthographic(ctx->projection_2d_matrix.m, (float)input_x0, (float)input_x1,
+                           (float)input_y1, (float)input_y0, -1.f, 1.f);
     ngli_mat4_mul(ctx->projection_2d_matrix.m, fbo_base_projection.m, ctx->projection_2d_matrix.m);
 
     for (size_t i = 0; i < o->children.count; i++) {
