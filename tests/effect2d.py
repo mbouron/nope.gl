@@ -90,6 +90,29 @@ def effect2d_passthrough(cfg: ngl.SceneCfg):
     return _canvas(cfg, effect, duration=4.0)
 
 
+_SWAP_HALVES_GLSL = textwrap.dedent("""
+    vec4 main(const ngl_FragmentInput frag) {
+        return ngl_texture_sample(frag, vec2(fract(frag.rect_uv.x + 0.5), frag.rect_uv.y));
+    }
+""")
+
+
+@test_render(tolerance=3)
+@ngl.scene(width=W, height=H)
+def effect2d_uncropped(cfg: ngl.SceneCfg):
+    """Effect2D with crop=False samples the green rectangle outside the canvas."""
+    red = _colored_rect(0, 0, W, H, (0.8, 0.2, 0.2, 1.0))
+    green = _colored_rect(W, 0, W, H, (0.2, 0.8, 0.2, 1.0))
+    effect = ngl.Effect2D(
+        children=[red, green],
+        bounds="rect",
+        rect=(0, 0, 2 * W, H),
+        crop=False,
+        shaders=[ngl.Effect2DShader(glsl=_SWAP_HALVES_GLSL)],
+    )
+    return _canvas(cfg, effect)
+
+
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_opacity(cfg: ngl.SceneCfg):

@@ -80,6 +80,7 @@ struct effect2d_opts {
     struct ngl_node *rect_node;
     float rect[4];
     float dilation;
+    int crop;
     struct ngl_node *mask_node;
     int mask_channel;
     struct ngli_node_darray mask_children;
@@ -178,6 +179,13 @@ static const struct node_param effect2d_params[] = {
         .type      = NGLI_PARAM_TYPE_F32,
         .offset    = OFFSET(dilation),
         .desc      = NGLI_DOCSTRING("geometry dilation in pixels to accommodate effects that extend beyond children bounds"),
+    }, {
+        .key       = "crop",
+        .type      = NGLI_PARAM_TYPE_BOOL,
+        .offset    = OFFSET(crop),
+        .def_value = {.i32=1},
+        .desc      = NGLI_DOCSTRING("crop offscreen rendering and compositing to the canvas plus the effect margin; "
+                                    "disable to let shaders sample children outside the canvas"),
     }, {
         .key       = "translate",
         .type      = NGLI_PARAM_TYPE_VEC2,
@@ -1109,10 +1117,11 @@ static void effect2d_pre_draw(struct ngl_node *node)
     memcpy(s->effect_rect, effect_rect, sizeof(s->effect_rect));
 
     /*
-     * Crop the composite quad to the canvas plus the effect margin,
-     * preserving a 1:1 texel mapping.
+     * Crop the offscreen render and composite quad to the canvas plus the
+     * effect margin. Only Effect2D can disable this crop.
      */
-    if (ctx->canvas_2d_width > 0.f && ctx->canvas_2d_height > 0.f) {
+    const bool crop = node->cls->id != NGL_NODE_EFFECT2D || o->crop;
+    if (crop && ctx->canvas_2d_width > 0.f && ctx->canvas_2d_height > 0.f) {
         const struct aabb canvas_aabb = {
             .center = {ctx->canvas_2d_width / 2.f, ctx->canvas_2d_height / 2.f, 0.f, 1.f},
             .extent = {ctx->canvas_2d_width / 2.f, ctx->canvas_2d_height / 2.f},

@@ -3315,6 +3315,13 @@
           "desc": "geometry dilation in pixels to accommodate effects that extend beyond children bounds"
         },
         {
+          "name": "crop",
+          "type": "bool",
+          "default": 1,
+          "flags": [],
+          "desc": "crop offscreen rendering and compositing to the canvas plus the effect margin; disable to let shaders sample children outside the canvas"
+        },
+        {
           "name": "translate",
           "type": "vec2",
           "default": [0.000000,0.000000],
