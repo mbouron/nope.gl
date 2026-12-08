@@ -179,6 +179,7 @@ if get_option('tests')
 
   media = files('tests/media.mkv')
   image = files('tests/image.jpg')
+  image_png = files('tests/image.png')
   image_sar = files('tests/image_sar.jpg')
   h264 = files('tests/h264.mp4')
   h264_sar = files('tests/h264_sar.mp4')
@@ -259,7 +260,9 @@ if get_option('tests')
     'File not available':                 {'test': 'notavail_file'},
     'High refresh rate':                  {'test': 'high_refresh_rate', 'args': [media]},
     'Image Seek':                         {'test': 'image_seek',        'args': [image]},
+    'Image Seek PNG':                     {'test': 'image_seek',        'args': [image_png]},
     'Image':                              {'test': 'image',             'args': [image]},
+    'Image PNG':                          {'test': 'image',             'args': [image_png]},
     'Loop audio':                         {'test': 'loop',              'args': [media, 'audio']},
     'Loop audio filters':                 {'test': 'loop_audio_filters', 'args': [media]},
     'Loop bounds':                        {'test': 'loop_bounds',       'args': [media]},
