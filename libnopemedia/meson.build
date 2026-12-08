@@ -179,7 +179,10 @@ if get_option('tests')
 
   media = files('tests/media.mkv')
   image = files('tests/image.jpg')
+  image_sar = files('tests/image_sar.jpg')
   h264 = files('tests/h264.mp4')
+  h264_sar = files('tests/h264_sar.mp4')
+  h264_sar_container = files('tests/h264_sar_container.mp4')
   h264_open_gop = files('tests/h264_open_gop.mp4')
   h264_offset = files('tests/h264_offset.mkv')
   h264_no_editlist = files('tests/h264_no_editlist.mp4')
@@ -208,6 +211,7 @@ if get_option('tests')
     'microseconds',
     'next_frame',
     'notavail_file',
+    'sar',
     'seek',
     'seek_after_eos',
     'time_range',
@@ -276,6 +280,15 @@ if get_option('tests')
     'Misc events image':                  {'test': 'misc_events',       'args': [image]},
     'Misc events media':                  {'test': 'misc_events',       'args': [media]},
     'Next frame':                         {'test': 'next_frame',        'args': [media]},
+    'SAR H.264':                          {'test': 'sar',               'args': [h264, '1', '1']},
+    'SAR H.264 9:16':                     {'test': 'sar',               'args': [h264_sar, '9', '16']},
+    'SAR H.264 9:16 container':           {'test': 'sar',               'args': [h264_sar_container, '9', '16']},
+    'SAR Image':                          {'test': 'sar',               'args': [image_sar, '0', '1']},
+    'SAR H.264 square filter':            {'test': 'sar',               'args': [h264_sar, '9', '16', 'setsar=1', '1', '1']},
+    'SAR H.264 unknown filter':           {'test': 'sar',               'args': [h264_sar, '9', '16', 'setsar=0', '0', '1']},
+    'SAR H.264 scale':                    {'test': 'sar',               'args': [h264_sar, '9', '16', 'scale=128:48', '9', '32']},
+    'SAR H.264 transpose':                {'test': 'sar',               'args': [h264_sar, '9', '16', 'transpose=clock', '16', '9']},
+    'SAR H.264 container transpose':      {'test': 'sar',               'args': [h264_sar_container, '9', '16', 'transpose=clock', '16', '9']},
     'Seek H.264':                         {'test': 'seek',              'args': [h264]},
     'Seek H.264 no edit list':            {'test': 'seek',              'args': [h264_no_editlist]},
     'Seek H.264 offset':                  {'test': 'seek',              'args': [h264_offset]},

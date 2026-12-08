@@ -183,6 +183,8 @@ int nmdi_async_fetch_info(struct async_context *actx, struct nmd_info *info)
     info->is_image = actx->info.is_image;
     info->timebase[0] = actx->info.timebase.num;
     info->timebase[1] = actx->info.timebase.den;
+    info->sample_aspect_ratio[0] = actx->info.sample_aspect_ratio.num;
+    info->sample_aspect_ratio[1] = actx->info.sample_aspect_ratio.den;
     return 0;
 }
 
@@ -524,6 +526,17 @@ static int op_start(struct async_context *actx)
     return 0;
 }
 
+static AVRational get_sample_aspect_ratio(const AVStream *st)
+{
+    const AVRational container = st->sample_aspect_ratio;
+    if (container.num > 0 && container.den > 0)
+        return container;
+    const AVRational codec = st->codecpar->sample_aspect_ratio;
+    if (codec.num > 0 && codec.den > 0)
+        return codec;
+    return av_make_q(0, 1);
+}
+
 static int op_info(struct async_context *actx, struct message *msg)
 {
     const struct nmdi_opts *o = actx->o;
@@ -544,6 +557,7 @@ static int op_info(struct async_context *actx, struct message *msg)
         .duration = probe_duration,
         .is_image = is_image,
         .timebase = st->time_base,
+        .sample_aspect_ratio = is_image ? av_make_q(0, 1) : get_sample_aspect_ratio(st),
     };
 
     if (!info.timebase.num || !info.timebase.den) {
