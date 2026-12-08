@@ -53,11 +53,13 @@ struct hwmap {
     int pix_fmt;
     int32_t width;
     int32_t height;
+    int sample_aspect_ratio[2];
     bool require_hwconv;
     struct hwconv hwconv;
     struct ngpu_texture *hwconv_texture;
     struct ngli_image *hwconv_image;
     bool hwconv_initialized;
+    bool sample_aspect_ratio_warned;
 };
 
 struct hwmap_class {

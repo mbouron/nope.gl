@@ -20,6 +20,7 @@
  * under the License.
  */
 
+#include <math.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
@@ -53,6 +54,37 @@ static const struct hwmap_class *get_hwmap_class(const struct hwmap *hwmap, cons
     return &ngli_hwmap_common_class;
 }
 
+static bool has_square_pixels(const int *sample_aspect_ratio)
+{
+    const int num = sample_aspect_ratio[0];
+    const int den = sample_aspect_ratio[1];
+    return num <= 0 || den <= 0 || num == den;
+}
+
+static void get_display_size(const struct hwmap *hwmap,
+                             uint32_t width, uint32_t height,
+                             uint32_t *dst_width, uint32_t *dst_height)
+{
+    *dst_width  = width;
+    *dst_height = height;
+
+    const int *sar = hwmap->sample_aspect_ratio;
+    if (has_square_pixels(sar))
+        return;
+
+    double w = (double)width;
+    double h = (double)height;
+    if (sar[0] > sar[1])
+        w = w * sar[0] / sar[1];
+    else
+        h = h * sar[1] / sar[0];
+
+    const struct ngpu_limits *limits = ngpu_ctx_get_limits(hwmap->ctx->gpu_ctx);
+    const double scale = fmin(1.0, (double)limits->max_texture_dimension_2d / fmax(w, h));
+    *dst_width  = (uint32_t)fmax(round(w * scale), 1.0);
+    *dst_height = (uint32_t)fmax(round(h * scale), 1.0);
+}
+
 static int init_hwconv(struct hwmap *hwmap, const struct ngli_image *mapped_image)
 {
     struct ngl_ctx *ctx = hwmap->ctx;
@@ -65,13 +97,17 @@ static int init_hwconv(struct hwmap *hwmap, const struct ngli_image *mapped_imag
     ngli_image_unrefp(&hwmap->hwconv_image);
     ngpu_texture_freep(&hwmap->hwconv_texture);
 
-    LOG(DEBUG, "converting texture '%s' from %s to rgba", hwmap->params.label, hwmap->hwmap_class->name);
+    uint32_t width, height;
+    get_display_size(hwmap, mapped_params->width, mapped_params->height, &width, &height);
+
+    LOG(DEBUG, "converting texture '%s' from %s %ux%u to RGBA %ux%u", hwmap->params.label, hwmap->hwmap_class->name,
+        mapped_params->width, mapped_params->height, width, height);
 
     const struct ngpu_texture_params texture_params = {
         .type          = NGPU_TEXTURE_TYPE_2D,
         .format        = NGPU_FORMAT_R8G8B8A8_UNORM,
-        .width         = mapped_params->width,
-        .height        = mapped_params->height,
+        .width         = width,
+        .height        = height,
         .min_filter    = params->texture_min_filter,
         .mag_filter    = params->texture_mag_filter,
         .mipmap_filter = params->texture_mipmap_filter,
@@ -88,8 +124,8 @@ static int init_hwconv(struct hwmap *hwmap, const struct ngli_image *mapped_imag
         goto end;
 
     const struct ngli_image_params image_params = {
-        .width                = mapped_params->width,
-        .height               = mapped_params->height,
+        .width                = width,
+        .height               = height,
         .layout               = NGLI_IMAGE_LAYOUT_DEFAULT,
         .planes               = {hwmap->hwconv_texture},
         .color_scale          = 1.f,
@@ -181,6 +217,8 @@ int ngli_hwmap_init(struct hwmap *hwmap, struct ngl_ctx *ctx, const struct hwmap
     hwmap->ctx = ctx;
     hwmap->params = *params;
     hwmap->pix_fmt = NMD_PIXFMT_NONE;
+    hwmap->sample_aspect_ratio[0] = 0;
+    hwmap->sample_aspect_ratio[1] = 1;
 
     enum ngpu_backend_type backend = ngpu_ctx_get_backend_type(ctx->gpu_ctx);
     hwmap->hwmap_classes = get_backend_hwmap_classes(backend);
@@ -203,6 +241,8 @@ static void hwmap_reset(struct hwmap *hwmap)
     hwmap->pix_fmt = NMD_PIXFMT_NONE;
     hwmap->width = 0;
     hwmap->height = 0;
+    hwmap->sample_aspect_ratio[0] = 0;
+    hwmap->sample_aspect_ratio[1] = 1;
 }
 
 static int is_hdr(int trc)
@@ -220,7 +260,9 @@ int ngli_hwmap_map_frame(struct hwmap *hwmap, struct nmd_frame *frame, struct ng
 {
     if (frame->width  != hwmap->width ||
         frame->height != hwmap->height ||
-        frame->pix_fmt != hwmap->pix_fmt) {
+        frame->pix_fmt != hwmap->pix_fmt ||
+        frame->sample_aspect_ratio[0] != hwmap->sample_aspect_ratio[0] ||
+        frame->sample_aspect_ratio[1] != hwmap->sample_aspect_ratio[1]) {
         hwmap_reset(hwmap);
 
         const struct hwmap_class *hwmap_class = get_hwmap_class(hwmap, frame);
@@ -242,6 +284,8 @@ int ngli_hwmap_map_frame(struct hwmap *hwmap, struct nmd_frame *frame, struct ng
         hwmap->pix_fmt = frame->pix_fmt;
         hwmap->width = frame->width;
         hwmap->height = frame->height;
+        hwmap->sample_aspect_ratio[0] = frame->sample_aspect_ratio[0];
+        hwmap->sample_aspect_ratio[1] = frame->sample_aspect_ratio[1];
 
         LOG(DEBUG, "mapping texture '%s' with method: %s", hwmap->params.label, hwmap_class->name);
     }
@@ -257,6 +301,18 @@ int ngli_hwmap_map_frame(struct hwmap *hwmap, struct nmd_frame *frame, struct ng
 
     if (is_hdr(color_trc))
         hwmap->require_hwconv = true;
+
+    if (!has_square_pixels(hwmap->sample_aspect_ratio)) {
+        const enum ngli_image_layout layout = ngli_image_get_params(image)->layout;
+        if (ngli_hwconv_is_layout_supported(layout)) {
+            hwmap->require_hwconv = true;
+        } else if (!hwmap->sample_aspect_ratio_warned) {
+            LOG(WARNING, "cannot correct sample aspect ratio %d:%d for texture '%s' mapped with %s; "
+                "using square pixels", hwmap->sample_aspect_ratio[0],
+                hwmap->sample_aspect_ratio[1], hwmap->params.label, hwmap->hwmap_class->name);
+            hwmap->sample_aspect_ratio_warned = true;
+        }
+    }
 
     if (hwmap->require_hwconv) {
         if (!hwmap->hwconv_initialized) {

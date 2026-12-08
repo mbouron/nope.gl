@@ -130,6 +130,14 @@ static bool has_uint_planes(const struct ngli_image_params *params)
     return plane_params->format == NGPU_FORMAT_R16_UINT;
 }
 
+bool ngli_hwconv_is_layout_supported(enum ngli_image_layout layout)
+{
+    return layout == NGLI_IMAGE_LAYOUT_DEFAULT ||
+           layout == NGLI_IMAGE_LAYOUT_NV12 ||
+           layout == NGLI_IMAGE_LAYOUT_YUV ||
+           layout == NGLI_IMAGE_LAYOUT_MEDIACODEC;
+}
+
 int ngli_hwconv_init(struct hwconv *hwconv, struct ngl_ctx *ctx,
                      const struct ngli_image *dst_image,
                      const struct ngli_image_params *src_params)
@@ -173,10 +181,7 @@ int ngli_hwconv_init(struct hwconv *hwconv, struct ngl_ctx *ctx,
         return ret;
 
     const enum ngli_image_layout src_layout = src_params->layout;
-    if (src_layout != NGLI_IMAGE_LAYOUT_DEFAULT &&
-        src_layout != NGLI_IMAGE_LAYOUT_NV12 &&
-        src_layout != NGLI_IMAGE_LAYOUT_YUV &&
-        src_layout != NGLI_IMAGE_LAYOUT_MEDIACODEC) {
+    if (!ngli_hwconv_is_layout_supported(src_layout)) {
         LOG(ERROR, "unsupported texture layout: 0x%x", src_layout);
         return NGL_ERROR_UNSUPPORTED;
     }
