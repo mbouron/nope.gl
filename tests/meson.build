@@ -708,6 +708,7 @@ foreach backend : backends
     'translate',
     'scale',
     'rotate',
+    'scaled_axes',
     'animated_opacity',
     'group',
     'blending_src_over',

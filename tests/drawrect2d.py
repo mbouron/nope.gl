@@ -389,6 +389,42 @@ def drawrect2d_rotate(cfg: ngl.SceneCfg):
     return _canvas(cfg, ngl.DrawRect2D(rect=(64, 64, 128, 128), fill=fill, rotation=45.0))
 
 
+@test_render(tolerance=1)
+@ngl.scene(width=W, height=H)
+def drawrect2d_scaled_axes(cfg: ngl.SceneCfg):
+    """Rects whose groups scale each axis, drawn as at their size on the screen, anti-aliased a pixel wide on every
+    side: a rounded rect and bars from half a pixel to a pixel and a half thick, drawn at a tenth of their size,
+    squashed to a tenth of their height, squashed and turned; a narrow pill stretched with an outside stroke"""
+    fill = ngl.ColorPaint(color=(0.15, 0.4, 0.8, 1.0))
+    white = ngl.ColorPaint(color=(1.0, 1.0, 1.0, 1.0))
+    stroke = ngl.Stroke2D(paint=white, width=3, alignment="outside")
+    # Rects on the screen around the center of a tile: x, y, width, height, corner radius
+    rounded = [(-42, -34, 84, 36, 10)]
+    bars = [(-42, 12.25, 84, 0.5, 0), (-42, 20.5, 84, 1, 0), (-42, 28.3, 84, 1.5, 0)]
+    tiles = [
+        # rects, scale, rotation
+        (rounded + bars, (0.1, 0.1), 10),
+        (rounded + bars, (1.0, 0.1), 0),
+        (rounded + bars, (1.0, 0.1), 25),
+        ([(-42, -15, 84, 30, 15)], (2.5, 1.0), 0),
+    ]
+    draws = []
+    for i, (rects, scale, rotation) in enumerate(tiles):
+        sx, sy = scale
+        children = [
+            ngl.DrawRect2D(
+                rect=(x / sx, y / sy, w / sx, h / sy),
+                corner_radius=(r / sx, r / sy),
+                fill=fill if r else white,
+                stroke=stroke if i == 3 else None,
+            )
+            for x, y, w, h, r in rects
+        ]
+        center = (64 + 128 * (i % 2) + 0.3, 64 + 128 * (i // 2) - 0.4)
+        squashed = ngl.Group2D(children=children, scale=scale)
+        draws.append(ngl.Group2D(children=[squashed], translate=center, rotation=rotation))
+    return _canvas(cfg, *draws)
+
 @test_render(keyframes=4)
 @ngl.scene(width=W, height=H)
 def drawrect2d_animated_opacity(cfg: ngl.SceneCfg):
