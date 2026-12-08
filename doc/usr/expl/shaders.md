@@ -388,6 +388,11 @@ An `Effect2DShader` receives the same fragment input type. Its rectangle covers
 the full effect bounds, including dilation. Both its content UVs and image UVs
 equal `frag.rect_uv`.
 
+By default, `Effect2D.crop` limits offscreen rendering and compositing to the
+canvas plus the effect margin. Set it to `False` when a shader needs to sample
+children outside the canvas, for example to tile or warp its input. Rendering
+then covers the bounds selected by `bounds`, including `dilation`.
+
 The effect input is exposed as `ngl_texture`, with the same helpers as the paint
 texture: `ngl_texture_uv()`, `ngl_texture_coord()`, and `ngl_texture_sample()`.
 The following entry returns the rendered children unchanged:

@@ -13,6 +13,8 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
 ### Added
 - `nmd_info.sample_aspect_ratio` and `nmd_frame.sample_aspect_ratio` to report
   video pixel aspect ratios before and after filtering
+- `Effect2D.crop` to disable canvas cropping for shaders that sample children
+  outside the canvas
 
 ### Fixed
 - Incorrect proportions when displaying videos with non-square pixels

@@ -56,6 +56,7 @@ foreach backend : backends
 
   tests_api = [
     '2d_clip_layer_mask',
+    '2d_effect_crop',
     '2d_mask_children',
     'animation_keyframes_unordered',
     'animation_keyframes_editing_order',
@@ -662,6 +663,7 @@ foreach backend : backends
 
   tests_effect2d = [
     'passthrough',
+    'uncropped',
     'opacity',
     'visible_false',
     'grayscale',

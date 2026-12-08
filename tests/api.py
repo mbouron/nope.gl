@@ -2449,6 +2449,34 @@ def api_2d_mask_children(width=64, height=64):
     assert ctx.set_scene(ngl.Scene.from_params(canvas, width=width, height=height)) != 0
 
 
+def api_2d_effect_crop(width=32, height=32):
+    """Effect2D can disable canvas cropping; Layer2D and Mask2D always crop."""
+    ctx = ngl.Context()
+    assert ctx.configure(ngl.Config(offscreen=True, width=width, height=height, backend=_backend)) == 0
+
+    cases = (
+        (ngl.Effect2D, {}, True),
+        (ngl.Effect2D, {"crop": True}, True),
+        (ngl.Effect2D, {"crop": False}, False),
+        (ngl.Layer2D, {}, True),
+        (ngl.Mask2D, {}, True),
+    )
+    for node_cls, params, cropped in cases:
+        rect = ngl.DrawRect2D(rect=(2 * width, 0, width, height), fill=ngl.ColorPaint(color=(1, 0, 0, 1)))
+        effect = node_cls(children=[rect], **params)
+        canvas = ngl.Canvas2D(children=[effect], width=width, height=height)
+        scene = ngl.Scene.from_params(canvas, width=width, height=height)
+        assert ctx.set_scene(scene) == 0
+        assert ctx.draw(0) == 0
+
+        box = effect.get_bounding_box()
+        if cropped:
+            assert box["extent"][0] < 0 and box["extent"][1] < 0, (node_cls, params, box)
+        else:
+            assert box["extent"][0] > 0 and box["extent"][1] > 0, (node_cls, params, box)
+        assert ctx.set_scene(None) == 0
+
+
 def api_bounding_box_timerangefilter2d(width=256, height=256):
     """A TimeRangeFilter2D reports the bounding box of its child while active"""
     ctx = ngl.Context()
