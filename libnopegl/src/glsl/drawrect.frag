@@ -27,7 +27,6 @@ ngli_coverage_info ngli_coverage()
     vec2 half_size = ngli_paint_size * 0.5;
     vec2 pos       = (ngli_v_rect_uv - 0.5) * ngli_paint_size;
     vec2 r         = ngli_corner_radius;
-    float d        = ngli_sdf_rounded_box(pos, half_size, r);
 
     /*
      * Use the screen-space position derivatives instead of fwidth(d) for the
@@ -36,11 +35,12 @@ ngli_coverage_info ngli_coverage()
      * q.y).  Within the GPU 2×2 fragment quad, max() can select different axes
      * in neighbouring fragments, making fwidth(d) depend on which row/column
      * the hardware samples — producing different results across GPUs.  pos
-     * always has smooth, hardware-independent derivatives so min(fwidth) gives
-     * a stable per-pixel transition width.  They are constant over the draw,
-     * computed on the CPU (ngli_local_fwidth = fwidth(pos)).
+     * always has smooth, hardware-independent derivatives, giving a stable
+     * transition a pixel wide, whatever the scale of each axis.  They are
+     * constant over the draw, computed on the CPU (ngli_local_fwidth =
+     * fwidth(pos)).
      */
-    float aa = min(ngli_local_fwidth.x, ngli_local_fwidth.y) * 0.5;
+    vec2 fw = ngli_local_fwidth;
 
     /*
      * Outline inner/outer edges:
@@ -54,6 +54,7 @@ ngli_coverage_info ngli_coverage()
 
     if (ngli_blur > 0.0) {
         /* The blur of the stroke ring is the blur of its outer box minus the blur of its inner box */
+        float aa = ngli_rounded_box_aa(pos, half_size, r, fw);
         float sigma = sqrt(ngli_blur * ngli_blur + aa * aa / 3.0);
         float fill = ngli_blurred_box(pos, half_size, r, sigma);
         float stroke = 0.0;
@@ -66,17 +67,17 @@ ngli_coverage_info ngli_coverage()
     }
 
     /* Fill boundary: always the original rect (no stroke shrinkage) */
-    float fill_alpha  = 1.0 - smoothstep(-aa, aa, d);
+    float fill_alpha  = 1.0 - smoothstep(-0.5, 0.5, ngli_sdf_rounded_box_px(pos, half_size, r, fw));
 
     /*
      * Stroke ring: inner edge shrunk by inner_width, outer edge expanded by
      * outer_edge, both with the same ngli_corner_radius so curvature is
      * consistent across the two edges.
      */
-    float d_inner      = ngli_sdf_rounded_box(pos, half_size - inner_width, r);
-    float inner_alpha  = 1.0 - smoothstep(-aa, aa, d_inner);
-    float d_outer      = ngli_sdf_rounded_box(pos, half_size + outer_edge, r);
-    float outer_alpha  = 1.0 - smoothstep(-aa, aa, d_outer);
+    float d_inner      = ngli_sdf_rounded_box_px(pos, half_size - inner_width, r, fw);
+    float inner_alpha  = 1.0 - smoothstep(-0.5, 0.5, d_inner);
+    float d_outer      = ngli_sdf_rounded_box_px(pos, half_size + outer_edge, r, fw);
+    float outer_alpha  = 1.0 - smoothstep(-0.5, 0.5, d_outer);
     float stroke_alpha = clamp(outer_alpha - inner_alpha, 0.0, 1.0);
 
     return ngli_coverage_info(fill_alpha, stroke_alpha, 1.0);

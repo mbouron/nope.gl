@@ -59,6 +59,33 @@ float ngli_sdf_rounded_box(vec2 pos, vec2 half_size, vec2 radius)
     return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
 }
 
+/*
+ * Signed distance in pixels to a rounded rectangle, from the derivatives fw of
+ * the position: the rectangle measured in the pixels of each axis, its corners
+ * elliptic where the axes scale unevenly.
+ */
+float ngli_sdf_rounded_box_px(vec2 pos, vec2 half_size, vec2 radius, vec2 fw)
+{
+    vec2 px = 1.0 / max(fw, vec2(1e-6));
+    return ngli_sdf_rounded_box(pos * px, half_size * px, radius * px);
+}
+
+/*
+ * Half a pixel in the units of ngli_sdf_rounded_box() at pos, from the
+ * derivatives fw of the position: across the nearest edge, or along the normal
+ * of the nearest corner, whatever the scale of each axis.
+ */
+float ngli_rounded_box_aa(vec2 pos, vec2 half_size, vec2 radius, vec2 fw)
+{
+    vec2 r = radius.x > 0.0 && radius.y > 0.0 ? radius : vec2(0.0);
+    vec2 q = abs(pos) - half_size + r;
+    /* Normal of an elliptic corner: its gradient, (q.x / r.x², q.y / r.y²) */
+    vec2 across = q.x > 0.0 && q.y > 0.0 ? normalize(r.x > 0.0 ? q * r.yx * r.yx : q)
+                : q.x > q.y               ? vec2(1.0, 0.0)
+                :                           vec2(0.0, 1.0);
+    return max(length(fw * across) * 0.5, 1e-6);
+}
+
 /* Coverage of the fragment, defined by the node */
 struct ngli_coverage_info {
     float fill;   /* fill coverage */

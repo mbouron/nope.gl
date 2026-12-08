@@ -31,18 +31,12 @@ ngli_coverage_info ngli_coverage()
     vec2 half_size = (rect.zw - rect.xy) * 0.5;
     float radius = clamp(ngli_corner_radius, 0.0, min(half_size.x, half_size.y));
     vec2 center_pos = pos - (rect.xy + rect.zw) * 0.5;
-    float d = ngli_sdf_rounded_box(center_pos, half_size, vec2(radius));
-    /*
-     * Half a pixel each side of the edge, from the derivatives of the position
-     * across the nearest edge, or corner: smooth across the corners, a pixel
-     * wide on every side of the boxes the effects scale unevenly
-     */
-    vec2 q = abs(center_pos) - half_size + radius;
-    vec2 across = q.x > 0.0 && q.y > 0.0 ? normalize(q) : q.x > q.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
-    float aa = max(length(fwidth(pos) * across) * 0.5, 1e-6);
-    float fill = 1.0 - smoothstep(-aa, aa, d);
+    /* A pixel wide on every side of the boxes the effects scale unevenly */
+    vec2 fw = fwidth(pos);
+    float fill = 1.0 - smoothstep(-0.5, 0.5, ngli_sdf_rounded_box_px(center_pos, half_size, vec2(radius), fw));
     if (ngli_v_part_blur > 0.0) {
         /* Combined with the pixel, a box of variance 1/12, as for the blur of DrawRect2D */
+        float aa = ngli_rounded_box_aa(center_pos, half_size, vec2(radius), fw);
         float sigma = sqrt(ngli_v_part_blur * ngli_v_part_blur + aa * aa / 3.0);
         fill = ngli_blurred_box(center_pos, half_size, vec2(radius), sigma);
     }
