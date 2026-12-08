@@ -324,6 +324,8 @@ foreach backend : backends
   endif
 
   tests_media = [
+    'anamorphic',
+    'anamorphic_rotated',
     'clamp',
     'exposed_time',
     'flat_remap',

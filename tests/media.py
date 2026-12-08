@@ -120,6 +120,26 @@ def media_hdr(cfg: ngl.SceneCfg):
     return autogrid_simple(draws)
 
 
+def _get_anamorphic_scene(filters=None):
+    media = ngl.Media((_ASSETS_DIR / "anamorphic.mp4").as_posix(), filters=filters)
+    fill = ngl.TexturePaint(texture=ngl.Texture2D(data_src=media), scaling="fit")
+    return ngl.Canvas2D(width=256, height=256, children=[ngl.DrawRect2D(rect=(0, 0, 256, 256), fill=fill)])
+
+
+@test_render(keyframes=1, tolerance=3)
+@ngl.scene(width=256, height=256)
+def media_anamorphic(cfg: ngl.SceneCfg):
+    """A 160x180 video with 2:1 pixels fits a square canvas at a 16:9 display aspect ratio."""
+    return _get_anamorphic_scene()
+
+
+@test_render(keyframes=1, tolerance=3)
+@ngl.scene(width=256, height=256)
+def media_anamorphic_rotated(cfg: ngl.SceneCfg):
+    """Rotating the video by 90 degrees gives 1:2 pixels and a 9:16 display aspect ratio."""
+    return _get_anamorphic_scene(filters="transpose=clock")
+
+
 @test_render(keyframes=5, tolerance=1)
 @ngl.scene(width=320, height=240)
 def media_exposed_time(cfg: ngl.SceneCfg):

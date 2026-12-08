@@ -22,6 +22,7 @@
 #ifndef HWCONV_H
 #define HWCONV_H
 
+#include <stdbool.h>
 #include <nopegpu/nopegpu.h>
 
 #include "image.h"
@@ -47,6 +48,8 @@ struct hwconv {
     struct ngpu_block_desc block_desc;
     int32_t block_index; // conversion parameters (HLG, PQ), -1 if none
 };
+
+bool ngli_hwconv_is_layout_supported(enum ngli_image_layout layout);
 
 int ngli_hwconv_init(struct hwconv *hwconv, struct ngl_ctx *ctx,
                      const struct ngli_image *dst_image,
