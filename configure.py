@@ -210,6 +210,8 @@ _EXTERNAL_DEPS = dict(
         patches=[
             "0001-avformat-tls_openssl-support-BoringSSL.patch",
             "0002-avformat-tls-do-not-verify-the-peer-certificate-by-d.patch",
+            # Backport of be39b79f9c (FFmpeg master, unreleased): drop it with the next bump
+            "0003-avcodec-pngdec-fully-support-AVDISCARD_ALL.patch",
         ],
     ),
     ffmpeg_Windows=dict(
