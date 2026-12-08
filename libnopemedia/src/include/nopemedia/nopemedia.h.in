@@ -205,6 +205,7 @@ struct nmd_frame {
     float max_cll;                  // HDR maximum content light level in cd/m² (0 if unknown)
     const uint8_t *icc_profile;     // ICC profile of the colors (NULL if none), valid until the frame is released
     size_t icc_profile_size;        // size of the ICC profile in bytes
+    int sample_aspect_ratio[2];     // video sample aspect ratio (0/1 if unknown)
 };
 
 struct nmd_info {
@@ -213,6 +214,7 @@ struct nmd_info {
     double duration;
     int is_image;
     int timebase[2];    // stream timebase
+    int sample_aspect_ratio[2]; // video sample aspect ratio (0/1 if unknown)
 };
 
 /**

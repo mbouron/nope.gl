@@ -46,6 +46,7 @@ struct media_info {
     int64_t duration;   // probed duration, `AV_NOPTS_VALUE` if unknown
     int is_image;
     AVRational timebase;
+    AVRational sample_aspect_ratio;
 };
 
 enum AVPixelFormat nmdi_pix_fmts_nmd2ff(enum nmd_pixel_format pix_fmt);

@@ -68,6 +68,7 @@ struct nmd_ctx {
     int64_t seek_time64;
 
     AVRational st_timebase;                 // stream timebase
+    int is_image;                           // the media is a still image
     struct nmdi_pass_timeline pass_timeline;
 
     double loop_start;                     // loop range requested by the user, in seconds relative to `start_time`
@@ -629,6 +630,8 @@ static int ret_frame(struct nmd_ctx *s, AVFrame *avframe, int status, struct nmd
     frame->color_primaries = get_nmd_col_pri(avframe->color_primaries);
     frame->color_trc       = get_nmd_col_trc(avframe->color_trc);
     set_color_metadata(frame, avframe);
+    frame->sample_aspect_ratio[0] = 0;
+    frame->sample_aspect_ratio[1] = 1;
     if (o->avselect == NMD_SELECT_VIDEO) {
         if (avframe->format == AV_PIX_FMT_VIDEOTOOLBOX ||
             avframe->format == AV_PIX_FMT_VAAPI        ||
@@ -638,6 +641,11 @@ static int ret_frame(struct nmd_ctx *s, AVFrame *avframe, int status, struct nmd
         frame->width   = avframe->width;
         frame->height  = avframe->height;
         frame->pix_fmt = nmdi_pix_fmts_ff2nmd(avframe->format);
+        const AVRational sar = avframe->sample_aspect_ratio;
+        if (!s->is_image && sar.num > 0 && sar.den > 0) {
+            frame->sample_aspect_ratio[0] = sar.num;
+            frame->sample_aspect_ratio[1] = sar.den;
+        }
         LOG(s, DEBUG, "return %dx%d video frame @ ts=%s",
             avframe->width, avframe->height, av_ts2timestr(avframe->pts, &s->st_timebase));
     } else if (o->avselect == NMD_SELECT_AUDIO && o->audio_texture) {
@@ -717,6 +725,7 @@ static int pop_frame(struct nmd_ctx *s, AVFrame **framep)
                 TRACE(s, "unable to fetch info %s", av_err2str(ret));
             } else {
                 s->st_timebase = av_make_q(info.timebase[0], info.timebase[1]);
+                s->is_image = info.is_image;
                 LOG(s, DEBUG, "store stream timebase %d/%d",
                     s->st_timebase.num, s->st_timebase.den);
                 av_assert0(s->st_timebase.den);

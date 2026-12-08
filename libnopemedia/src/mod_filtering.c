@@ -46,6 +46,7 @@ struct frame_info {
     int format;
     int width;
     int height;
+    AVRational sample_aspect_ratio;
     AVChannelLayout channel_layout;
     int sample_rate;
 };
@@ -55,6 +56,7 @@ static void reset_frame_info(struct frame_info *frame_info)
     frame_info->format = AV_PIX_FMT_NONE;
     frame_info->width = 0;
     frame_info->height = 0;
+    frame_info->sample_aspect_ratio = av_make_q(0, 1);
     frame_info->sample_rate = 0;
     av_channel_layout_uninit(&frame_info->channel_layout);
 }
@@ -99,6 +101,7 @@ struct filtering_ctx {
     int max_pixels;
     int audio_texture;
     AVRational st_timebase;
+    AVRational sample_aspect_ratio; // container pixel aspect ratio, applied before filtering
 
     AVFilterGraph *filter_graph;
     struct frame_info frame_info;
@@ -266,7 +269,7 @@ static int setup_filtergraph(struct filtering_ctx *ctx)
                  "video_size=%dx%d:pix_fmt=%s:time_base=%d/%d:pixel_aspect=%d/%d",
                  ctx->frame_info.width, ctx->frame_info.height, av_get_pix_fmt_name(ctx->frame_info.format),
                  time_base.num, time_base.den,
-                 codecpar->sample_aspect_ratio.num, codecpar->sample_aspect_ratio.den);
+                 ctx->frame_info.sample_aspect_ratio.num, ctx->frame_info.sample_aspect_ratio.den);
     } else {
         snprintf(args, sizeof(args), "time_base=%d/%d:sample_rate=%d:sample_fmt=%s",
                  time_base.num, time_base.den, ctx->frame_info.sample_rate,
@@ -407,6 +410,7 @@ int nmdi_filtering_init(void *log_ctx,
     ctx->max_pixels = o->max_pixels;
     ctx->audio_texture = o->audio_texture;
     ctx->st_timebase = stream->time_base;
+    ctx->sample_aspect_ratio = stream->sample_aspect_ratio;
 
     int ret = avcodec_parameters_from_context(ctx->codecpar, avctx);
     if (ret < 0)
@@ -901,6 +905,16 @@ void nmdi_filtering_run(struct filtering_ctx *ctx)
 
         frame = msg.frame.frame;
 
+        /* Apply the container override before filters change the frame's aspect ratio. */
+        if (ctx->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
+            AVRational sar = ctx->sample_aspect_ratio;
+            if (sar.num <= 0 || sar.den <= 0)
+                sar = frame->sample_aspect_ratio;
+            if (sar.num <= 0 || sar.den <= 0)
+                sar = ctx->codecpar->sample_aspect_ratio;
+            frame->sample_aspect_ratio = sar.num > 0 && sar.den > 0 ? sar : av_make_q(0, 1);
+        }
+
         TRACE(ctx, "filtering %s %s frame @ ts=%s",
               av_get_media_type_string(ctx->codecpar->codec_type),
               ctx->codecpar->codec_type == AVMEDIA_TYPE_VIDEO ? av_get_pix_fmt_name(frame->format)
@@ -919,11 +933,14 @@ void nmdi_filtering_run(struct filtering_ctx *ctx)
         if (frame_info->format != frame->format ||
             frame_info->width != frame->width ||
             frame_info->height != frame->height ||
+            frame_info->sample_aspect_ratio.num != frame->sample_aspect_ratio.num ||
+            frame_info->sample_aspect_ratio.den != frame->sample_aspect_ratio.den ||
             frame_info->sample_rate != frame->sample_rate ||
             av_channel_layout_compare(&frame_info->channel_layout, &frame->ch_layout)) {
             frame_info->format = frame->format;
             frame_info->width = frame->width;
             frame_info->height = frame->height;
+            frame_info->sample_aspect_ratio = frame->sample_aspect_ratio;
             frame_info->sample_rate = frame->sample_rate;
             av_channel_layout_copy(&frame_info->channel_layout, &frame->ch_layout);
 
