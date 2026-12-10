@@ -16,6 +16,10 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
 - `Effect2D.crop` to disable canvas cropping for shaders that sample children
   outside the canvas
 
+### Removed
+- `RenderToTexture.forward_transforms` and `Texture2D.forward_transforms`
+  parameters
+
 ### Fixed
 - Incorrect proportions when displaying videos with non-square pixels
 
