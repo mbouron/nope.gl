@@ -48,7 +48,6 @@ struct texture_opts {
     int clamp_video;
     int premult;
     float clear_color[4];
-    int forward_transforms;
 };
 
 struct texture_priv {
@@ -288,8 +287,6 @@ static const struct node_param texture2d_params[] = {
                 .desc=NGLI_DOCSTRING("premultiply ngl_texvideo() output color by its alpha")},
     {"clear_color", NGLI_PARAM_TYPE_VEC4, OFFSET(clear_color),
                     .desc=NGLI_DOCSTRING("color used to clear the texture when used as an implicit render target")},
-    {"forward_transforms", NGLI_PARAM_TYPE_BOOL, OFFSET(forward_transforms), {.i32=0},
-                           .desc=NGLI_DOCSTRING("enable forwarding of camera/model transformations when used as an implicit render target")},
     {NULL}
 };
 
@@ -695,11 +692,9 @@ static void texture_pre_draw(struct ngl_node *node)
             return;
     }
 
-    if (!o->forward_transforms) {
-        if (ngli_darray_try_push(&ctx->modelview_matrix_stack, ctx->default_modelview_matrix) < 0 ||
-            ngli_darray_try_push(&ctx->projection_matrix_stack, ctx->default_projection_matrix) < 0)
-            return;
-    }
+    if (ngli_darray_try_push(&ctx->modelview_matrix_stack, ctx->default_modelview_matrix) < 0 ||
+        ngli_darray_try_push(&ctx->projection_matrix_stack, ctx->default_projection_matrix) < 0)
+        return;
 
     ngli_node_pre_draw(o->data_src);
 
@@ -707,10 +702,8 @@ static void texture_pre_draw(struct ngl_node *node)
     ngli_node_draw(o->data_src);
     ngli_rtt_end(s->rtt_ctx);
 
-    if (!o->forward_transforms) {
-        ngli_darray_pop(&ctx->modelview_matrix_stack);
-        ngli_darray_pop(&ctx->projection_matrix_stack);
-    }
+    ngli_darray_pop(&ctx->modelview_matrix_stack);
+    ngli_darray_pop(&ctx->projection_matrix_stack);
 }
 
 static void texture_draw(struct ngl_node *node)

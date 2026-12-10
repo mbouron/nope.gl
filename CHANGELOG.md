@@ -14,6 +14,10 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
 - `nmd_info.sample_aspect_ratio` and `nmd_frame.sample_aspect_ratio` to report
   video pixel aspect ratios before and after filtering
 
+### Removed
+- `RenderToTexture.forward_transforms` and `Texture2D.forward_transforms`
+  parameters
+
 ### Fixed
 - Incorrect proportions when displaying videos with non-square pixels
 
