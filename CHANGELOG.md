@@ -15,6 +15,8 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
   video pixel aspect ratios before and after filtering
 - `Effect2D.crop` to disable canvas cropping for shaders that sample children
   outside the canvas
+- `nmd_image_decode()`, `nmd_image_encode()` and `nmd_image_resize()` for
+  synchronous image resizing
 
 ### Removed
 - `RenderToTexture.forward_transforms` and `Texture2D.forward_transforms`

@@ -45,6 +45,7 @@ endforeach()
 target_link_libraries(${CMAKE_PROJECT_NAME}
         log
         android
+        jnigraphics
         nativewindow
         mediandk
         EGL

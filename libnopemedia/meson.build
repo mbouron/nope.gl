@@ -76,6 +76,7 @@ lib_deps = [
   dependency('libavfilter', version: '>= 9.12.100'),
   dependency('libavcodec', version: '>= 60.31.102'),
   dependency('libavutil', version: '>= 58.29.100'),
+  dependency('libswscale', version: '>= 7.5.100'),
 ]
 
 vaapi_dep = dependency('libva', version: '>= 1.1.0', required: get_option('vaapi'))
@@ -107,6 +108,7 @@ lib_src = files(
   'src/async.c',
   'src/decoder_ffmpeg.c',
   'src/decoders.c',
+  'src/image.c',
   'src/log.c',
   'src/loop.c',
   'src/mod_decoding.c',
@@ -179,6 +181,7 @@ if get_option('tests')
 
   media = files('tests/media.mkv')
   image = files('tests/image.jpg')
+  image_png = files('tests/image.png')
   image_sar = files('tests/image_sar.jpg')
   h264 = files('tests/h264.mp4')
   h264_sar = files('tests/h264_sar.mp4')
@@ -259,7 +262,9 @@ if get_option('tests')
     'File not available':                 {'test': 'notavail_file'},
     'High refresh rate':                  {'test': 'high_refresh_rate', 'args': [media]},
     'Image Seek':                         {'test': 'image_seek',        'args': [image]},
+    'Image Seek PNG':                     {'test': 'image_seek',        'args': [image_png]},
     'Image':                              {'test': 'image',             'args': [image]},
+    'Image PNG':                          {'test': 'image',             'args': [image_png]},
     'Loop audio':                         {'test': 'loop',              'args': [media, 'audio']},
     'Loop audio filters':                 {'test': 'loop_audio_filters', 'args': [media]},
     'Loop bounds':                        {'test': 'loop_bounds',       'args': [media]},

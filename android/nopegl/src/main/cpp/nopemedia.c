@@ -19,12 +19,14 @@
  * under the License.
  */
 
+#include <limits.h>
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include <jni.h>
+#include <android/bitmap.h>
 #include <android/hardware_buffer.h>
 #include <android/log.h>
 #include <android/native_window.h>
@@ -666,4 +668,134 @@ JNIEXPORT void JNICALL Java_org_nopeforge_nopemedia_Player_nativeRelease(JNIEnv 
     struct player *player = (struct player *)(uintptr_t)ptr;
     player_reset(player);
     free(player);
+}
+
+static int image_lock(JNIEnv *env, jobject bitmap, enum nmd_image_alpha_mode alpha_mode, struct nmd_image *image)
+{
+    AndroidBitmapInfo info = {0};
+    if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS)
+        return NMD_ERR_GENERIC;
+    if (info.format != ANDROID_BITMAP_FORMAT_RGBA_8888)
+        return NMD_ERR_GENERIC;
+    if (info.width > INT_MAX || info.height > INT_MAX || info.stride > INT_MAX)
+        return NMD_ERR_GENERIC;
+
+    *image = (struct nmd_image){
+        .data_size = (size_t)info.stride * info.height,
+        .width = (int)info.width,
+        .height = (int)info.height,
+        .stride = (int)info.stride,
+        .pix_fmt = NMD_PIXFMT_RGBA,
+        .alpha_mode = alpha_mode,
+        .color_primaries = NMD_COL_PRI_UNSPECIFIED,
+        .color_trc = NMD_COL_TRC_UNSPECIFIED,
+    };
+
+    if (AndroidBitmap_lockPixels(env, bitmap, (void **)&image->data) != ANDROID_BITMAP_RESULT_SUCCESS)
+        return NMD_ERR_GENERIC;
+
+    return NMD_RET_SUCCESS;
+}
+
+JNIEXPORT jint JNICALL Java_org_nopeforge_nopemedia_Image_nativeDecode(JNIEnv *env,
+                                                                       jclass clazz,
+                                                                       jstring url_,
+                                                                       jobject bitmap,
+                                                                       jint alpha_mode,
+                                                                       jint filter)
+{
+    const char *url = (*env)->GetStringUTFChars(env, url_, NULL);
+    if (!url)
+        return NMD_ERR_MEMORY;
+
+    struct nmd_image image;
+    int ret = image_lock(env, bitmap, (enum nmd_image_alpha_mode)alpha_mode, &image);
+    if (ret < 0)
+        goto end;
+
+    ret = nmd_image_decode(url, &image, (enum nmd_image_filter)filter);
+    AndroidBitmap_unlockPixels(env, bitmap);
+
+end:
+    if (ret < 0)
+        LOGE("unable to decode %s: %d", url, ret);
+
+    (*env)->ReleaseStringUTFChars(env, url_, url);
+
+    return ret;
+}
+
+JNIEXPORT jbyteArray JNICALL Java_org_nopeforge_nopemedia_Image_nativeEncode(JNIEnv *env,
+                                                                             jclass clazz,
+                                                                             jobject bitmap,
+                                                                             jint alpha_mode,
+                                                                             jint format,
+                                                                             jint primaries,
+                                                                             jint transfer)
+{
+    struct nmd_image image;
+    int ret = image_lock(env, bitmap, (enum nmd_image_alpha_mode)alpha_mode, &image);
+    if (ret < 0)
+        return NULL;
+
+    jbyteArray array = NULL;
+    struct nmd_image_data *output = NULL;
+    image.color_primaries = primaries;
+    image.color_trc = transfer;
+    ret = nmd_image_encode(&image, (enum nmd_image_format)format, &output);
+    AndroidBitmap_unlockPixels(env, bitmap);
+    if (ret < 0 || output->size > INT_MAX)
+        goto end;
+
+    array = (*env)->NewByteArray(env, (jsize)output->size);
+    if (!array)
+        goto end;
+
+    (*env)->SetByteArrayRegion(env, array, 0, (jsize)output->size, (const jbyte *)output->data);
+
+end:
+    nmd_image_data_freep(&output);
+
+    return array;
+}
+
+JNIEXPORT jbyteArray JNICALL Java_org_nopeforge_nopemedia_Image_nativeResize(JNIEnv *env,
+                                                                             jclass clazz,
+                                                                             jstring url_,
+                                                                             jint width,
+                                                                             jint height,
+                                                                             jint filter,
+                                                                             jintArray format)
+{
+    const char *url = (*env)->GetStringUTFChars(env, url_, NULL);
+    if (!url)
+        return NULL;
+
+    jbyteArray array = NULL;
+    struct nmd_image_data *output = NULL;
+    int ret = nmd_image_resize(url, width, height, (enum nmd_image_filter)filter, NMD_IMAGE_FORMAT_AUTO, &output);
+    if (ret < 0) {
+        LOGE("unable to resize %s: %d", url, ret);
+        goto end;
+    }
+
+    if (output->size > INT_MAX)
+        goto end;
+
+    array = (*env)->NewByteArray(env, (jsize)output->size);
+    if (!array)
+        goto end;
+
+    (*env)->SetByteArrayRegion(env, array, 0, (jsize)output->size, (const jbyte *)output->data);
+    if ((*env)->ExceptionCheck(env))
+        goto end;
+
+    const jint value = output->format;
+    (*env)->SetIntArrayRegion(env, format, 0, 1, &value);
+
+end:
+    nmd_image_data_freep(&output);
+    (*env)->ReleaseStringUTFChars(env, url_, url);
+
+    return array;
 }
