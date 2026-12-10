@@ -208,6 +208,54 @@ struct nmd_frame {
     int sample_aspect_ratio[2];     // video sample aspect ratio (0/1 if unknown)
 };
 
+enum nmd_image_alpha_mode {
+    NMD_IMAGE_ALPHA_STRAIGHT,
+    NMD_IMAGE_ALPHA_PREMULTIPLIED,
+    NMD_IMAGE_ALPHA_OPAQUE,
+    NMD_IMAGE_ALPHA_MAX_ENUM = 0x7FFFFFFF
+};
+
+enum nmd_image_filter {
+    NMD_IMAGE_FILTER_LANCZOS,
+    NMD_IMAGE_FILTER_BILINEAR,
+    NMD_IMAGE_FILTER_BICUBIC,
+    NMD_IMAGE_FILTER_AREA,
+    NMD_IMAGE_FILTER_MAX_ENUM = 0x7FFFFFFF
+};
+
+enum nmd_image_format {
+    NMD_IMAGE_FORMAT_AUTO = -1,
+    NMD_IMAGE_FORMAT_PNG,
+    NMD_IMAGE_FORMAT_JPEG,
+    NMD_IMAGE_FORMAT_MAX_ENUM = 0x7FFFFFFF
+};
+
+struct nmd_image {
+    uint8_t *data;
+    size_t data_size;
+    int width;
+    int height;
+    int stride;
+    int pix_fmt;
+    enum nmd_image_alpha_mode alpha_mode;
+    int color_primaries;
+    int color_trc;
+};
+
+struct nmd_image_data {
+    void *internal;
+    const uint8_t *data;
+    size_t size;
+    enum nmd_image_format format;
+};
+
+NMDAPI int nmd_image_decode(const char *filename, struct nmd_image *dst, enum nmd_image_filter filter);
+NMDAPI int nmd_image_encode(const struct nmd_image *src, enum nmd_image_format format, struct nmd_image_data **outputp);
+NMDAPI int nmd_image_resize(const char *filename, int width, int height, enum nmd_image_filter filter,
+                            enum nmd_image_format format, struct nmd_image_data **outputp);
+
+NMDAPI void nmd_image_data_freep(struct nmd_image_data **outputp);
+
 struct nmd_info {
     int width;
     int height;

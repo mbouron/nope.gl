@@ -76,6 +76,7 @@ lib_deps = [
   dependency('libavfilter', version: '>= 9.12.100'),
   dependency('libavcodec', version: '>= 60.31.102'),
   dependency('libavutil', version: '>= 58.29.100'),
+  dependency('libswscale', version: '>= 7.5.100'),
 ]
 
 vaapi_dep = dependency('libva', version: '>= 1.1.0', required: get_option('vaapi'))
@@ -107,6 +108,7 @@ lib_src = files(
   'src/async.c',
   'src/decoder_ffmpeg.c',
   'src/decoders.c',
+  'src/image.c',
   'src/log.c',
   'src/loop.c',
   'src/mod_decoding.c',
