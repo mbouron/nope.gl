@@ -201,6 +201,18 @@ int nmdi_demuxing_init(void *log_ctx,
     }
     ctx->is_image = is_image_demuxer(ctx->fmt_ctx->iformat);
 
+    /*
+     * By default, pipe demuxers read 4 KiB chunks and the parser assembles
+     * them into an image packet. When the file size is known, disable the
+     * parser so the demuxer reads the whole image as one packet instead.
+     * This avoids growing and copying the packet during assembly.
+     *
+     * AVFMT_FLAG_NOFILLIN does not work as intended here: it produces frames
+     * with no timestamp, which nope.media discards.
+     */
+    if (is_image_demuxer(ctx->fmt_ctx->iformat) && ctx->fmt_ctx->pb && avio_size(ctx->fmt_ctx->pb) > 0)
+        ctx->fmt_ctx->flags |= AVFMT_FLAG_NOPARSE;
+
     TRACE(ctx, "find stream info");
     ret = avformat_find_stream_info(ctx->fmt_ctx, NULL);
     if (ret < 0) {
