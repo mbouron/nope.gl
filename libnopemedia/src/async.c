@@ -19,6 +19,8 @@
  */
 
 
+#include <string.h>
+
 #include <libavcodec/avcodec.h>
 #include <libavutil/avassert.h>
 #include <libavutil/avstring.h>
@@ -380,10 +382,22 @@ static const int32_t *get_display_matrix(const AVFrame *frame, const AVStream *s
     return NULL;
 }
 
+/* Attach the display matrix of the stream (HEIF transformations) to the frame */
+static int set_display_matrix(AVFrame *frame, const int32_t *matrix)
+{
+    if (av_frame_get_side_data(frame, AV_FRAME_DATA_DISPLAYMATRIX))
+        return 0;
+    AVFrameSideData *sd = av_frame_new_side_data(frame, AV_FRAME_DATA_DISPLAYMATRIX, 9 * sizeof(int32_t));
+    if (!sd)
+        return AVERROR(ENOMEM);
+    memcpy(sd->data, matrix, 9 * sizeof(int32_t));
+    return 0;
+}
+
 /*
- * Decode, apply orientation, filter and keep a still image on the control
- * thread: the modules are released afterwards, no thread nor decoder remains
- * for an image.
+ * Decode, apply orientation (unless skip_orientation is set), filter and
+ * keep a still image on the control thread: the modules are released
+ * afterwards, no thread nor decoder remains for an image.
  */
 static int decode_image(struct async_context *actx)
 {
@@ -411,10 +425,22 @@ static int decode_image(struct async_context *actx)
         return ret == AVERROR_EOF ? AVERROR_INVALIDDATA : ret;
     }
 
-    /* The media dimensions include orientation, before the user filters */
+    /*
+     * The media dimensions include orientation, before the user filters. With
+     * skip_orientation, the frame keeps its display matrix instead.
+     */
     const int32_t *matrix = get_display_matrix(frame, nmdi_demuxing_get_stream(actx->demuxer));
     int transpose = 0;
-    const char *orientation_filters = matrix ? nmdi_get_orientation_filters(matrix, &transpose) : NULL;
+    const char *orientation_filters = NULL;
+    if (matrix && actx->o->skip_orientation) {
+        ret = set_display_matrix(frame, matrix);
+        if (ret < 0) {
+            av_frame_free(&frame);
+            return ret;
+        }
+    } else if (matrix) {
+        orientation_filters = nmdi_get_orientation_filters(matrix, &transpose);
+    }
     fill_info(actx, &actx->image_info);
     actx->image_info.width = transpose ? frame->height : frame->width;
     actx->image_info.height = transpose ? frame->width : frame->height;

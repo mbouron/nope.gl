@@ -283,7 +283,8 @@ static int ffdec_init_sw(struct decoder_ctx *ctx, const struct nmdi_opts *opts)
     AVCodecContext *avctx = ctx->avctx;
     /* A still image is a single frame, the frame threads would stay idle */
     avctx->thread_count = ctx->is_image ? 1 : 0;
-    avctx->flags2 |= AV_CODEC_FLAG2_ICC_PROFILES;
+    if (!opts->skip_icc_profiles)
+        avctx->flags2 |= AV_CODEC_FLAG2_ICC_PROFILES;
 
     const AVCodec *codec = avcodec_find_decoder(avctx->codec_id);
     if (!codec)
@@ -298,7 +299,8 @@ static int ffdec_init_sw(struct decoder_ctx *ctx, const struct nmdi_opts *opts)
 static int ffdec_init_hw(struct decoder_ctx *ctx, const struct nmdi_opts *opts)
 {
     AVCodecContext *avctx = ctx->avctx;
-    avctx->flags2 |= AV_CODEC_FLAG2_ICC_PROFILES;
+    if (!opts->skip_icc_profiles)
+        avctx->flags2 |= AV_CODEC_FLAG2_ICC_PROFILES;
 
 #if HAVE_VAAPI_HWACCEL
     return init_vaapi(ctx, opts);

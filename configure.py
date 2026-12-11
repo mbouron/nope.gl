@@ -943,7 +943,7 @@ def _glslang_install(cfg):
         "Android": [_ffmpeg_install, _xxhash_install],
         "iOS": [_ffmpeg_install, _xxhash_install],
         "Local": [_xxhash_install],
-        "Windows": [_pkgconf_install, _ffmpeg_install, _sdl3_install, _xxhash_install],
+        "Windows": [_pkgconf_install, _lcms2_install, _ffmpeg_install, _sdl3_install, _xxhash_install],
     },
 )
 def _nopemedia_setup(cfg):

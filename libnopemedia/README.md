@@ -14,6 +14,8 @@ LGPL v2.1, see `LICENSE`.
 
 ## Compilation, installation
 
+Install the FFmpeg and LittleCMS 2 development libraries before building.
+
 ```sh
 meson setup builddir
 meson compile -C builddir

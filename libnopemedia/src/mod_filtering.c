@@ -302,7 +302,10 @@ static int setup_filtergraph(struct filtering_ctx *ctx)
     snprintf(args, sizeof(args), "sws_flags=+full_chroma_int;%s", ctx->filters ? ctx->filters : "");
     if (codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
         enum AVPixelFormat sw_pix_fmt = nmdi_pix_fmts_nmd2ff(ctx->sw_pix_fmt);
-        if (ctx->sw_pix_fmt == NMD_PIXFMT_AUTO) {
+        /* The image API scales and converts the native decoded format itself. */
+        if (ctx->sw_pix_fmt == NMD_PIXFMT_NONE) {
+            sw_pix_fmt = ctx->frame_info.format;
+        } else if (ctx->sw_pix_fmt == NMD_PIXFMT_AUTO) {
             const enum nmd_pixel_format fmt = nmdi_pix_fmts_ff2nmd(ctx->frame_info.format);
             if (fmt == -1) {
                 LOG(ctx, DEBUG, "Unsupported software pixel format: %s, falling back to rgba",
@@ -919,7 +922,8 @@ int nmdi_filtering_filter_image(struct filtering_ctx *ctx, const char *orientati
     if (ret < 0)
         goto end;
 
-    av_frame_remove_side_data(filtered, AV_FRAME_DATA_DISPLAYMATRIX);
+    if (orientation_filters)
+        av_frame_remove_side_data(filtered, AV_FRAME_DATA_DISPLAYMATRIX);
 
     /* vflip can return a bottom-up image. Texture uploads require positive strides. */
     if (filtered->linesize[0] < 0) {
