@@ -23,6 +23,8 @@ building and running the complete `nope.gl` stack.
   - **GCC** or **Clang**
   - **GNU/Make**
   - **FFmpeg** (and its libraries for compilation)
+  - **LittleCMS 2 ≥ 2.13** (including development headers; `liblcms2-dev` on
+    Debian based systems or `little-cms2` with Homebrew)
   - **Python ≥ 3.8** (you will need the package with the build headers as well,
     typically named with a `-dev` suffix on Debian based systems)
   - **Graphviz**
@@ -37,7 +39,7 @@ building and running the complete `nope.gl` stack.
 "MINGW64" should be visible in the prompt):
     ```shell
     pacman -Syuu  # and restart the shell
-    pacman -S --needed git make mingw-w64-ucrt-x86_64-{toolchain,ffmpeg,python,python-watchdog,python-pillow,python-numpy,python-jinja,pyside6,meson,cmake,graphviz,vulkan-devel,sdl3}
+    pacman -S --needed git make mingw-w64-ucrt-x86_64-{toolchain,ffmpeg,lcms2,python,python-watchdog,python-pillow,python-numpy,python-jinja,pyside6,meson,cmake,graphviz,vulkan-devel,sdl3}
     pacman -S --needed mingw-w64-ucrt-x86_64-ca-certificates
     ```
 - From MinGW64, build with `./configure.py && make`

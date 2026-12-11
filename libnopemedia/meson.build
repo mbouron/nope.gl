@@ -76,6 +76,8 @@ lib_deps = [
   dependency('libavfilter', version: '>= 9.12.100'),
   dependency('libavcodec', version: '>= 60.31.102'),
   dependency('libavutil', version: '>= 58.29.100'),
+  dependency('libswscale', version: '>= 7.5.100'),
+  dependency('lcms2', version: '>= 2.13'),
 ]
 
 vaapi_dep = dependency('libva', version: '>= 1.1.0', required: get_option('vaapi'))
@@ -110,6 +112,7 @@ lib_src = files(
   'src/async.c',
   'src/decoder_ffmpeg.c',
   'src/decoders.c',
+  'src/image.c',
   'src/log.c',
   'src/loop.c',
   'src/mod_decoding.c',
@@ -190,6 +193,10 @@ if get_option('tests')
   media = files('tests/media.mkv')
   image = files('tests/image.jpg')
   image_png = files('tests/image.png')
+  image_alpha = files('tests/image_alpha.png')
+  image_p3 = files('tests/image_p3.png')
+  image_srgb = files('tests/image_srgb.jpg')
+  image_unknown_color = files('tests/image_adobergb.png', 'tests/image_gamma17.png', 'tests/image_invalid_icc.png')
   image_sar = files('tests/image_sar.jpg')
   h264 = files('tests/h264.mp4')
   h264_sar = files('tests/h264_sar.mp4')
@@ -204,6 +211,10 @@ if get_option('tests')
   hevc_ts = files('tests/hevc.ts')
   hevc_undecodable = files('tests/hevc_undecodable.mp4')
   hevc_open_gop_undecodable = files('tests/hevc_open_gop_undecodable.mp4')
+  image_p3_icc_heic = files('tests/image_p3_icc.heic')
+  image_p3_nclx_heic = files('tests/image_p3_nclx.heic')
+  image_p3_nclx_avif = files('tests/image_p3_nclx.avif')
+  image_adobergb_heic = files('tests/image_adobergb.heic')
 
   exe_names = [
     'audio',
@@ -212,6 +223,8 @@ if get_option('tests')
     'comb',
     'high_refresh_rate',
     'image',
+    'image_decode',
+    'image_platform_colors',
     'image_seek',
     'loop',
     'loop_audio_filters',
@@ -254,6 +267,20 @@ if get_option('tests')
     )
     executables += {exe_name: exe}
   endforeach
+
+  test('Image decode', executables['image_decode'], args: image_alpha + image_p3 + image_srgb + image_unknown_color)
+
+  # The platform image decoder of Android keeps the colors of the file
+  if host_system == 'android'
+    test('Image platform colors (HEIF P3 ICC)', executables['image_platform_colors'],
+         args: [image_p3_icc_heic, 'p3', 'srgb'])
+    test('Image platform colors (HEIF P3 nclx)', executables['image_platform_colors'],
+         args: [image_p3_nclx_heic, 'p3', 'srgb'])
+    test('Image platform colors (AVIF P3 nclx)', executables['image_platform_colors'],
+         args: [image_p3_nclx_avif, 'p3', 'srgb'])
+    test('Image platform colors (HEIF Adobe RGB)', executables['image_platform_colors'],
+         args: [image_adobergb_heic, 'unspecified', 'unspecified'])
+  endif
 
   tests = {
     'Audio seek':                         {'test': 'audio_seek',        'args': [media]},

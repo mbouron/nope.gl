@@ -31,5 +31,6 @@
 -keep class org.nopeforge.nopegl.NGLLogger { *; }
 -keep class org.nopeforge.nopegl.NGLNode { *; }
 -keep class org.nopeforge.nopegl.NGLScene { *; }
+-keep class org.nopeforge.nopemedia.Image { *; }
 -keep class org.nopeforge.nopemedia.Player { *; }
 -keep class org.nopeforge.nopeaudio.AudioPlayer { *; }

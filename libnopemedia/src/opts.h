@@ -37,6 +37,8 @@ struct nmdi_opts {
     int sw_pix_fmt;                         // node.media pixel format to use for software decoding
     int autorotate;                         // switch for automatically rotate in software decoding
     int auto_hwaccel;                       // attempt to enable hardware acceleration
+    int skip_icc_profiles;                  // skip ICC interpretation when retrying an image decode
+    int skip_orientation;                   // keep a still image in its stored orientation, with its display matrix
     int thread_stack_size;
     void *opaque;                           // pointer to an opaque pointer forwarded to the decoder
     int opaque_size;                        // opaque pointer size

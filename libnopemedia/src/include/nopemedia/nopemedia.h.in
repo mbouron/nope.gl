@@ -208,6 +208,131 @@ struct nmd_frame {
     int sample_aspect_ratio[2];     // video sample aspect ratio (0/1 if unknown)
 };
 
+enum nmd_image_alpha_mode {
+    NMD_IMAGE_ALPHA_STRAIGHT,
+    NMD_IMAGE_ALPHA_PREMULTIPLIED,
+    NMD_IMAGE_ALPHA_OPAQUE,
+    NMD_IMAGE_ALPHA_MAX_ENUM = 0x7FFFFFFF
+};
+
+enum nmd_image_filter {
+    NMD_IMAGE_FILTER_LANCZOS,
+    NMD_IMAGE_FILTER_BILINEAR,
+    NMD_IMAGE_FILTER_BICUBIC,
+    NMD_IMAGE_FILTER_AREA,
+    NMD_IMAGE_FILTER_MAX_ENUM = 0x7FFFFFFF
+};
+
+enum nmd_image_format {
+    NMD_IMAGE_FORMAT_PNG,
+    NMD_IMAGE_FORMAT_JPEG,
+    NMD_IMAGE_FORMAT_MAX_ENUM = 0x7FFFFFFF
+};
+
+/**
+ * Image pixels owned by the caller.
+ *
+ * width and height must be positive, stride must be at least width * 4, and
+ * data_size must cover stride * height bytes. Output operations may overwrite
+ * row padding; its contents are unspecified.
+ */
+struct nmd_image {
+    uint8_t *data;      // pointer to the pixels
+    size_t data_size;   // buffer size in bytes
+    int width;         // image width in pixels
+    int height;        // image height in pixels
+    int stride;        // distance between rows in bytes
+    int pix_fmt;       // NMD_PIXFMT_RGBA or NMD_PIXFMT_BGRA
+    enum nmd_image_alpha_mode alpha_mode;
+    int color_primaries;// color primaries (any of NMD_COL_PRI_*)
+    int color_trc;      // color transfer (any of NMD_COL_TRC_*)
+};
+
+struct nmd_image_data {
+    void *internal;     // nmd internal context, do not alter
+    const uint8_t *data;// encoded image, valid until nmd_image_data_freep()
+    size_t size;        // encoded image size in bytes
+};
+
+/**
+ * Decode an image into a buffer provided by the caller.
+ *
+ * Resize the first frame to dst->width and dst->height after accounting
+ * for its orientation. Initialize all fields of dst except color_primaries
+ * and color_trc. Both are set to unspecified for unrecognized ICC profiles.
+ * ImageIO converts HEIF and AVIF images to sRGB.
+ *
+ * Filter premultiplied colors when resizing with straight or premultiplied
+ * alpha, then convert to the requested alpha mode. NMD_IMAGE_ALPHA_OPAQUE
+ * sets every output alpha value to 255.
+ *
+ * @param filename input file name
+ * @param dst      destination buffer and pixel layout
+ * @param filter   resizing filter
+ *
+ * Return 0 on success, a negative NMD_ERR_* value on error.
+ */
+NMDAPI int nmd_image_decode(const char *filename, struct nmd_image *dst, enum nmd_image_filter filter);
+
+/**
+ * Encode an image as PNG or JPEG.
+ *
+ * The source pixels are left unchanged. NMD_IMAGE_ALPHA_OPAQUE ignores their
+ * alpha values. The color fields must describe sRGB or Display P3, or both
+ * be set to their NMD_COL_*_UNSPECIFIED values.
+ *
+ * JPEG drops the alpha channel. Display P3 is described by an embedded ICC
+ * profile.
+ *
+ * @param src     source pixels and pixel layout
+ * @param format  output format
+ * @param outputp pointer set to the encoded image, must point to NULL on entry.
+ *                Stays NULL on error. Release with nmd_image_data_freep()
+ *
+ * Return 0 on success, a negative NMD_ERR_* value on error.
+ */
+NMDAPI int nmd_image_encode(const struct nmd_image *src, enum nmd_image_format format, struct nmd_image_data **outputp);
+
+/**
+ * Decode, resize and encode an image as PNG or JPEG.
+ *
+ * Resize the first frame to the requested width and height after
+ * accounting for its orientation. The caller must preserve the aspect
+ * ratio if needed.
+ *
+ * For PNG output, filter premultiplied colors and store straight alpha.
+ * JPEG output discards alpha.
+ *
+ * Copy the ICC profile of the decoded frame, unless decoding required
+ * ignoring it. Otherwise, embed an ICC profile for colors other than sRGB.
+ * Discard EXIF metadata.
+ *
+ * PQ and HLG transfer functions and non-RGB ICC profiles are not supported.
+ * PNG gamma values without a known transfer function require an ICC profile.
+ * Colors may remain unspecified after ignoring a rejected profile.
+ *
+ * @param filename input file name
+ * @param width    output width in pixels, must be positive
+ * @param height   output height in pixels, must be positive
+ * @param filter   resizing filter
+ * @param format   output format
+ * @param outputp  pointer set to the encoded image, must point to NULL on entry.
+ *                 Stays NULL on error. Release with nmd_image_data_freep()
+ *
+ * Return 0 on success, a negative NMD_ERR_* value on error.
+ */
+NMDAPI int nmd_image_resize(const char *filename, int width, int height, enum nmd_image_filter filter,
+                            enum nmd_image_format format, struct nmd_image_data **outputp);
+
+/**
+ * Free an encoded image and set its pointer to NULL.
+ *
+ * @param outputp pointer to an image returned by nmd_image_encode() or
+ *                nmd_image_resize(). Can be NULL or point to NULL
+ */
+NMDAPI void nmd_image_data_freep(struct nmd_image_data **outputp);
+
+
 /*
  * Still images are oriented before user filters. Width and height account
  * for the orientation. EXIF orientation in PNG and WebP images requires

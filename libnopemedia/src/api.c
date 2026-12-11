@@ -348,7 +348,7 @@ static int set_context_fields(struct nmd_ctx *s)
 {
     struct nmdi_opts *o = &s->opts;
 
-    if (o->sw_pix_fmt != NMD_PIXFMT_AUTO) {
+    if (o->sw_pix_fmt != NMD_PIXFMT_AUTO && o->sw_pix_fmt != NMD_PIXFMT_NONE) {
         const enum AVPixelFormat fmt = nmdi_pix_fmts_nmd2ff(o->sw_pix_fmt);
         const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(fmt);
         if (!desc || (desc->flags & AV_PIX_FMT_FLAG_HWACCEL)) {
@@ -507,7 +507,7 @@ static const int col_pri_map[] = {
 
 NMDI_STATIC_ASSERT(FF_ARRAY_ELEMS(col_pri_map) < 32, "col_pri_map");
 
-static int get_nmd_col_pri(int avcol_pri)
+int nmdi_col_pri_ff2nmd(enum AVColorPrimaries avcol_pri)
 {
     if (avcol_pri < 0 || avcol_pri >= FF_ARRAY_ELEMS(col_pri_map))
         return NMD_COL_PRI_UNSPECIFIED;
@@ -633,7 +633,7 @@ static int ret_frame(struct nmd_ctx *s, AVFrame *avframe, int status, struct nmd
     frame->ts       = avframe->pts * av_q2d(s->st_timebase);
     frame->color_space     = get_nmd_col_spc(avframe->colorspace);
     frame->color_range     = get_nmd_col_rng(avframe->color_range);
-    frame->color_primaries = get_nmd_col_pri(avframe->color_primaries);
+    frame->color_primaries = nmdi_col_pri_ff2nmd(avframe->color_primaries);
     frame->color_trc       = get_nmd_col_trc(avframe->color_trc);
     set_color_metadata(frame, avframe);
     frame->sample_aspect_ratio[0] = 0;
@@ -1426,6 +1426,22 @@ int nmd_get_next_frame(struct nmd_ctx *s, struct nmd_frame **framep)
         return ret_frame(s, NULL, ret, framep);
 
     return ret_frame(s, frame, ret, framep);
+}
+
+int nmdi_get_image_frame(const char *filename, int skip_icc_profiles, struct nmd_frame **framep)
+{
+    struct nmd_ctx *s = nmd_create(filename);
+    if (!s)
+        return NMD_ERR_MEMORY;
+    s->opts.auto_hwaccel = 0;
+    s->opts.skip_icc_profiles = skip_icc_profiles;
+    /* Apply the display matrix after scaling to avoid transposing the full image when downscaling. */
+    s->opts.skip_orientation = 1;
+    /* Keep the decoder's software format, even when it has no public nmd equivalent. */
+    s->opts.sw_pix_fmt = NMD_PIXFMT_NONE;
+    int ret = nmd_get_next_frame(s, framep);
+    nmd_freep(&s);
+    return ret;
 }
 
 int nmd_get_info(struct nmd_ctx *s, struct nmd_info *info)
