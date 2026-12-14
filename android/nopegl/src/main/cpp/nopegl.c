@@ -213,6 +213,7 @@ static const struct {
     {"hudScale", JNI_TYPE_INT, OFFSET(hud_scale)},
     {"debug", JNI_TYPE_BOOL, OFFSET(debug)},
     {"sharedGpuCtx", JNI_TYPE_PTR, OFFSET(shared_gpu_ctx)},
+    {"mediaNonblocking", JNI_TYPE_BOOL, OFFSET(media_nonblocking)},
 };
 
 static void config_init(struct ngl_config *config, JNIEnv *env, jobject config_)
@@ -354,6 +355,13 @@ JNIEXPORT jint JNICALL Java_org_nopeforge_nopegl_NGLContext_nativeDraw(
 {
     struct ngl_ctx *ctx = (struct ngl_ctx *)(uintptr_t)native_ptr;
     return ngl_draw(ctx, time, NULL);
+}
+
+JNIEXPORT jboolean JNICALL Java_org_nopeforge_nopegl_NGLContext_nativeNeedsRedraw(
+    JNIEnv *env, jclass type, jlong native_ptr)
+{
+    struct ngl_ctx *ctx = (struct ngl_ctx *)(uintptr_t)native_ptr;
+    return ngl_needs_redraw(ctx) > 0 ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jint JNICALL Java_org_nopeforge_nopegl_NGLContext_nativeSetLoopRange(

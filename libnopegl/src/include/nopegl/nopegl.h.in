@@ -1159,6 +1159,9 @@ struct ngl_config {
     int debug; /* Enable graphics context debugging */
 
     struct ngpu_ctx *shared_gpu_ctx; /* Optional shared ngpu context. */
+
+    int media_nonblocking; /* Enable non-blocking media updates when supported.
+                              See ngl_needs_redraw() for pending updates. */
 };
 
 #define NGL_CAP_COMPUTE                         NGL_NODE_COMPUTE
@@ -1481,6 +1484,21 @@ NGL_API int ngl_set_loop_range(struct ngl_ctx *s, double start, double end);
  *         is still held by the user, NGL_ERROR_* (< 0) on error
  */
 NGL_API int ngl_draw(struct ngl_ctx *s, double t, struct ngl_draw_output *output);
+
+/**
+ * Return whether the last draw (or update) needs to be done again.
+ *
+ * The content which is not ready at the time of a draw (e.g. the media frames
+ * being decoded with media_nonblocking, see struct ngl_config) is drawn as it
+ * was. Drawing again at the same time draws it once it is ready: the drawing
+ * is complete once this function returns 0.
+ *
+ * @param s pointer to a nope.gl context
+ *
+ * @return 1 if the last draw needs to be done again, 0 if not, NGL_ERROR_*
+ *         (< 0) on error
+ */
+NGL_API int ngl_needs_redraw(struct ngl_ctx *s);
 
 /**
  * Return the nodes at the specified point. Must be called after a draw. The

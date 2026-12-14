@@ -54,6 +54,8 @@ class NGLConfig(
     val debug: Boolean = false,
     @JvmField
     val sharedGpuCtx: Long = 0,
+    @JvmField
+    val mediaNonblocking: Boolean = false,
 ) {
 
     class Builder {
@@ -72,6 +74,7 @@ class NGLConfig(
         private var hudScale: Int = 1
         private var debug: Boolean = false
         private var sharedGpuCtx: Long = 0
+        private var mediaNonblocking: Boolean = false
 
         fun setBackend(backend: Int): Builder {
             this.backend = backend
@@ -153,6 +156,11 @@ class NGLConfig(
             return this
         }
 
+        fun setMediaNonblocking(mediaNonblocking: Boolean): Builder {
+            this.mediaNonblocking = mediaNonblocking
+            return this
+        }
+
         fun build(): NGLConfig {
             val config = NGLConfig(
                 backend = backend,
@@ -170,6 +178,7 @@ class NGLConfig(
                 hudScale = hudScale,
                 debug = debug,
                 sharedGpuCtx = sharedGpuCtx,
+                mediaNonblocking = mediaNonblocking,
             )
             return config
         }

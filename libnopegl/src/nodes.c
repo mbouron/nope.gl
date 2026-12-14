@@ -174,6 +174,11 @@ static void node_release(struct ngl_node *node)
         TRACE("RELEASE %s @ %p", node->label, node);
         node->cls->release(node);
     }
+    if (node->pending) {
+        struct ngli_node_darray *pending_nodes = &node->ctx->pending_nodes;
+        ngli_darray_remove(pending_nodes, ngli_node_darray_find(pending_nodes, node));
+        node->pending = false;
+    }
     node->state = NGLI_NODE_STATE_INITIALIZED;
     node->last_update_time = -1.;
 }
@@ -1158,6 +1163,15 @@ static void invalidate_branch(struct ngl_node *node, uint64_t traversal_id)
 void ngli_node_invalidate_branch(struct ngl_node *node)
 {
     invalidate_branch(node, ngli_node_graph_new_traversal_id());
+}
+
+/* Update the node again at the next update, even at the same time (see ngl_needs_redraw()) */
+void ngli_node_set_pending(struct ngl_node *node)
+{
+    if (node->pending)
+        return;
+    ngli_darray_push(&node->ctx->pending_nodes, node);
+    node->pending = true;
 }
 
 static int node_param_update(struct ngl_node *node, const struct node_param *par)

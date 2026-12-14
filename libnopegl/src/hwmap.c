@@ -302,7 +302,9 @@ static int get_colormap(const struct nmd_frame *frame, const struct color_info *
 
 int ngli_hwmap_map_frame(struct hwmap *hwmap, struct nmd_frame *frame, bool is_image, struct ngli_image **imagep)
 {
-    if (frame->width  != hwmap->width ||
+    /* A replacement image may have a different color profile at the same size. */
+    if (is_image ||
+        frame->width  != hwmap->width ||
         frame->height != hwmap->height ||
         frame->pix_fmt != hwmap->pix_fmt ||
         frame->sample_aspect_ratio[0] != hwmap->sample_aspect_ratio[0] ||

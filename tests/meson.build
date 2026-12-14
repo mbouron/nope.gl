@@ -100,6 +100,7 @@ foreach backend : backends
     'hud_csv',
     'text_live_change',
     'media_sharing_failure',
+    'media_nonblocking',
     'denied_node_live_change',
     'livectls',
     'reset_scene',

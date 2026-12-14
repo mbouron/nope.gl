@@ -191,7 +191,6 @@ static int media_init(struct ngl_node *node)
     struct media_priv *s = node->priv_data;
 
     ngli_fence_init(&s->duration_fence);
-    ngli_fence_init(&s->release_fence);
 
     return 0;
 }
@@ -416,7 +415,7 @@ static int set_player_loop(struct ngl_node *node, const struct ngli_timerange *r
 static int media_set_loop_range(struct ngl_node *node)
 {
     const struct media_priv *s = node->priv_data;
-    if (node->state != NGLI_NODE_STATE_READY || !s->player)
+    if (node->state != NGLI_NODE_STATE_READY || !s->player || s->image_job)
         return 0;
 
     struct ngli_timerange range;
@@ -424,6 +423,25 @@ static int media_set_loop_range(struct ngl_node *node)
     if (ret < 0)
         return ret;
     return set_player_loop(node, &range);
+}
+
+static void get_image(void *data, void *shared_data, uint32_t thread_index)
+{
+    struct image_job *job = data;
+    struct nmd_info info;
+    if (nmd_get_info(job->player, &info) == 0 && info.is_image)
+        nmd_get_frame(job->player, 0.0, &job->frame);
+}
+
+static void free_image_job(struct image_job **jobp)
+{
+    struct image_job *job = *jobp;
+    if (!job)
+        return;
+    ngli_fence_wait(&job->fence);
+    nmd_frame_releasep(&job->frame);
+    ngli_fence_destroy(&job->fence);
+    ngli_freep(jobp);
 }
 
 static int media_prefetch(struct ngl_node *node)
@@ -500,7 +518,13 @@ static int media_prefetch(struct ngl_node *node)
 
     nmd_start(s->player);
 
-    if (o->loop && s->end_time == -DBL_MAX) {
+    if (s->image_update_pending) {
+        struct image_job *job = ngli_calloc(1, sizeof(*job));
+        job->player = s->player;
+        ngli_fence_init(&job->fence);
+        s->image_job = job;
+        ngli_queue_add_job(&ctx->background_queue, job, &job->fence, get_image, NULL);
+    } else if (o->loop && s->end_time == -DBL_MAX) {
         ngli_fence_wait(&s->duration_fence);
         s->duration_job = (struct duration_job) {.player = s->player};
         ngli_queue_add_job(&ctx->background_queue, &s->duration_job, &s->duration_fence, get_duration, NULL);
@@ -556,6 +580,23 @@ static int media_update(struct ngl_node *node, double t)
 {
     struct media_priv *s = node->priv_data;
     const struct media_opts *o = node->opts;
+
+    if (s->image_job) {
+        struct image_job *job = s->image_job;
+        if (!ngli_fence_is_signalled(&job->fence)) {
+            ngli_node_set_pending(node);
+            return 0;
+        }
+        s->image_update_pending = false;
+        s->frame = job->frame;
+        job->frame = NULL;
+        free_image_job(&s->image_job);
+        if (s->frame) {
+            s->is_image = true;
+            s->has_info = true;
+            return 0;
+        }
+    }
 
     /* Evaluate loop bounds first: they update the time remapping animation. */
     struct ngli_timerange loop_range;
@@ -623,7 +664,25 @@ static void release_player(void *data, void *shared_data, uint32_t thread_index)
 {
     struct release_job *job = data;
 
+    free_image_job(&job->image_job);
     nmd_freep(&job->player);
+}
+
+static void free_release_jobs(struct media_priv *s, bool wait)
+{
+    struct release_job **jobp = &s->release_jobs;
+    while (*jobp) {
+        struct release_job *job = *jobp;
+        if (wait)
+            ngli_fence_wait(&job->fence);
+        else if (!ngli_fence_is_signalled(&job->fence)) {
+            jobp = &job->next;
+            continue;
+        }
+        *jobp = job->next;
+        ngli_fence_destroy(&job->fence);
+        ngli_free(job);
+    }
 }
 
 static void media_release(struct ngl_node *node)
@@ -633,16 +692,21 @@ static void media_release(struct ngl_node *node)
 
     nmd_frame_releasep(&s->frame);
 
-    struct ngli_fence *release_fence = &s->release_fence;
-    ngli_fence_wait(release_fence);
-
-    struct release_job *release_job = &s->release_job;
-    release_job->player = s->player;
+    /* Each release owns its storage until cleanup finishes on the worker. */
+    free_release_jobs(s, false);
+    struct release_job *job = ngli_calloc(1, sizeof(*job));
+    ngli_fence_init(&job->fence);
+    job->player = s->player;
+    job->image_job = s->image_job;
+    job->next = s->release_jobs;
+    s->release_jobs = job;
+    ngli_queue_add_job(&ctx->background_queue, job, &job->fence, release_player, NULL);
+    s->image_job = NULL;
     s->player = NULL;
+    if (!node->is_active)
+        s->image_update_pending = false;
     s->duration = 0.0;
     s->timebase = INFINITY;
-
-    ngli_queue_add_job(&ctx->background_queue, release_job, release_fence, release_player, NULL);
 }
 
 static void media_uninit(struct ngl_node *node)
@@ -651,12 +715,15 @@ static void media_uninit(struct ngl_node *node)
 
     ngli_fence_wait(&s->duration_fence);
     ngli_fence_destroy(&s->duration_fence);
-    ngli_fence_wait(&s->release_fence);
-    ngli_fence_destroy(&s->release_fence);
+    free_release_jobs(s, true);
 }
 
 static int filename_changed(struct ngl_node *node)
 {
+    struct media_priv *s = node->priv_data;
+    const struct media_opts *o = node->opts;
+    s->image_update_pending = node->state == NGLI_NODE_STATE_READY && node->ctx->config.media_nonblocking &&
+                              !o->loop && (s->is_image || s->image_update_pending);
     node->force_release_prefetch = true;
 
     return 0;
@@ -681,6 +748,9 @@ static void media_invalidate(struct ngl_node *node)
 
     if (!s->player)
         return;
+
+    if (s->image_job)
+        ngli_fence_wait(&s->image_job->fence);
 
     if (o->loop && (end_time == -DBL_MAX) != (s->end_time == -DBL_MAX)) {
         node->force_release_prefetch = true;

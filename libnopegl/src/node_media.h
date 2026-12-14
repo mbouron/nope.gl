@@ -38,8 +38,17 @@ struct duration_job {
     double duration;
 };
 
-struct release_job {
+struct image_job {
     struct nmd_ctx *player;
+    struct nmd_frame *frame;
+    struct ngli_fence fence;
+};
+
+struct release_job {
+    struct release_job *next;
+    struct ngli_fence fence;
+    struct nmd_ctx *player;
+    struct image_job *image_job;
 };
 
 struct media_priv {
@@ -48,6 +57,8 @@ struct media_priv {
     int last_frame_ret;
     bool has_info;
     bool is_image;
+    bool image_update_pending;
+    struct image_job *image_job;
     double start_time;
     double end_time;
     double duration;
@@ -57,8 +68,7 @@ struct media_priv {
     struct ngli_timerange next_loop_range;
     struct duration_job duration_job;
     struct ngli_fence duration_fence;
-    struct release_job release_job;
-    struct ngli_fence release_fence;
+    struct release_job *release_jobs;
 };
 
 #endif

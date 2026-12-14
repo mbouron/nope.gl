@@ -835,6 +835,15 @@ static int update_scene(struct ngl_ctx *s, double t)
     LOG(DEBUG, "prepare scene %s @ t=%f", root->label, t);
 
     const bool previous = ctx_enter(s);
+
+    /* Update the pending nodes again, even at the same time */
+    for (size_t i = 0; i < s->pending_nodes.count; i++) {
+        struct ngl_node *node = s->pending_nodes.data[i];
+        node->pending = false;
+        ngli_node_invalidate_branch(node);
+    }
+    ngli_darray_clear(&s->pending_nodes);
+
     int ret = ngli_node_honor_release_prefetch(root, t);
     if (ret >= 0)
         ret = ngli_node_update(root, t);
@@ -1429,6 +1438,15 @@ int ngl_draw(struct ngl_ctx *s, double t, struct ngl_draw_output *output)
     return 0;
 }
 
+int ngl_needs_redraw(struct ngl_ctx *s)
+{
+    int ret = check_context_reentry(s, "ngl_needs_redraw()");
+    if (ret < 0)
+        return ret;
+
+    return !ngli_darray_is_empty(&s->pending_nodes);
+}
+
 NGL_API int ngl_get_nodes_at_point(struct ngl_ctx *s, const float *point, size_t *nb_nodesp, struct ngl_node ***nodesp)
 {
     *nb_nodesp = 0;
@@ -1547,5 +1565,7 @@ void ngl_freep(struct ngl_ctx **ss)
      */
     ngli_assert(ngli_darray_is_empty(&s->resource_nodes));
     ngli_darray_reset(&s->resource_nodes);
+    ngli_assert(ngli_darray_is_empty(&s->pending_nodes));
+    ngli_darray_reset(&s->pending_nodes);
     ngli_freep(ss);
 }

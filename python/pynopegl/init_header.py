@@ -156,6 +156,7 @@ class Config(_ngl.Config):
         hud_scale: int = 0,
         debug: bool = False,
         shared_gpu_ctx: int = 0,
+        media_nonblocking: bool = False,
     ):
         self.capture_buffer = capture_buffer
         super().__init__(
@@ -180,6 +181,7 @@ class Config(_ngl.Config):
             hud_scale,
             debug,
             shared_gpu_ctx,
+            media_nonblocking,
         )
 
 
