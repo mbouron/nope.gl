@@ -224,6 +224,7 @@ cdef extern from "nopegl/nopegl.h":
         int hud_scale
         int debug
         ngpu_ctx *shared_gpu_ctx
+        int media_nonblocking
 
     cdef union ngl_livectl_data:
         float f[4]
@@ -267,6 +268,7 @@ cdef extern from "nopegl/nopegl.h":
     int ngl_release_detached_resources(ngl_ctx *s)
     int ngl_update(ngl_ctx *s, double t) nogil
     int ngl_draw(ngl_ctx *s, double t, void *output) nogil
+    int ngl_needs_redraw(ngl_ctx *s)
     int ngl_get_nodes_at_point(ngl_ctx *s, const float *point, size_t *nb_nodesp, ngl_node ***nodesp)
     ngpu_ctx *ngl_get_gpu_ctx(ngl_ctx *s)
     char *ngl_dot(ngl_ctx *s, double t) nogil
@@ -1014,6 +1016,7 @@ cdef class Config:
         hud_scale,
         debug,
         shared_gpu_ctx=0,
+        media_nonblocking=False,
     ):
         self.config.platform = platform.value
         self.config.backend = backend.value
@@ -1044,6 +1047,7 @@ cdef class Config:
         self.config.debug = debug
         cdef uintptr_t shared_ptr = shared_gpu_ctx
         self.config.shared_gpu_ctx = <ngpu_ctx *>shared_ptr
+        self.config.media_nonblocking = media_nonblocking
 
     @property
     def cptr(self):
@@ -1133,6 +1137,9 @@ cdef class Context:
         with nogil:
             ret = ngl_draw(self.ctx, t, NULL)
         return ret
+
+    def needs_redraw(self):
+        return ngl_needs_redraw(self.ctx)
 
     def get_nodes_at_point(self, point):
         cdef float c_point[2]

@@ -514,6 +514,11 @@ static void texture_invalidate(struct ngl_node *node)
     const struct texture_opts *o = node->opts;
 
     if (o->data_src && o->data_src->force_release_prefetch) {
+        if (o->data_src->cls->id == NGL_NODE_MEDIA) {
+            const struct media_priv *media = o->data_src->priv_data;
+            if (media->image_update_pending)
+                return;
+        }
         node->force_release_prefetch = true;
     }
 }
@@ -532,9 +537,10 @@ static int handle_media_frame(struct ngl_node *node)
      * later on */
     media->frame = NULL;
 
-    /* Reset destination image */
-    ngli_image_unrefp(&i->image);
-    ngli_image_resource_set(i->resource, NULL);
+    if (!media->is_image) {
+        ngli_image_unrefp(&i->image);
+        ngli_image_resource_set(i->resource, NULL);
+    }
 
     int ret = ngli_hwmap_map_frame(&s->hwmap, frame, media->is_image, &i->image);
 

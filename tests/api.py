@@ -1333,6 +1333,68 @@ def api_media_sharing_failure():
         pass
 
 
+def api_media_nonblocking(width=64, height=64, timeout=30):
+    """
+    A non-blocking context keeps displaying a still image while decoding its
+    replacement, including one replaced before being displayed. Drawn at the
+    same time until ngl_needs_redraw() returns 0, it draws the frames of a
+    blocking context.
+    """
+    import time
+
+    replacements = [["panda"], ["city"], ["rooster", "fallen_leaf"], ["hamster", "city_rotated90", "rooster"]]
+    captures = []
+    for nonblocking in (False, True):
+        capture_buffer = bytearray(width * height * 4)
+        ctx = ngl.Context()
+        config = ngl.Config(
+            offscreen=True,
+            width=width,
+            height=height,
+            backend=_backend,
+            capture_buffer=capture_buffer,
+            media_nonblocking=nonblocking,
+        )
+        assert ctx.configure(config) == 0
+        media = ngl.Media(load_media("rooster").filename)
+        scene = ngl.Scene.from_params(ngl.DrawTexture(ngl.Texture2D(data_src=media)))
+        assert ctx.set_scene(scene) == 0
+        assert ctx.draw(0) == 0
+        assert ctx.needs_redraw() == 0
+        displayed = bytes(capture_buffer)
+
+        frames = []
+        for names in replacements:
+            for name in names:
+                assert media.set_filename(load_media(name).filename) == 0
+                assert ctx.draw(0) == 0
+                if ctx.needs_redraw():
+                    assert bytes(capture_buffer) == displayed, f"{name}: the previous image is not displayed"
+                else:
+                    displayed = bytes(capture_buffer)
+            start = time.monotonic()
+            while ctx.needs_redraw():
+                assert nonblocking
+                assert time.monotonic() - start < timeout, f"{names[-1]}: drawing not complete after {timeout}s"
+                time.sleep(0.001)
+                assert ctx.draw(0) == 0
+                if ctx.needs_redraw():
+                    assert bytes(capture_buffer) == displayed, f"{names[-1]}: the previous image is not displayed"
+            displayed = bytes(capture_buffer)
+            frames.append(displayed)
+        captures.append(frames)
+
+        # Nothing is pending once the scene is released
+        assert media.set_filename(load_media("city").filename) == 0
+        assert ctx.draw(0) == 0
+        assert ctx.set_scene(None) == 0
+        assert ctx.needs_redraw() == 0
+        del ctx
+
+    assert len(set(captures[0])) == len(replacements)
+    assert captures[0] == captures[1], "non-blocking frames differ"
+
+
 def api_denied_node_live_change(width=320, height=240):
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=width, height=height, backend=_backend))

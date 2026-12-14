@@ -18,6 +18,8 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
 - HEIF and AVIF decoding using platform decoders (Android 11+, macOS, iOS)
 - Support for RGB matrix-shaper ICC profiles in `libnopegl` with `lcms2`
 - Synchronous image decoding, encoding, and resizing APIs
+- `ngl_config.media_nonblocking` to enable non-blocking media updates when
+  supported, and `ngl_needs_redraw()` to check for pending updates
 
 ### Changed
 - `libnopemedia` now decodes still images on one thread instead of four

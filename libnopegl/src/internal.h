@@ -165,6 +165,9 @@ struct ngl_ctx {
      */
     struct ngli_node_darray resource_nodes;
 
+    /* Nodes not up to date after the last update, updated again by the next one */
+    struct ngli_node_darray pending_nodes;
+
     struct hmap *text_builtin_atlasses; // struct text_builtin_atlas
 
 #if defined(HAVE_VAAPI)
@@ -267,6 +270,7 @@ struct ngl_node {
     bool is_active;
 
     bool force_release_prefetch;
+    bool pending; // in ngl_ctx.pending_nodes
 
     double visit_time;
     double prefetch_time;
@@ -655,6 +659,7 @@ int ngli_prepare_draw(struct ngl_ctx *s, double t);
 void ngli_node_draw(struct ngl_node *node);
 void ngli_node_draw_children(struct ngl_node *node);
 void ngli_node_invalidate_branch(struct ngl_node *node);
+void ngli_node_set_pending(struct ngl_node *node);
 
 int ngli_node_attach_ctx(struct ngl_node *node, struct ngl_ctx *ctx);
 int ngli_node_set_ctx(struct ngl_node *node, struct ngl_ctx *ctx);
