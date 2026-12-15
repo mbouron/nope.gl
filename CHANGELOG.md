@@ -10,6 +10,8 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
 
 ## [Unreleased]
 
+## [2026.11 / libnopegl 0.22.0 / libnopemedia 16.0.0 / libnopegpu 0.4.0 / libnopeaudio 0.2.0][2026.11] - 2026-12-15
+
 ### Added
 - `nmd_info.sample_aspect_ratio` and `nmd_frame.sample_aspect_ratio` to report
   video pixel aspect ratios before and after filtering
@@ -830,3 +832,4 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
 [2026.8]: https://github.com/NopeForge/nope.gl/releases/tag/v2026.8
 [2026.9]: https://github.com/NopeForge/nope.gl/releases/tag/v2026.9
 [2026.10]: https://github.com/NopeForge/nope.gl/releases/tag/v2026.10
+[2026.11]: https://github.com/NopeForge/nope.gl/releases/tag/v2026.11
