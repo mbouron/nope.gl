@@ -32,6 +32,7 @@
 #include "log.h"
 #include "node2d.h"
 #include "math_utils.h"
+#include "node_effect2d.h"
 #include "node_effect2d_shader.h"
 #include "shader2d.h"
 #include "node_uniform.h"
@@ -87,6 +88,7 @@ struct effect2d_opts {
     struct ngli_node2d_opts node2d;
     struct ngl_node *enabled_node;
     int enabled;
+    int direct_passthrough;
     struct ngli_node_darray shaders;
 };
 
@@ -110,6 +112,7 @@ static const struct param_choices bounds_choices = {
 struct effect2d_program {
     struct hmap *resources;
     const char *source_label;
+    bool passthrough;
     char *frag_glsl;
     struct shader2d shader;
     struct ngpu_block_desc user_block_desc;
@@ -134,7 +137,10 @@ struct effect2d_priv {
 
     struct rtt_ctx *rtt;
     struct image_resource *input_image;
-    struct ngpu_rendertarget_layout layout;
+    struct ngpu_rendertarget_layout layout;     /* isolated layout of the offscreen targets */
+    struct ngpu_rendertarget_layout rtt_layout; /* layout used to render the children */
+    bool direct_passthrough_supported;
+    bool direct_passthrough_active;
     float local_effect_margin;
     float rect[4];
     float effect_rect[4];
@@ -158,7 +164,7 @@ static const struct node_param effect2d_params[] = {
         .offset    = OFFSET(children),
         .flags      = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE,
         .node_types = NGLI_NODE2D_TYPES_LIST,
-        .desc       = NGLI_DOCSTRING("2D scenes to render offscreen"),
+        .desc       = NGLI_DOCSTRING("2D scenes to draw"),
     }, {
         .key       = "bounds",
         .type      = NGLI_PARAM_TYPE_SELECT,
@@ -217,7 +223,7 @@ static const struct node_param effect2d_params[] = {
         .offset    = OFFSET(node2d.opacity_node),
         .def_value = {.f32=1.f},
         .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
-        .desc      = NGLI_DOCSTRING("opacity of the composited result"),
+        .desc      = NGLI_DOCSTRING("opacity of the composited result, or of each child during direct passthrough"),
     }, {
         .key       = "visible",
         .type      = NGLI_PARAM_TYPE_BOOL,
@@ -239,6 +245,12 @@ static const struct node_param effect2d_params[] = {
         .def_value = {.i32=1},
         .flags     = NGLI_PARAM_FLAG_ALLOW_LIVE_CHANGE | NGLI_PARAM_FLAG_ALLOW_NODE,
         .desc      = NGLI_DOCSTRING("whether to apply shader processing before compositing"),
+    }, {
+        .key       = "direct_passthrough",
+        .type      = NGLI_PARAM_TYPE_BOOL,
+        .offset    = OFFSET(direct_passthrough),
+        .desc      = NGLI_DOCSTRING("draw the children directly in the parent render target when no shader is "
+                                    "active"),
     }, {
         .key        = "shaders",
         .type       = NGLI_PARAM_TYPE_NODELIST,
@@ -526,8 +538,10 @@ static int add_program(struct ngl_node *node, const char *glsl,
     ngli_shader2d_init(&program.shader);
     ngpu_block_desc_init(gpu_ctx, &program.user_block_desc, NGPU_BLOCK_LAYOUT_STD140);
 
-    if (ngli_str_is_empty(glsl))
+    if (ngli_str_is_empty(glsl)) {
         glsl = passthrough_glsl;
+        program.passthrough = !premult;
+    }
 
     struct bstr *bstr = ngli_bstr_create();
     if (!bstr) {
@@ -690,10 +704,50 @@ static int effect2d_init(struct ngl_node *node)
     return 0;
 }
 
+#define OFFSCREEN_TEXTURE_FEATURES (NGPU_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |      \
+                                    NGPU_FORMAT_FEATURE_SAMPLED_IMAGE_BIT |         \
+                                    NGPU_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT)
+
+static bool supports_direct_passthrough(const struct ngl_node *node,
+                                        const struct ngpu_rendertarget_layout *layout)
+{
+    const struct effect2d_opts *o = node->opts;
+    if (node->cls->id != NGL_NODE_EFFECT2D)
+        return false;
+
+    if (!o->direct_passthrough)
+        return false;
+
+    if (o->node2d.blend_mode != NGLI_BLEND_MODE_SRC_OVER)
+        return false;
+
+    if (layout->nb_colors != 1 || layout->samples > 1)
+        return false;
+
+    if (layout->colors[0].resolve || layout->depth_stencil.resolve)
+        return false;
+
+    const enum ngpu_format format = layout->colors[0].format;
+    if (ngpu_format_get_nb_comp(format) != 4)
+        return false;
+
+    struct ngpu_ctx *gpu_ctx = node->ctx->gpu_ctx;
+    const uint32_t features = ngpu_ctx_get_format_features(gpu_ctx, format);
+    return NGLI_HAS_ALL_FLAGS(features, OFFSCREEN_TEXTURE_FEATURES);
+}
+
+bool ngli_node_effect2d_has_direct_passthrough(const struct ngl_node *node)
+{
+    const struct effect2d_opts *o = node->opts;
+    return node->cls->id == NGL_NODE_EFFECT2D && o->direct_passthrough;
+}
+
 static void effect2d_get_rendertarget_layout(const struct ngl_node *node,
                                              struct ngpu_rendertarget_layout *layout)
 {
     const struct effect2d_priv *s = node->priv_data;
+    if (supports_direct_passthrough(node, layout))
+        return;
     *layout = s->layout;
 }
 
@@ -926,11 +980,13 @@ static int effect2d_prepare(struct ngl_node *node,
         if (ret < 0)
             return ret;
     }
+    s->direct_passthrough_supported = supports_direct_passthrough(node, rendertarget_layout);
+    s->rtt_layout = s->direct_passthrough_supported ? *rendertarget_layout : s->layout;
     return 0;
 }
 
 static int resize_rtt(struct rtt_ctx **rttp, struct image_resource *image, struct ngl_ctx *ctx,
-                      uint32_t width, uint32_t height)
+                      uint32_t width, uint32_t height, const struct ngpu_rendertarget_layout *layout)
 {
     if (*rttp) {
         uint32_t current_width, current_height;
@@ -945,7 +1001,7 @@ static int resize_rtt(struct rtt_ctx **rttp, struct image_resource *image, struc
 
     const struct ngpu_texture_params tex_params = {
         .type    = NGPU_TEXTURE_TYPE_2D,
-        .format  = NGPU_FORMAT_R8G8B8A8_UNORM,
+        .format  = layout->colors[0].format,
         .width   = width,
         .height  = height,
         .usage   = NGPU_TEXTURE_USAGE_COLOR_ATTACHMENT_BIT |
@@ -955,7 +1011,7 @@ static int resize_rtt(struct rtt_ctx **rttp, struct image_resource *image, struc
         .wrap_s  = NGPU_WRAP_CLAMP_TO_EDGE,
         .wrap_t  = NGPU_WRAP_CLAMP_TO_EDGE,
     };
-    int ret = ngli_rtt_from_texture_params(rtt, &tex_params);
+    int ret = ngli_rtt_from_texture_params_with_depth_stencil(rtt, &tex_params, layout->depth_stencil.format);
     if (ret < 0)
         goto fail;
 
@@ -1014,6 +1070,75 @@ static void compute_bounds(struct ngl_node *node)
     s->node2d_info.effect_margin = ngli_node2d_scale_effect_margin(modelview_matrix, s->local_effect_margin);
 }
 
+/* A NaN anchor needs the offscreen bounds to resolve its position. */
+static bool use_direct_passthrough(const struct ngl_node *node)
+{
+    const struct effect2d_priv *s = node->priv_data;
+    const struct effect2d_opts *o = node->opts;
+
+    if (!s->direct_passthrough_supported)
+        return false;
+
+    const int enabled = *(const int *)ngli_node_get_data_ptr(o->enabled_node, &o->enabled);
+    const struct effect2d_program *program = &s->programs.data[enabled ? s->active_program_index : 0];
+    if (!program->passthrough)
+        return false;
+
+    const float *anchor = ngli_node_get_data_ptr(o->node2d.anchor_node, o->node2d.anchor);
+    return !isnan(anchor[0]) && !isnan(anchor[1]);
+}
+
+static void pre_draw_direct(struct ngl_node *node)
+{
+    struct ngl_ctx *ctx = node->ctx;
+    struct effect2d_priv *s = node->priv_data;
+    const struct effect2d_opts *o = node->opts;
+
+    if (s->rtt) {
+        /* Idle programs also retain the input texture through their bindings.
+         * Keep their other resources and pipelines ready for the next use. */
+        for (size_t i = 0; i < s->programs.count; i++)
+            ngli_pipeline_discard_image_bindings(s->programs.data[i].pipeline, 0);
+        ngli_image_resource_set(s->input_image, NULL);
+        ngli_rtt_freep(&s->rtt);
+    }
+
+    const struct ngli_mat4 prev_transform_2d = ctx->transform_2d_matrix;
+    const float prev_opacity_2d = ctx->opacity_2d;
+    ngli_node2d_apply_transform(node);
+    s->node2d_info.transform_matrix = ctx->transform_2d_matrix;
+
+    for (size_t i = 0; i < o->children.count; i++)
+        ngli_node_pre_draw(o->children.data[i]);
+
+    s->node2d_info.screen_aabb = ngli_node_compute_children_bounding_box(o->children.data, o->children.count);
+    s->node2d_info.effect_margin = ngli_node_compute_children_effect_margin(o->children.data, o->children.count);
+
+    ctx->transform_2d_matrix = prev_transform_2d;
+    ctx->opacity_2d = prev_opacity_2d;
+}
+
+static void draw_direct(struct ngl_node *node)
+{
+    struct ngl_ctx *ctx = node->ctx;
+    struct effect2d_priv *s = node->priv_data;
+    const struct effect2d_opts *o = node->opts;
+
+    const struct ngli_mat4 prev_transform_2d = ctx->transform_2d_matrix;
+    const float prev_opacity_2d = ctx->opacity_2d;
+    ngli_node2d_apply_transform(node);
+    s->node2d_info.transform_matrix = ctx->transform_2d_matrix;
+
+    for (size_t i = 0; i < o->children.count; i++)
+        ngli_node_draw(o->children.data[i]);
+
+    s->node2d_info.screen_aabb = ngli_node_compute_children_bounding_box(o->children.data, o->children.count);
+    s->node2d_info.effect_margin = ngli_node_compute_children_effect_margin(o->children.data, o->children.count);
+
+    ctx->transform_2d_matrix = prev_transform_2d;
+    ctx->opacity_2d = prev_opacity_2d;
+}
+
 static void effect2d_pre_draw(struct ngl_node *node)
 {
     struct ngl_ctx *ctx = node->ctx;
@@ -1024,12 +1149,20 @@ static void effect2d_pre_draw(struct ngl_node *node)
     static const struct ngli_mat4 id_matrix = {.m = NGLI_MAT4_IDENTITY};
 
     s->drawme = false;
+    s->direct_passthrough_active = false;
     s->node2d_info.aabb = NGLI_AABB_EMPTY;
     s->node2d_info.transform_matrix = id_matrix;
     s->node2d_info.screen_aabb = NGLI_AABB_EMPTY;
 
     if (!o->node2d.visible)
         return;
+
+    if (use_direct_passthrough(node)) {
+        pre_draw_direct(node);
+        s->direct_passthrough_active = true;
+        s->drawme = true;
+        return;
+    }
 
     /* Forward the pre-draw callback to the resources consumed by the effect2d composite pipeline */
     const int enabled = *(const int *)ngli_node_get_data_ptr(o->enabled_node, &o->enabled);
@@ -1172,11 +1305,11 @@ static void effect2d_pre_draw(struct ngl_node *node)
     const uint32_t w = scaled_w >= max_dim ? max_dim : (uint32_t)scaled_w;
     const uint32_t h = scaled_h >= max_dim ? max_dim : (uint32_t)scaled_h;
 
-    int ret = resize_rtt(&s->rtt, s->input_image, ctx, w, h);
+    int ret = resize_rtt(&s->rtt, s->input_image, ctx, w, h, &s->rtt_layout);
     if (ret < 0)
         return;
     if (s->mask_image) {
-        ret = resize_rtt(&s->mask_rtt, s->mask_image, ctx, w, h);
+        ret = resize_rtt(&s->mask_rtt, s->mask_image, ctx, w, h, &s->layout);
         if (ret < 0)
             return;
     }
@@ -1249,6 +1382,11 @@ static void effect2d_draw(struct ngl_node *node)
 
     if (!o->node2d.visible || !s->drawme) {
         s->node2d_info.screen_aabb = NGLI_AABB_EMPTY;
+        return;
+    }
+
+    if (s->direct_passthrough_active) {
+        draw_direct(node);
         return;
     }
 
@@ -1331,6 +1469,10 @@ static void effect2d_release(struct ngl_node *node)
 static void effect2d_unprepare(struct ngl_node *node)
 {
     struct effect2d_priv *s = node->priv_data;
+
+    /* The offscreen target is built for the prepared layout */
+    ngli_image_resource_set(s->input_image, NULL);
+    ngli_rtt_freep(&s->rtt);
 
     for (size_t i = 0; i < s->programs.count; i++) {
         struct effect2d_program *program = &s->programs.data[i];

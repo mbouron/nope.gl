@@ -923,6 +923,27 @@ int ngli_pipeline_dispatch(struct ngli_pipeline *s, const struct pipeline_execut
     return 0;
 }
 
+int ngli_pipeline_discard_image_bindings(struct ngli_pipeline *s, int32_t image_index)
+{
+    if (image_index == -1)
+        return NGL_ERROR_NOT_FOUND;
+    if (image_index < 0 || image_index >= s->texture_infos.nb_infos)
+        return NGL_ERROR_INVALID_ARG;
+
+    ngpu_bindgroup_cache_clear(s->bindgroup_cache);
+    ngpu_bindgroup_freep(&s->cur_bindgroup);
+    s->updated = 1;
+
+    const struct ngpu_pgcraft_texture_info *info = &s->texture_infos.infos[image_index];
+    int32_t indices[4];
+    get_image_texture_indices(info, indices);
+    for (size_t i = 0; i < NGLI_ARRAY_SIZE(indices); i++) {
+        if (indices[i] >= 0)
+            ngpu_texture_freep(&s->texture_slots[indices[i]].empty_texture);
+    }
+    return update_image_bindings(s, image_index, NULL, NULL);
+}
+
 void ngli_pipeline_discard_resources(struct ngli_pipeline *s)
 {
     if (!s)

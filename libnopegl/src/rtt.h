@@ -49,6 +49,8 @@ int ngli_rtt_check_dimensions(struct ngpu_ctx *gpu_ctx, uint32_t width, uint32_t
 struct rtt_ctx *ngli_rtt_create(struct ngl_ctx *ctx);
 int ngli_rtt_init(struct rtt_ctx *s, const struct rtt_params *params);
 int ngli_rtt_from_texture_params(struct rtt_ctx *s, const struct ngpu_texture_params *params);
+int ngli_rtt_from_texture_params_with_depth_stencil(struct rtt_ctx *s, const struct ngpu_texture_params *params,
+                                                    enum ngpu_format depth_stencil_format);
 void ngli_rtt_get_dimensions(struct rtt_ctx *s, uint32_t *width, uint32_t *height);
 struct ngpu_texture *ngli_rtt_get_texture(struct rtt_ctx *s, size_t index);
 /* Borrowed image, owned by the RTT context. */

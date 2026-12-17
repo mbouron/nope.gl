@@ -58,6 +58,8 @@ foreach backend : backends
     'texture_render_once_per_draw',
     '2d_clip_layer_mask',
     '2d_effect_crop',
+    '2d_effect_direct_passthrough',
+    '2d_effect_direct_passthrough_formats',
     '2d_mask_children',
     'animation_keyframes_unordered',
     'animation_keyframes_editing_order',
