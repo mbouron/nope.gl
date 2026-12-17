@@ -393,6 +393,22 @@ canvas plus the effect margin. Set it to `False` when a shader needs to sample
 children outside the canvas, for example to tile or warp its input. Rendering
 then covers the bounds selected by `bounds`, including `dilation`.
 
+When no shader is active or `enabled` is `False`, `Effect2D` composites its
+offscreen render unchanged. Set `Effect2D.direct_passthrough=True` to draw
+the children directly in the parent render target instead, as a `Group2D`
+would. Opacity then applies to each child instead of the flattened
+children, and `bounds`, `rect`, `dilation` and `crop` do not apply.
+This also applies to an active shader with empty GLSL and `premult=False`.
+
+Direct passthrough requires `src_over` blending and an anchor without `NaN`
+components. The parent render target must have exactly one color attachment,
+no multisampling or resolve attachments, and a color format that preserves all
+RGBA channels and supports rendering and linear filtering. Otherwise, the
+offscreen pass is kept.
+
+For a compatible parent target, the offscreen pass also uses the parent's
+color and depth/stencil formats, including while a shader is active.
+
 The effect input is exposed as `ngl_texture`, with the same helpers as the paint
 texture: `ngl_texture_uv()`, `ngl_texture_coord()`, and `ngl_texture_sample()`.
 The following entry returns the rendered children unchanged:

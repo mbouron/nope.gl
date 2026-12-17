@@ -2563,6 +2563,108 @@ def api_2d_effect_crop(width=32, height=32):
         assert ctx.set_scene(None) == 0
 
 
+def api_2d_effect_direct_passthrough(width=64, height=64):
+    """Direct passthrough matches Group2D and resumes shader processing."""
+    capture_buffer = bytearray(width * height * 4)
+    ctx = ngl.Context()
+    config = ngl.Config(offscreen=True, width=width, height=height, backend=_backend, capture_buffer=capture_buffer)
+    assert ctx.configure(config) == 0
+
+    def render(root, t=0.5):
+        canvas = ngl.Canvas2D(width=width, height=height, children=[root])
+        assert ctx.set_scene(ngl.Scene.from_params(canvas, duration=4.0, width=width, height=height)) == 0
+        assert ctx.draw(t) == 0
+        frame = bytes(capture_buffer)
+        assert ctx.set_scene(None) == 0
+        return frame
+
+    # Overlapping children extend beyond the effect rect
+    children = [
+        ngl.DrawRect2D(rect=(8, 8, 32, 32), fill=ngl.ColorPaint(color=(0, 1, 0, 1))),
+        ngl.DrawRect2D(rect=(24, 24, 32, 32), fill=ngl.ColorPaint(color=(0, 0, 1, 1))),
+    ]
+    texture = ngl.Texture2D(width=16, height=16, data_src=ngl.DrawColor(color=(0.5, 1, 1)))
+    shader = ngl.Effect2DShader(
+        glsl="vec4 main(const ngl_FragmentInput frag) { return ngl_texture_sample(frag).brga * tint_sample(frag); }",
+        resources={"tint": texture},
+        start=1.0,
+        end=2.0,
+    )
+    params = dict(children=children, shaders=[shader], bounds="rect", rect=(16, 16, 32, 32), opacity=0.5)
+    direct = ngl.Effect2D(**params, direct_passthrough=True)
+    offscreen = ngl.Effect2D(**params)
+
+    # Direct rendering ignores the rect and applies opacity to each child
+    plain = render(ngl.Group2D(children=children, opacity=0.5))
+    running = render(offscreen, 1.5)
+    assert running != plain
+    assert render(offscreen) != plain
+    assert render(direct) == plain
+    assert direct.set_enabled(False) == 0
+    assert render(direct, 1.5) == plain
+    assert direct.set_enabled(True) == 0
+
+    nested = ngl.Effect2D(children=[direct], direct_passthrough=True)
+    assert render(nested) == plain
+    assert render(nested, 1.5) == running
+
+    # Live range edits switch paths and reuse the shader's texture resource
+    canvas = ngl.Canvas2D(width=width, height=height, children=[direct])
+    assert ctx.set_scene(ngl.Scene.from_params(canvas, duration=4.0, width=width, height=height)) == 0
+    for start, end, expected in ((1.0, 2.0, running), (2.0, 3.0, plain), (1.0, 2.0, running), (0.0, 1.0, plain)):
+        shader.set_range(start, end)
+        assert ctx.draw(1.5) == 0
+        assert bytes(capture_buffer) == expected, (start, end)
+    assert ctx.set_scene(None) == 0
+
+
+def api_2d_effect_direct_passthrough_formats(width=64, height=64):
+    """Direct passthrough handles float targets and preserves missing input channels."""
+    capture_buffer = bytearray(width * height * 4)
+    ctx = ngl.Context()
+    config = ngl.Config(offscreen=True, width=width, height=height, backend=_backend, capture_buffer=capture_buffer)
+    assert ctx.configure(config) == 0
+
+    def render(format, channel, direct):
+        # Float targets may not support linear filtering
+        texture = ngl.Texture2D(width=width, height=height, format=format, min_filter="nearest", mag_filter="nearest")
+        alpha = 0.5 if channel == "a" else 1.0
+        child = ngl.DrawRect2D(rect=(16, 16, 32, 32), fill=ngl.ColorPaint(color=(0.0, 1.0, 1.0, alpha)))
+        # Move the sampled channel into red, which all target formats retain.
+        shader = ngl.Effect2DShader(
+            glsl=(
+                "vec4 main(const ngl_FragmentInput frag) { "
+                f"return vec4(ngl_texture_sample(frag).{channel}, 0.0, 0.0, 1.0); }}"
+            ),
+            start=1.0,
+            end=2.0,
+        )
+        effect = ngl.Effect2D(children=[child], shaders=[shader], direct_passthrough=direct)
+        canvas = ngl.Canvas2D(width=width, height=height, children=[effect])
+        rtt = ngl.RenderToTexture(canvas, [texture])
+        root = ngl.Group(children=[rtt, ngl.DrawTexture(texture)])
+        assert ctx.set_scene(ngl.Scene.from_params(root, duration=4.0, width=width, height=height)) == 0
+        frames = []
+        for t in (0.5, 1.5, 2.5):
+            assert ctx.draw(t) == 0
+            frames.append(bytes(capture_buffer))
+        assert ctx.set_scene(None) == 0
+        return frames
+
+    cases = (
+        ("r8_unorm", "g"),
+        ("r8g8_unorm", "b"),
+        ("r8g8_unorm", "a"),
+        ("r8g8b8a8_unorm", "a"),
+        ("r32g32b32a32_sfloat", "g"),
+    )
+    center = (height // 2 * width + width // 2) * 4
+    for format, channel in cases:
+        expected = render(format, channel, False)
+        assert _is_close(expected[1][center], 128 if channel == "a" else 255), (format, channel)
+        assert render(format, channel, True) == expected, (format, channel)
+
+
 def api_bounding_box_timerangefilter2d(width=256, height=256):
     """A TimeRangeFilter2D reports the bounding box of its child while active"""
     ctx = ngl.Context()

@@ -22,6 +22,7 @@
 #include <stddef.h>
 
 #include "internal.h"
+#include "node_effect2d.h"
 #include "node_texture.h"
 #include "nopegl/nopegl.h"
 #include "renderpass.h"
@@ -41,6 +42,9 @@ static bool is_renderpass_boundary(const struct ngl_node *node)
 
     if (node->cls->id == NGL_NODE_COMPUTE)
         return true;
+
+    if (node->cls->id == NGL_NODE_EFFECT2D && ngli_node_effect2d_has_direct_passthrough(node))
+        return false;
 
     return node->cls->get_rendertarget_layout != NULL;
 }

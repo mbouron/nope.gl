@@ -207,6 +207,12 @@ int ngli_rtt_init(struct rtt_ctx *s, const struct rtt_params *params)
 
 int ngli_rtt_from_texture_params(struct rtt_ctx *s, const struct ngpu_texture_params *params)
 {
+    return ngli_rtt_from_texture_params_with_depth_stencil(s, params, NGPU_FORMAT_UNDEFINED);
+}
+
+int ngli_rtt_from_texture_params_with_depth_stencil(struct rtt_ctx *s, const struct ngpu_texture_params *params,
+                                                    enum ngpu_format depth_stencil_format)
+{
     struct ngl_ctx *ctx = s->ctx;
     struct ngpu_ctx *gpu_ctx = ctx->gpu_ctx;
 
@@ -227,6 +233,7 @@ int ngli_rtt_from_texture_params(struct rtt_ctx *s, const struct ngpu_texture_pa
             .load_op = NGPU_LOAD_OP_CLEAR,
             .store_op = NGPU_STORE_OP_STORE,
         },
+        .depth_stencil_format = depth_stencil_format,
     };
 
     return ngli_rtt_init(s, &rtt_params);

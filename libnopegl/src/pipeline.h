@@ -65,6 +65,10 @@ int ngli_pipeline_update_index_buffer(struct ngli_pipeline *s, const struct ngpu
  * stops executing never resolves its sources again. Direct bindings must be
  * supplied again before the next execution. */
 void ngli_pipeline_discard_resources(struct ngli_pipeline *s);
+/* Release one image's resolved textures and the cached bindgroups, keeping its
+ * source registration and all other bindings. Only a sampler change for this
+ * image can require a GPU pipeline rebuild. */
+int ngli_pipeline_discard_image_bindings(struct ngli_pipeline *s, int32_t image_index);
 int ngli_pipeline_update_vertex_buffer(struct ngli_pipeline *s, int32_t index, const struct ngpu_buffer *buffer);
 int ngli_pipeline_update_texture(struct ngli_pipeline *s, int32_t index, const struct ngpu_texture *texture);
 /* Dynamic bindings take an absolute offset, normalized to a zero descriptor

@@ -3290,7 +3290,7 @@
           "type": "node_list",
           "node_types": ["Canvas2D", "Clip2D", "DrawRect2D", "Effect2D", "Group2D", "Layer2D", "Mask2D", "OffscreenCanvas2D", "TimeRangeFilter2D", "UserSelect2D", "UserSwitch2D"],
           "flags": ["live"],
-          "desc": "2D scenes to render offscreen"
+          "desc": "2D scenes to draw"
         },
         {
           "name": "bounds",
@@ -3354,7 +3354,7 @@
           "type": "f32",
           "default": 1.000000,
           "flags": ["live", "node"],
-          "desc": "opacity of the composited result"
+          "desc": "opacity of the composited result, or of each child during direct passthrough"
         },
         {
           "name": "visible",
@@ -3377,6 +3377,13 @@
           "default": 1,
           "flags": ["live", "node"],
           "desc": "whether to apply shader processing before compositing"
+        },
+        {
+          "name": "direct_passthrough",
+          "type": "bool",
+          "default": 0,
+          "flags": [],
+          "desc": "draw the children directly in the parent render target when no shader is active"
         },
         {
           "name": "shaders",
