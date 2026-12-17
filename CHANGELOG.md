@@ -10,6 +10,8 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
 
 ## [Unreleased]
 
+## [2026.12 / libnopegl 0.23.0 / libnopemedia 16.0.0 / libnopegpu 0.4.0 / libnopeaudio 0.2.0][2026.12] - 2026-12-17
+
 ### Added
 - `Effect2D.direct_passthrough` to draw the children directly in the parent
   render target while no shader is active, without the offscreen pass
@@ -837,3 +839,4 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
 [2026.9]: https://github.com/NopeForge/nope.gl/releases/tag/v2026.9
 [2026.10]: https://github.com/NopeForge/nope.gl/releases/tag/v2026.10
 [2026.11]: https://github.com/NopeForge/nope.gl/releases/tag/v2026.11
+[2026.12]: https://github.com/NopeForge/nope.gl/releases/tag/v2026.12
