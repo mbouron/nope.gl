@@ -127,7 +127,7 @@ static inline size_t name##_find(                                               
 #define npriv_darray_remove_range(a, idx, n) do {                                \
     size_t _idx = (idx);                                                         \
     size_t _n = (n);                                                             \
-    npriv_assert(_idx + _n <= (a)->count);                                       \
+    npriv_assert(_idx <= (a)->count && _n <= (a)->count - _idx);                 \
     if ((a)->user_free_func)                                                     \
         for (size_t _i = 0; _i < _n; _i++)                                       \
             (a)->user_free_func((a)->user_arg, &(a)->data[_idx + _i]);           \
