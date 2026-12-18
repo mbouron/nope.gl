@@ -1438,7 +1438,7 @@ NGL_API struct ngpu_fence *ngl_frame_get_signal_fence(const struct ngl_frame *f)
  * Return the frame to the ngl context.
  *
  * The frame is invalidated by this call. Do not access it, the texture, or
- * the signal fence afterwards.
+ * the signal fence concurrently with or after this call.
  *
  * The NGL context takes ownership of the fence. Therefore, the GPU context
  * that created the fence must outlive the NGL context.
