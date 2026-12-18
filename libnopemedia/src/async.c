@@ -420,6 +420,8 @@ static int decode_image(struct async_context *actx)
 
     if (ret == AVERROR_EOF)
         ret = nmdi_decoding_decode_image(actx->decoder, NULL, &frame);
+    if (ret >= 0 && !frame)
+        ret = AVERROR_INVALIDDATA;
     if (ret < 0) {
         LOG(actx, ERROR, "Unable to decode the image: %s", av_err2str(ret));
         return ret == AVERROR_EOF ? AVERROR_INVALIDDATA : ret;
