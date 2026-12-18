@@ -1,7 +1,12 @@
-project('ngl-tests', meson_version: '>= 0.56.0')
+project('ngl-tests', 'c', meson_version: '>= 0.56.0')
 
 ngl_test = find_program('ngl-test')
 ngl_probe = find_program('ngl-probe')
+test_frame = executable(
+  'test_frame', 'frame.c',
+  dependencies: [dependency('libnopegl'), dependency('threads')],
+  include_directories: include_directories('../libnopeutil/src'),
+)
 
 backends = []
 probe_output = run_command(ngl_probe, check: true).stdout()
@@ -24,6 +29,7 @@ summary(
 )
 
 foreach backend : backends
+  test('frame_lifetime_' + backend, test_frame, args: [backend])
   cap_cmd = [ngl_probe, '-l', 'quiet', '-b', backend, '--cap']
   # ngl-probe may display garbage on stdout: typically Mesa does this on
   # offscreen at initialization, this is why we have .split()[-1] to read the

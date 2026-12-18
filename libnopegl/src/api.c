@@ -654,9 +654,25 @@ static void frame_freep(struct ngl_frame **fp)
     ngli_freep(fp);
 }
 
+static bool has_outstanding_frames(struct ngl_ctx *s)
+{
+    uint32_t count = 0;
+    pthread_mutex_lock(&s->frame_slots_lock);
+    for (uint32_t i = 0; i < s->nb_frame_slots; i++)
+        count += s->frame_slots[i].frame != NULL;
+    pthread_mutex_unlock(&s->frame_slots_lock);
+    return count > 0;
+}
+
 void ngli_ctx_reset(struct ngl_ctx *s, int action)
 {
     s->configured = 0;
+
+    /* A failed resize may leave frames held by another thread. Keep their
+     * resources and GPU context alive until they are released; configure or
+     * free will finish the reset on the context's rendering thread. */
+    if (action == NGLI_ACTION_KEEP_SCENE && has_outstanding_frames(s))
+        return;
 
     if (s->gpu_ctx)
         ngpu_ctx_wait_idle(s->gpu_ctx);
@@ -1115,23 +1131,13 @@ fail:
     return NULL;
 }
 
-static int has_outstanding_frames(struct ngl_ctx *s)
-{
-    int outstanding = 0;
-    pthread_mutex_lock(&s->frame_slots_lock);
-    for (uint32_t i = 0; i < s->nb_frame_slots; i++)
-        outstanding |= s->frame_slots[i].frame != NULL;
-    pthread_mutex_unlock(&s->frame_slots_lock);
-    return outstanding;
-}
-
 int ngl_configure(struct ngl_ctx *s, const struct ngl_config *user_config)
 {
     int ret = check_context_reentry(s, "ngl_configure()");
     if (ret < 0)
         return ret;
 
-    if (s->configured) {
+    if (s->gpu_ctx) {
         if (has_outstanding_frames(s)) {
             LOG(ERROR, "context cannot be reconfigured while a frame obtained "
                        "from ngl_draw() is still held by the user");
@@ -1553,7 +1559,7 @@ void ngl_freep(struct ngl_ctx **ss)
         LOG(WARNING, "freeing context with an outstanding ngl_frame: it is released "
                      "implicitly and must not be passed to ngl_frame_release() anymore");
 
-    if (s->configured) {
+    if (s->gpu_ctx) {
         s->api_impl->reset(s, NGLI_ACTION_UNREF_SCENE);
     } else if (s->scene) {
         /* A failed reconfiguration may have reset the backend while retaining

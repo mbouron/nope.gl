@@ -49,10 +49,9 @@ static int gl_resize(struct ngl_ctx *s, uint32_t width, uint32_t height)
     if (ret < 0)
         return ret;
     ret = ngli_ctx_resize(s, width, height);
-    if (ret < 0)
-        return ret;
-    gl_ctx_end(s);
-    return 0;
+    if (s->gpu_ctx)
+        gl_ctx_end(s);
+    return ret;
 }
 
 static int gl_get_viewport(struct ngl_ctx *s, int32_t *viewport)
@@ -71,10 +70,9 @@ static int gl_set_capture_buffer(struct ngl_ctx *s, void *capture_buffer)
     if (ret < 0)
         return ret;
     ret = ngli_ctx_set_capture_buffer(s, capture_buffer);
-    if (ret < 0)
-        return ret;
-    gl_ctx_end(s);
-    return 0;
+    if (s->gpu_ctx)
+        gl_ctx_end(s);
+    return ret;
 }
 
 static int gl_set_scene(struct ngl_ctx *s, struct ngl_scene *scene)
