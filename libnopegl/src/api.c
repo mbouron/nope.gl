@@ -632,6 +632,28 @@ struct ngl_frame {
     struct ngpu_fence *signal_fence;
 };
 
+static struct ngl_frame *frame_create(struct ngl_ctx *ctx)
+{
+    struct ngl_frame *f = ngli_try_calloc(1, sizeof(*f));
+    if (!f)
+        return NULL;
+
+    f->ctx = ctx;
+    f->index = UINT32_MAX;
+    return f;
+}
+
+static void frame_freep(struct ngl_frame **fp)
+{
+    struct ngl_frame *f = *fp;
+    if (!f)
+        return;
+
+    ngpu_texture_freep(&f->texture);
+    ngpu_fence_freep(&f->signal_fence);
+    ngli_freep(fp);
+}
+
 void ngli_ctx_reset(struct ngl_ctx *s, int action)
 {
     s->configured = 0;
@@ -642,11 +664,7 @@ void ngli_ctx_reset(struct ngl_ctx *s, int action)
     pthread_mutex_lock(&s->frame_slots_lock);
     if (s->frame_slots) {
         for (uint32_t i = 0; i < s->nb_frame_slots; i++) {
-            if (s->frame_slots[i].frame) {
-                ngpu_texture_unrefp(&s->frame_slots[i].frame->texture);
-                ngpu_fence_freep(&s->frame_slots[i].frame->signal_fence);
-                ngli_freep(&s->frame_slots[i].frame);
-            }
+            frame_freep(&s->frame_slots[i].frame);
             if (s->frame_slots[i].release_fence)
                 ngpu_fence_freep(&s->frame_slots[i].release_fence);
         }
@@ -1343,6 +1361,7 @@ void ngl_frame_release(struct ngl_frame *f, struct ngpu_fence *fence)
     struct ngl_ctx *s = f->ctx;
 
     pthread_mutex_lock(&s->frame_slots_lock);
+    ngli_assert(f->index < s->nb_frame_slots);
     struct ngli_frame_slot *slot = &s->frame_slots[f->index];
     /*
      * Release previous fence.
@@ -1355,17 +1374,14 @@ void ngl_frame_release(struct ngl_frame *f, struct ngpu_fence *fence)
      */
     slot->release_fence = fence;
     /*
-     * Release the GPU resources.
-     */
-    ngpu_texture_unrefp(&f->texture);
-    ngpu_fence_freep(&f->signal_fence);
-    /*
      * Free the slot.
      */
     slot->frame = NULL;
+    /*
+     * Release the GPU resources and free the frame.
+     */
+    frame_freep(&f);
     pthread_mutex_unlock(&s->frame_slots_lock);
-
-    ngli_freep(&f);
 }
 
 int ngl_draw(struct ngl_ctx *s, double t, struct ngl_draw_output *output)
@@ -1398,13 +1414,11 @@ int ngl_draw(struct ngl_ctx *s, double t, struct ngl_draw_output *output)
 
     struct ngl_frame *frame = NULL;
     if (output) {
-        frame = ngli_try_calloc(1, sizeof(*frame));
+        frame = frame_create(s);
         if (!frame) {
             ngpu_fence_freep(&release_fence);
             return NGL_ERROR_MEMORY;
         }
-        frame->ctx = s;
-        frame->index = next_frame_slot_index;
     }
 
     struct ngpu_fence **signal_fencep = frame ? &frame->signal_fence : NULL;
@@ -1413,10 +1427,7 @@ int ngl_draw(struct ngl_ctx *s, double t, struct ngl_draw_output *output)
     ngpu_fence_freep(&release_fence);
 
     if (ret < 0) {
-        if (frame) {
-            ngpu_fence_freep(&frame->signal_fence);
-            ngli_freep(&frame);
-        }
+        frame_freep(&frame);
         return ret;
     }
 
@@ -1430,6 +1441,7 @@ int ngl_draw(struct ngl_ctx *s, double t, struct ngl_draw_output *output)
          */
         frame->texture = texture ? ngpu_texture_ref(texture) : NULL;
         pthread_mutex_lock(&s->frame_slots_lock);
+        frame->index = next_frame_slot_index;
         slot->frame = frame;
         pthread_mutex_unlock(&s->frame_slots_lock);
         output->frame = frame;
