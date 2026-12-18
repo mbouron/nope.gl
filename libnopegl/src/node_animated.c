@@ -458,7 +458,6 @@ static void animation_invalidate(struct ngl_node *node)
 
     // Re-evaluate the key frames, as they are now, at the next update
     s->anim_initialized = false;
-    s->anim.kfs = NULL;
 }
 
 static void animation_uninit(struct ngl_node *node)
@@ -481,7 +480,7 @@ static int animatedquat_update(struct ngl_node *node, double t)
 {
     struct animated_priv *s = node->priv_data;
     const struct variable_opts *o = node->opts;
-    if (!s->anim.kfs) {
+    if (!s->anim_initialized) {
         int ret = animation_init(node);
         if (ret < 0)
             return ret;
