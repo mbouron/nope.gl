@@ -21,6 +21,7 @@
  */
 
 #include <float.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
 
@@ -125,6 +126,7 @@ struct animated_priv {
     float matrix[4*4];
     double dval;
     struct animation anim;
+    bool anim_initialized;
 };
 
 NGLI_STATIC_ASSERT(offsetof(struct animated_priv, var) == 0, "variable_info is first");
@@ -358,11 +360,13 @@ static int animation_init(struct ngl_node *node)
     struct animated_priv *s = node->priv_data;
     const struct variable_opts *o = node->opts;
     s->var.dynamic = 1;
-    return ngli_animation_init(&s->anim, node->opts,
-                               o->animkf.data, o->animkf.count,
-                               get_mix_func(o, node->cls->id),
-                               get_cpy_func(o, node->cls->id),
-                               get_animation_flags(node->cls->id));
+    int ret = ngli_animation_init(&s->anim, node->opts,
+                                 o->animkf.data, o->animkf.count,
+                                 get_mix_func(o, node->cls->id),
+                                 get_cpy_func(o, node->cls->id),
+                                 get_animation_flags(node->cls->id));
+    s->anim_initialized = ret >= 0;
+    return ret;
 }
 
 #define DECLARE_INIT_FUNC(suffix, class_data, class_data_size, class_data_type) \
@@ -432,7 +436,7 @@ static int animation_update(struct ngl_node *node, double t)
 {
     struct animated_priv *s = node->priv_data;
     const struct variable_opts *o = node->opts;
-    if (!s->anim.kfs) {
+    if (!s->anim_initialized) {
         int ret = animation_init(node);
         if (ret < 0)
             return ret;
@@ -453,6 +457,7 @@ static void animation_invalidate(struct ngl_node *node)
     struct animated_priv *s = node->priv_data;
 
     // Re-evaluate the key frames, as they are now, at the next update
+    s->anim_initialized = false;
     s->anim.kfs = NULL;
 }
 
@@ -460,6 +465,7 @@ static void animation_uninit(struct ngl_node *node)
 {
     struct animated_priv *s = node->priv_data;
     ngli_animation_reset(&s->anim);
+    s->anim_initialized = false;
 }
 
 #define animatedtime_invalidate  animation_invalidate
