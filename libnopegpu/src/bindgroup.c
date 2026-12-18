@@ -225,11 +225,13 @@ struct ngpu_bindgroup *ngpu_bindgroup_create(struct ngpu_ctx *gpu_ctx, const str
         (desc->nb_buffers && !desc->buffers))
         return NULL;
 
-    for (size_t i = 0; i < desc->nb_textures; i++) {
+    const size_t nb_textures = desc->nb_textures;
+    for (size_t i = 0; i < nb_textures; i++) {
         if (validate_texture(desc->layout, i, &desc->textures[i]) < 0)
             return NULL;
     }
-    for (size_t i = 0; i < desc->nb_buffers; i++) {
+    const size_t nb_buffers = desc->nb_buffers;
+    for (size_t i = 0; i < nb_buffers; i++) {
         if (validate_buffer(desc->layout, i, &desc->buffers[i]) < 0)
             return NULL;
     }
@@ -243,9 +245,9 @@ struct ngpu_bindgroup *ngpu_bindgroup_create(struct ngpu_ctx *gpu_ctx, const str
         s = gpu_ctx->cls->bindgroup_create(gpu_ctx);
         if (!s)
             return NULL;
-        s->textures = ngpu_try_calloc(layout->nb_textures, sizeof(*s->textures));
-        s->buffers = ngpu_try_calloc(layout->nb_buffers, sizeof(*s->buffers));
-        if ((layout->nb_textures && !s->textures) || (layout->nb_buffers && !s->buffers)) {
+        s->textures = ngpu_try_calloc(nb_textures, sizeof(*s->textures));
+        s->buffers = ngpu_try_calloc(nb_buffers, sizeof(*s->buffers));
+        if ((nb_textures && !s->textures) || (nb_buffers && !s->buffers)) {
             ngpu_freep(&s->textures);
             ngpu_freep(&s->buffers);
             gpu_ctx->cls->bindgroup_freep(&s);
@@ -254,12 +256,12 @@ struct ngpu_bindgroup *ngpu_bindgroup_create(struct ngpu_ctx *gpu_ctx, const str
     }
     s->rc = NGPU_RC_CREATE(bindgroup_freep);
     s->layout = NGPU_RC_REF(layout);
-    for (size_t i = 0; i < desc->nb_textures; i++) {
+    for (size_t i = 0; i < nb_textures; i++) {
         s->textures[i] = desc->textures[i];
         if (s->textures[i].texture)
             NGPU_RC_REF(s->textures[i].texture);
     }
-    for (size_t i = 0; i < desc->nb_buffers; i++) {
+    for (size_t i = 0; i < nb_buffers; i++) {
         s->buffers[i] = desc->buffers[i];
         NGPU_RC_REF(s->buffers[i].buffer);
     }
