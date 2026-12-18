@@ -972,8 +972,11 @@ const char *nmdi_async_get_msg_type_string(enum msg_type type)
 
 static void control_quit(struct async_context *actx)
 {
-    nmdi_async_stop(actx);
-    sync_control_thread(actx);
+    int stop_ret = nmdi_async_stop(actx);
+    if (stop_ret >= 0)
+        stop_ret = sync_control_thread(actx);
+    if (stop_ret < 0)
+        TRACE(actx, "unable to stop control thread cleanly: %s", av_err2str(stop_ret));
     av_thread_message_queue_set_err_send(actx->ctl_in_queue,  AVERROR_EXIT);
     av_thread_message_queue_set_err_send(actx->ctl_out_queue, AVERROR_EXIT);
     av_thread_message_queue_set_err_recv(actx->ctl_in_queue,  AVERROR_EXIT);
