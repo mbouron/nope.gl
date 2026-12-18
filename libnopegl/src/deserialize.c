@@ -339,20 +339,19 @@ static int parse_param_data(struct ngli_node_darray *nodes_array, uint8_t *dstp,
 {
     size_t size = 0;
     int consumed = 0;
-    const char *cur = str;
-    const char *end = str + strlen(str);
+    const size_t len = strcspn(str, " \n");
     int ret = sscanf(str, "%zu,%n", &size, &consumed);
-    if (ret != 1 || !size || cur >= end - consumed)
+    if (ret != 1 || !size || consumed <= 0)
         return NGL_ERROR_INVALID_DATA;
-    cur += consumed;
+    if ((size_t)consumed >= len || size > (len - (size_t)consumed) / 2)
+        return NGL_ERROR_INVALID_DATA;
+    if (size > (size_t)(INT_MAX - consumed) / 2)
+        return NGL_ERROR_LIMIT_EXCEEDED;
+    const char *cur = str + consumed;
     uint8_t *data = ngli_try_calloc(size, sizeof(*data));
     if (!data)
         return NGL_ERROR_MEMORY;
     for (size_t i = 0; i < size; i++) {
-        if (cur > end - 2) {
-            ngli_free(data);
-            return NGL_ERROR_INVALID_DATA;
-        }
         data[i] = CHR_FROM_HEX(cur);
         cur += 2;
     }
