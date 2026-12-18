@@ -263,7 +263,7 @@ static uint64_t get_next_comb(uint64_t comb)
             else
                 need_inc = 0;
         }
-        ret |= action << (i*BITS_PER_ACTION);
+        ret |= (uint64_t)action << (i*BITS_PER_ACTION);
         i++;
     }
     if (has_dup(ret))
