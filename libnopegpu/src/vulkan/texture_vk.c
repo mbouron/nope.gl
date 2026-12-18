@@ -1225,26 +1225,32 @@ static void destroy_staging_buffer(struct ngpu_texture *s)
     ngpu_buffer_freep(&s_priv->staging_buffer);
 }
 
-static int create_staging_buffer(struct ngpu_texture *s, size_t size)
+static struct ngpu_buffer *create_staging_buffer(struct ngpu_texture *s, size_t size)
 {
     struct ngpu_texture_vk *s_priv = NGPU_PRIV_VK(s);
 
-    s_priv->staging_buffer = ngpu_buffer_create(s->gpu_ctx);
-    if (!s_priv->staging_buffer)
-        return NGPU_ERROR_MEMORY;
+    struct ngpu_buffer *buffer = ngpu_buffer_create(s->gpu_ctx);
+    if (!buffer)
+        return NULL;
 
     const uint32_t usage = NGPU_BUFFER_USAGE_DYNAMIC_BIT |
                            NGPU_BUFFER_USAGE_TRANSFER_SRC_BIT |
                            NGPU_BUFFER_USAGE_MAP_WRITE;
-    int ret = ngpu_buffer_init(s_priv->staging_buffer, size, usage);
+    int ret = ngpu_buffer_init(buffer, size, usage);
     if (ret < 0)
-        return ret;
+        goto fail;
 
-    ret = ngpu_buffer_map(s_priv->staging_buffer, 0, size, &s_priv->staging_buffer_ptr);
+    void *mapped_data = NULL;
+    ret = ngpu_buffer_map(buffer, 0, size, &mapped_data);
     if (ret < 0)
-        return ret;
+        goto fail;
 
-    return 0;
+    s_priv->staging_buffer_ptr = mapped_data;
+    return buffer;
+
+fail:
+    ngpu_buffer_freep(&buffer);
+    return NULL;
 }
 
 static int texture_transfer_params_are_equal(const struct ngpu_texture_transfer_params *a, const struct ngpu_texture_transfer_params *b)
@@ -1286,8 +1292,8 @@ static VkResult texture_vk_upload(struct ngpu_texture *s, const uint8_t *data, c
         !texture_transfer_params_are_equal(&s_priv->last_transfer_params, transfer_params)) {
         destroy_staging_buffer(s);
 
-        int ret = create_staging_buffer(s, transfer_size);
-        if (ret < 0)
+        s_priv->staging_buffer = create_staging_buffer(s, transfer_size);
+        if (!s_priv->staging_buffer)
             return VK_ERROR_UNKNOWN;
 
         s_priv->last_transfer_params = *transfer_params;
