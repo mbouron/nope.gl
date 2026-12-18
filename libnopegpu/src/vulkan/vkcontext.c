@@ -22,7 +22,6 @@
 
 #include "config.h"
 
-#define VK_ENABLE_BETA_EXTENSIONS 1
 #include <vulkan/vulkan_core.h>
 
 #if defined(TARGET_LINUX)
@@ -810,7 +809,7 @@ static VkResult create_device(struct vkcontext *s)
         VK_KHR_IMAGE_FORMAT_LIST_EXTENSION_NAME,
         VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME,
         VK_GOOGLE_DISPLAY_TIMING_EXTENSION_NAME,
-        VK_KHR_PORTABILITY_SUBSET_EXTENSION_NAME,
+        "VK_KHR_portability_subset",
 #if defined(TARGET_ANDROID)
         VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME,
         VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME,
