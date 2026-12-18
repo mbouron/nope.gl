@@ -242,7 +242,8 @@ static void node_uninit_state(struct ngl_node *node)
         LOG(VERBOSE, "UNINIT %s @ %p", node->label, node);
         node->cls->uninit(node);
     }
-    memset(node->priv_data, 0, node->cls->priv_size);
+    if (node->cls->priv_size)
+        memset(node->priv_data, 0, node->cls->priv_size);
     node->state = NGLI_NODE_STATE_UNINITIALIZED;
     node->prepared = false;
     node->visit_time = -1.;
