@@ -1311,6 +1311,8 @@ NGL_API int ngl_get_viewport(struct ngl_ctx *s, int32_t *viewport);
  * set. Any other failure leaves the context unconfigured, as its rendering
  * buffers could not be rebuilt; the scene is retained and re-attached by the
  * next successful ngl_configure().
+ * Outstanding frames remain valid and must be released before reconfiguring
+ * or destroying the context, including after a resize failure.
  *
  * @param s pointer to the configured nope.gl context
  * @param width new width of the swap chain buffers
