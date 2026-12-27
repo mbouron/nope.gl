@@ -441,9 +441,12 @@ An empty `Effect2DShader.glsl` also passes the children through. Effect and pare
 opacity still apply. `Effect2D.shaders` selects the first shader whose time range
 is active. To apply successive effects, nest `Effect2D` nodes.
 
-`frag.rect_size` describes the effect bounds in local units;
-`ngl_texture_dimensions` describes the allocated texture in pixels. They can
-differ, so do not use texture dimensions as the effect's rectangle size.
+`frag.rect_size` describes the effect bounds in local units.
+`ngl_texture_dimensions` describes the allocated texture in pixels. The effect
+keeps its allocation when the input crop becomes smaller, so use
+`frag.rect_size` for the rectangle size. The viewport for the children depends
+on the current input crop, keeping their `gl_FragCoord` consistent between
+playback and seeking.
 
 Additional textures in `Effect2DShader.resources` use their own image coordinate
 transforms, with rectangle UVs as their image UVs. They do not inherit the

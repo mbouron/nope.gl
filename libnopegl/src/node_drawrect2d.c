@@ -538,9 +538,9 @@ static int drawrect2d_init(struct ngl_node *node)
     write_fragment_input(bstr, "fill");
     write_fragment_input(bstr, "stroke");
     if (fill_paint->texture)
-        ngli_shader2d_write_texture_helpers(bstr, paint_texture_names[PAINT_SHADER_ROLE_FILL]);
+        ngli_shader2d_write_texture_helpers(bstr, paint_texture_names[PAINT_SHADER_ROLE_FILL], NULL);
     if (stroke_paint && stroke_paint->texture)
-        ngli_shader2d_write_texture_helpers(bstr, paint_texture_names[PAINT_SHADER_ROLE_STROKE]);
+        ngli_shader2d_write_texture_helpers(bstr, paint_texture_names[PAINT_SHADER_ROLE_STROKE], NULL);
     const uint32_t all_helper_flags = fill_paint->helper_flags | (stroke_paint ? stroke_paint->helper_flags : 0);
     if (all_helper_flags & PAINT_HELPER_MISC_UTILS) ngli_bstr_print(bstr, helper_misc_utils_glsl);
     if (all_helper_flags & PAINT_HELPER_NOISE)      ngli_bstr_print(bstr, helper_noise_glsl);

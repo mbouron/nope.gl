@@ -145,7 +145,7 @@ int main(void)
 
     /* The built-in texture helpers are named after its sampler */
     ngli_bstr_clear(out);
-    ngli_shader2d_write_texture_helpers(out, "ngl_texture");
+    ngli_shader2d_write_texture_helpers(out, "ngl_texture", NULL);
     result = ngli_bstr_strptr(out);
     CHECK(strstr(result, "vec2 ngl_texture_coord(const ngl_FragmentInput frag) { return frag._coord; }"));
     CHECK(strstr(result, "(ngl_texture_coord_matrix * vec4(uv, 0.0, 1.0)).xy"));

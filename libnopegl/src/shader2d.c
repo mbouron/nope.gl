@@ -168,7 +168,7 @@ void ngli_shader2d_write_header(const struct shader2d *s, struct bstr *out)
     }
 }
 
-void ngli_shader2d_write_texture_helpers(struct bstr *out, const char *name)
+void ngli_shader2d_write_texture_helpers(struct bstr *out, const char *name, const char *clamp)
 {
     ngli_bstr_printf(out,
         "vec2 %s_uv(const ngl_FragmentInput frag) { return frag._uv; }\n"
@@ -178,10 +178,23 @@ void ngli_shader2d_write_texture_helpers(struct bstr *out, const char *name)
         "vec2 %s_coord(const ngl_FragmentInput frag) { return frag._coord; }\n"
         "vec2 %s_coord(const ngl_FragmentInput frag, vec2 uv) {\n"
         "    return (%s_coord_matrix * vec4(uv, 0.0, 1.0)).xy;\n"
-        "}\n"
-        "vec4 %s_sample(const ngl_FragmentInput frag) { return ngl_texvideo(%s, %s_coord(frag)); }\n"
-        "vec4 %s_sample(const ngl_FragmentInput frag, vec2 uv) { return ngl_texvideo(%s, %s_coord(frag, uv)); }\n",
-        name, name, name, name, name, name, name, name, name, name, name);
+        "}\n",
+        name, name, name, name, name);
+    if (clamp) {
+        ngli_bstr_printf(out,
+            "vec4 %s_sample(const ngl_FragmentInput frag) {\n"
+            "    return ngl_texvideo(%s, clamp(%s_coord(frag), %s.xy, %s.zw));\n"
+            "}\n"
+            "vec4 %s_sample(const ngl_FragmentInput frag, vec2 uv) {\n"
+            "    return ngl_texvideo(%s, clamp(%s_coord(frag, uv), %s.xy, %s.zw));\n"
+            "}\n",
+            name, name, name, clamp, clamp, name, name, name, clamp, clamp);
+    } else {
+        ngli_bstr_printf(out,
+            "vec4 %s_sample(const ngl_FragmentInput frag) { return ngl_texvideo(%s, %s_coord(frag)); }\n"
+            "vec4 %s_sample(const ngl_FragmentInput frag, vec2 uv) { return ngl_texvideo(%s, %s_coord(frag, uv)); }\n",
+            name, name, name, name, name, name);
+    }
 }
 
 int ngli_shader2d_write_vertex(struct shader2d *s, struct bstr *out, const char *base,
