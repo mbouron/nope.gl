@@ -72,23 +72,31 @@ void ngli_shader2d_init(struct shader2d *s)
 
 #define PAINT_TEXTURE "ngl_texture"
 
-static int rewrite_source(struct bstr *out, const char *source, const char *entry, const char *texture)
+static int rewrite_source(struct bstr *out, const char *source, const char *entry,
+                          const char *texture, const char *prefix)
 {
     struct ngli_glsl_lexer *lexer = ngli_glsl_lexer_create(source);
     const char *segment = source;
     struct ngli_glsl_token token;
     const size_t texture_len = strlen(PAINT_TEXTURE);
     while (ngli_glsl_lexer_next(lexer, &token)) {
-        const bool is_entry = !token.directive && !strcmp(token.text, "main");
-        const bool is_texture = texture && !strncmp(token.text, PAINT_TEXTURE, texture_len) &&
-                                (!token.text[texture_len] || token.text[texture_len] == '_');
-        if (!is_entry && !is_texture)
+        const char *replacement;
+        const char *suffix = "";
+        if (!token.directive && !strcmp(token.text, "main")) {
+            replacement = entry;
+        } else if (prefix && token.text[0] == '$') {
+            replacement = prefix;
+            suffix = token.text + 1;
+        } else if (texture && !strncmp(token.text, PAINT_TEXTURE, texture_len) &&
+                   (!token.text[texture_len] || token.text[texture_len] == '_')) {
+            replacement = texture;
+            suffix = token.text + texture_len;
+        } else {
             continue;
+        }
         ngli_bstr_write(out, segment, (size_t)(token.start - segment));
-        if (is_entry)
-            ngli_bstr_print(out, entry);
-        else
-            ngli_bstr_printf(out, "%s%s", texture, token.text + texture_len);
+        ngli_bstr_print(out, replacement);
+        ngli_bstr_print(out, suffix);
         for (size_t i = 0; i < token.spliced_lines; i++)
             ngli_bstr_print(out, "\\\n");
         segment = token.end;
@@ -100,24 +108,7 @@ static int rewrite_source(struct bstr *out, const char *source, const char *entr
 
 int ngli_shader2d_write_builtin(struct bstr *out, const char *source, const char *entry, const char *prefix)
 {
-    struct bstr *expanded = ngli_bstr_create();
-    if (!expanded)
-        return NGL_ERROR_MEMORY;
-
-    const char *segment = source;
-    for (const char *p = segment; *p; p++) {
-        if (*p != '$')
-            continue;
-        ngli_bstr_write(expanded, segment, (size_t)(p - segment));
-        ngli_bstr_print(expanded, prefix);
-        segment = p + 1;
-    }
-    ngli_bstr_print(expanded, segment);
-    int ret = ngli_bstr_check(expanded);
-    if (ret >= 0)
-        ret = rewrite_source(out, ngli_bstr_strptr(expanded), entry, NULL);
-    ngli_bstr_freep(&expanded);
-    return ret;
+    return rewrite_source(out, source, entry, NULL, prefix);
 }
 
 int ngli_shader2d_write_source(struct bstr *out, const char *source, const char *entry,
@@ -126,7 +117,7 @@ int ngli_shader2d_write_source(struct bstr *out, const char *source, const char 
     ngli_bstr_printf(out, "%s %s(const ngl_FragmentInput frag);\n", multiple_outputs ? "void" : "vec4", entry);
     LOG(DEBUG, "GLSL source %d: %s", source_id, label);
     ngli_bstr_printf(out, "#line 1 %d\n", source_id);
-    int ret = rewrite_source(out, source, entry, texture);
+    int ret = rewrite_source(out, source, entry, texture, NULL);
     ngli_bstr_print(out, "\n#line 1 0\n");
     return ret;
 }

@@ -156,6 +156,15 @@ int main(void)
     CHECK(ngli_shader2d_write_builtin(out, "vec4 main() { return $color; }", "ngli_fill", "ngli_fill_") == 0);
     CHECK(!strcmp(ngli_bstr_strptr(out), "vec4 ngli_fill() { return ngli_fill_color; }"));
 
+    /* Expand placeholders in macros and code, preserving comments and splices. */
+    ngli_bstr_clear(out);
+    CHECK(ngli_shader2d_write_builtin(out,
+                                      "/* $main */ #define F(main) $main\n"
+                                      "main $ma\\\nin // $main\n", "entry", "p_") == 0);
+    CHECK(!strcmp(ngli_bstr_strptr(out),
+                  "/* $main */ #define F(main) p_main\n"
+                  "entry p_main\\\n // $main\n"));
+
     const char * const keys[] = {"rect_uv", "rect_px", "content_uv", "tex_coord", "canvas_px"};
     for (size_t i = 0; i < sizeof(keys) / sizeof(*keys); i++) {
         CHECK(ngli_shader2d_check_key(keys[i], "paint") == 0);
