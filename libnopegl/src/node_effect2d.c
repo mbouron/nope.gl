@@ -74,6 +74,7 @@ struct effect2d_frag_block {
     float opacity;
     float _pad0;
     float rect_size[2];
+    float region[4];
 };
 
 struct effect2d_opts {
@@ -579,6 +580,14 @@ static int add_program(struct ngl_node *node, const char *glsl,
     }
     ngli_shader2d_write_header(&program.shader, bstr);
     ngli_shader2d_write_texture_helpers(bstr, "ngl_texture");
+    /* Use the visible composite quad even when the input texture omits empty texels. */
+    ngli_bstr_print(bstr,
+        "vec2 ngl_effect_uv(const ngl_FragmentInput frag) {\n"
+        "    return (frag.rect_uv - ngli_effect_region.xy) / ngli_effect_region.zw;\n"
+        "}\n"
+        "vec4 ngl_effect_sample(const ngl_FragmentInput frag, vec2 uv) {\n"
+        "    return ngl_texture_sample(frag, ngli_effect_region.xy + uv * ngli_effect_region.zw);\n"
+        "}\n");
     ret = ngli_shader2d_write_source(bstr, glsl, "ngli_effect", NULL, false, 3, source_label);
     if (ret < 0) {
         ngli_bstr_freep(&bstr);
@@ -661,6 +670,7 @@ static int effect2d_init(struct ngl_node *node)
     static const struct ngpu_block_field frag_fields[] = {
         {.name = "opacity", .type = NGPU_TYPE_F32},
         {.name = "ngli_effect_size", .type = NGPU_TYPE_VEC2},
+        {.name = "ngli_effect_region", .type = NGPU_TYPE_VEC4},
     };
     ret = ngpu_block_desc_add_fields(&s->frag_block_desc, frag_fields, NGLI_ARRAY_SIZE(frag_fields));
     if (ret < 0)
@@ -1505,6 +1515,10 @@ static void effect2d_draw(struct ngl_node *node)
         struct effect2d_frag_block frag_data = {0};
         frag_data.opacity = local_opacity * group_opacity;
         memcpy(frag_data.rect_size, s->effect_rect + 2, sizeof(frag_data.rect_size));
+        for (size_t i = 0; i < 2; i++) {
+            frag_data.region[i] = (s->rect[i] - s->effect_rect[i]) / s->effect_rect[i + 2];
+            frag_data.region[i + 2] = s->rect[i + 2] / s->effect_rect[i + 2];
+        }
 
         const size_t frag_offset = ngpu_staging_buffer_push(ctx->current_staging_buffer, &frag_data, sizeof(frag_data));
         struct ngpu_buffer *staging_buf = ngpu_staging_buffer_get_buffer(ctx->current_staging_buffer);

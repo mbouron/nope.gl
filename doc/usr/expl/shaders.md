@@ -420,6 +420,23 @@ vec4 main(const ngl_FragmentInput frag)
 }
 ```
 
+To position a shader relative to the visible composite rectangle, use
+`ngl_effect_uv(frag)`, which maps that rectangle to [0, 1] on each axis.
+The visible rectangle can be smaller than the full effect bounds when
+`Effect2D.crop` clips them to the canvas plus the effect margin. The input
+texture may be cropped further to the children without changing these
+coordinates. To sample the input in the same coordinate system, use
+`ngl_effect_sample(frag, uv)`. For example, the following shader mirrors
+the visible region horizontally:
+
+```glsl
+vec4 main(const ngl_FragmentInput frag)
+{
+    vec2 uv = ngl_effect_uv(frag);
+    return ngl_effect_sample(frag, vec2(1.0 - uv.x, uv.y));
+}
+```
+
 An empty `Effect2DShader.glsl` also passes the children through. Effect and parent
 opacity still apply. `Effect2D.shaders` selects the first shader whose time range
 is active. To apply successive effects, nest `Effect2D` nodes.
