@@ -81,17 +81,17 @@ DIGIT_WORD  [0-9]([_a-zA-Z0-9]|{SPLICE})*
 
 %%
 
-"//"                    { BEGIN LINE_COMMENT; }
+"/"{SPLICE}*"/"          { BEGIN LINE_COMMENT; }
 <LINE_COMMENT>{SPLICE}   ;
 <LINE_COMMENT>[^\\\n]+   ;
 <LINE_COMMENT>\\         ;
 <LINE_COMMENT>\n         { BEGIN INITIAL; yyextra->line_start = true; yyextra->directive = false; }
 
-"/*"                    { BEGIN COMMENT; }
+"/"{SPLICE}*"*"          { BEGIN COMMENT; }
 <COMMENT>[^*\n]+         ;
 <COMMENT>\n              ;
 <COMMENT>"*"+[^*/\n]*    ;
-<COMMENT>"*"+"/"         { BEGIN INITIAL; }
+<COMMENT>"*"+{SPLICE}*"/" { BEGIN INITIAL; }
 
 {SPLICE}                ;
 [ \t\r]+                ;
@@ -103,7 +103,7 @@ DIGIT_WORD  [0-9]([_a-zA-Z0-9]|{SPLICE})*
     yyextra->line_start = false;
 }
 
-{IDENTIFIER} {
+("$"{SPLICE}*)?{IDENTIFIER} {
     *token = (struct ngli_glsl_token){
         .start = yyextra->cursor - yyleng,
         .end = yyextra->cursor,

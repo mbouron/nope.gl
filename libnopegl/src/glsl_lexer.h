@@ -40,7 +40,8 @@ struct ngli_glsl_token {
  * validate GLSL. It visits all branches, including inactive preprocessor code. */
 struct ngli_glsl_lexer *ngli_glsl_lexer_create(const char *source);
 
-/* Return the next identifier outside comments, or false at EOF. Punctuation,
+/* Return the next identifier outside comments, or false at EOF. For built-in
+ * shader templates, a leading '$' is part of the identifier. Other punctuation,
  * whitespace and digit-led words are skipped. token->text remains valid until
  * the next call or freep(); start/end always refer to the original source. */
 bool ngli_glsl_lexer_next(struct ngli_glsl_lexer *s, struct ngli_glsl_token *token);

@@ -38,6 +38,7 @@ static int test_tokens(void)
         " \t/* prefix\n */ #define ma\\\nin /* main\n */ main\\\r\n_color\n"
         "// ma\\\nin\n"
         "vec4 ma\\\r\nin\\\n() { return domain + main_color + 1main; }\n"
+        "/\\\n/ hidden\n/\\\r\n* $hidden *\\\n/ $ma\\\nin $\\\r\ncolor\n"
         "main # main\n"
         "/*\n*/# main\n"
         "/* unterminated main";
@@ -55,6 +56,8 @@ static int test_tokens(void)
         {"return",              "return",     0, false},
         {"domain",              "domain",     0, false},
         {"main_color",          "main_color", 0, false},
+        {"$ma\\\nin",           "$main",      1, false},
+        {"$\\\r\ncolor",        "$color",     1, false},
         {"main",                "main",       0, false},
         {"main",                "main",       0, false},
         {"main",                "main",       0, true},
