@@ -73,8 +73,9 @@ void ngli_shader2d_write_header(const struct shader2d *s, struct bstr *out);
 
 /* Append the <name>_uv(), <name>_coord() and <name>_sample() helpers of the
  * built-in texture sampled as name, reading the fragment input's built-in
- * texture members. Call after write_header(). */
-void ngli_shader2d_write_texture_helpers(struct bstr *out, const char *name);
+ * texture members. If clamp is non-NULL, it names a vec4 containing the
+ * minimum and maximum sample coordinates. Call after write_header(). */
+void ngli_shader2d_write_texture_helpers(struct bstr *out, const char *name, const char *clamp);
 
 /* Append base and a main() that calls ngli_vertex() and assigns texture varyings
  * from uv, the vertex expression for the rect UV the textures cover, valid after

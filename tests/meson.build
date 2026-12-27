@@ -679,6 +679,9 @@ foreach backend : backends
 
   tests_effect2d = [
     'passthrough',
+    'allocation',
+    'fragcoord',
+    'retained_edges',
     'uncropped',
     'uncropped_detail',
     'opacity',

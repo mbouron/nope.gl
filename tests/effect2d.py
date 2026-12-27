@@ -90,6 +90,93 @@ def effect2d_passthrough(cfg: ngl.SceneCfg):
     return _canvas(cfg, effect, duration=4.0)
 
 
+@test_render(keyframes=[0, 1, 2, 0])
+@ngl.scene(width=W, height=H)
+def effect2d_allocation(cfg: ngl.SceneCfg):
+    """Check allocation growth and retention, encoded as width in red and height in green.
+
+    Allocate 64x64, grow to 96x96, then grow only the height to 120 while
+    narrowing the effect grid. Seeking back must retain 96x120.
+    """
+    rect = ngl.AnimatedVec4(
+        [
+            ngl.AnimKeyFrameVec4(0, (16, 16, 57, 57)),
+            ngl.AnimKeyFrameVec4(1, (16, 16, 59, 59)),
+            ngl.AnimKeyFrameVec4(2, (16, 16, 16, 110)),
+        ]
+    )
+    bounds = ngl.AnimatedVec4(
+        [
+            ngl.AnimKeyFrameVec4(0, (0, 0, W, H)),
+            ngl.AnimKeyFrameVec4(2, (0, 0, 48, 120)),
+        ]
+    )
+    child = ngl.DrawRect2D(rect=rect, fill=ngl.ColorPaint(color=(1, 0, 0, 1)))
+    shader = ngl.Effect2DShader(
+        glsl=textwrap.dedent("""
+            vec4 main(const ngl_FragmentInput frag) {
+                return vec4(ngl_texture_dimensions / 255.0, 0.0, 1.0);
+            }
+        """),
+    )
+    effect = ngl.Effect2D(children=[child], bounds="rect", rect=bounds, shaders=[shader])
+    return _canvas(cfg, effect, duration=3.0)
+
+
+@test_render(keyframes=[0, 1, 0])
+@ngl.scene(width=W, height=H)
+def effect2d_fragcoord(cfg: ngl.SceneCfg):
+    """Check that seeking back after growing the allocation preserves child fragment coordinates.
+
+    The first and last images must match. Viewport dimensions are multiples
+    of 16, making the mirrored ramps identical on both framebuffer orientations.
+    """
+    rect = ngl.AnimatedVec4(
+        [
+            ngl.AnimKeyFrameVec4(0, (174, 174, 74, 74)),
+            ngl.AnimKeyFrameVec4(1, (126, 126, 122, 122)),
+        ]
+    )
+    paint = ngl.CustomPaint(
+        glsl=textwrap.dedent("""
+            vec4 main(const ngl_FragmentInput frag) {
+                return vec4(abs(fract(gl_FragCoord.xy / 16.0) * 2.0 - 1.0), 0.0, 1.0);
+            }
+        """),
+    )
+    child = ngl.DrawRect2D(rect=rect, fill=paint)
+    return _canvas(cfg, ngl.Effect2D(children=[child], bounds="canvas"), duration=2.0)
+
+
+@test_render(keyframes=3)
+@ngl.scene(width=W, height=H)
+def effect2d_retained_edges(cfg: ngl.SceneCfg):
+    """Check edge sampling after shrinking into the bottom-right and top-right corners.
+
+    The first frame fills the canvas and allocates a full-size texture. The
+    next frames keep that allocation while rendering a small rectangle.
+    Sampling beyond the canvas must extend its edge colors, not read the
+    unused part of the texture, on either framebuffer orientation.
+    """
+    rect = ngl.AnimatedVec4(
+        [
+            ngl.AnimKeyFrameVec4(0, (0, 0, W, H)),
+            ngl.AnimKeyFrameVec4(1, (W - 48, H - 48, 48, 48)),
+            ngl.AnimKeyFrameVec4(2, (W - 48, 0, 48, 48)),
+        ]
+    )
+    child = ngl.DrawRect2D(rect=rect, fill=ngl.GradientPaint(color0=(1, 0, 0), color1=(0, 1, 0)))
+    shader = ngl.Effect2DShader(
+        glsl=textwrap.dedent("""
+            vec4 main(const ngl_FragmentInput frag) {
+                return ngl_texture_sample(frag, frag.rect_uv * 2.0 - 0.5);
+            }
+        """),
+    )
+    effect = ngl.Effect2D(children=[child], bounds="canvas", shaders=[shader])
+    return _canvas(cfg, effect, duration=3.0)
+
+
 _SWAP_HALVES_GLSL = textwrap.dedent("""
     vec4 main(const ngl_FragmentInput frag) {
         return ngl_texture_sample(frag, vec2(fract(frag.rect_uv.x + 0.5), frag.rect_uv.y));

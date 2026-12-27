@@ -55,6 +55,9 @@
 
 #define MIN_LAYER_DIM_LIMIT 2048.0
 
+/* Minimum input viewport dimension in texels, limited by the effect grid */
+#define MIN_RTT_DIM 64
+
 struct uniform_map {
     int32_t index;
     const void *data;
@@ -75,6 +78,7 @@ struct effect2d_frag_block {
     float _pad0;
     float rect_size[2];
     float region[4];
+    float input_clamp[4];
 };
 
 struct effect2d_opts {
@@ -148,6 +152,7 @@ struct effect2d_priv {
     float rect[4];
     float effect_rect[4];
     float input_rect[4];
+    float input_clamp[4];
 
     /* Built-in uniform blocks shared by every shader program */
     struct ngpu_block_desc vert_block_desc;
@@ -571,15 +576,16 @@ static int add_program(struct ngl_node *node, const char *glsl,
                 ret = ngli_shader2d_add_texture(&program.shader, entry->key.str);
         }
     }
-    if (ret >= 0 && s->mask_image && !s->programs.count)
-        ret = ngli_shader2d_add_texture(&program.shader, "ngl_mask");
     if (ret < 0) {
         ngli_bstr_freep(&bstr);
         reset_program(&program);
         return ret;
     }
     ngli_shader2d_write_header(&program.shader, bstr);
-    ngli_shader2d_write_texture_helpers(bstr, "ngl_texture");
+    ngli_shader2d_write_texture_helpers(bstr, "ngl_texture", "ngli_input_clamp");
+    /* The mask target shares the input viewport and texture coordinates. */
+    if (s->mask_image && !s->programs.count)
+        ngli_shader2d_write_texture_helpers(bstr, "ngl_mask", "ngli_input_clamp");
     /* Use the visible composite quad even when the input texture omits empty texels. */
     ngli_bstr_print(bstr,
         "vec2 ngl_effect_uv(const ngl_FragmentInput frag) {\n"
@@ -671,6 +677,7 @@ static int effect2d_init(struct ngl_node *node)
         {.name = "opacity", .type = NGPU_TYPE_F32},
         {.name = "ngli_effect_size", .type = NGPU_TYPE_VEC2},
         {.name = "ngli_effect_region", .type = NGPU_TYPE_VEC4},
+        {.name = "ngli_input_clamp", .type = NGPU_TYPE_VEC4},
     };
     ret = ngpu_block_desc_add_fields(&s->frag_block_desc, frag_fields, NGLI_ARRAY_SIZE(frag_fields));
     if (ret < 0)
@@ -1046,7 +1053,7 @@ fail:
 }
 
 /* Map the full effect coordinates to the cropped input texture. */
-static void set_input_coordinates(struct effect2d_priv *s, struct ngpu_ctx *gpu_ctx)
+static void set_input_coordinates(struct effect2d_priv *s, const struct ngli_mat4 *viewport_to_texture)
 {
     const float w = s->input_rect[2];
     const float h = s->input_rect[3];
@@ -1067,9 +1074,8 @@ static void set_input_coordinates(struct effect2d_priv *s, struct ngpu_ctx *gpu_
         tx,  ty,  0.f, 1.f,
     }};
 
-    struct ngli_mat4 memory, coordinates;
-    ngpu_ctx_get_rendertarget_uvcoord_matrix(gpu_ctx, memory.m);
-    ngli_mat4_mul(coordinates.m, memory.m, crop.m);
+    struct ngli_mat4 coordinates;
+    ngli_mat4_mul(coordinates.m, viewport_to_texture->m, crop.m);
     ngli_image_set_coordinates_matrix(ngli_rtt_get_image(s->rtt, 0), &coordinates);
     if (s->mask_rtt)
         ngli_image_set_coordinates_matrix(ngli_rtt_get_image(s->mask_rtt, 0), &coordinates);
@@ -1191,6 +1197,27 @@ static void get_texel_range(double min, double max, double origin, double size, 
     const double last = ceil((max - origin) * (double)n / size) + 1.0;
     *start = (uint32_t)NGLI_CLAMP(first, 0.0, (double)n - 1.0);
     *end = (uint32_t)NGLI_CLAMP(last, (double)*start + 1.0, (double)n);
+}
+
+/*
+ * Adjust [start, end) to the minimum viewport and return the allocation
+ * size. Moving the viewport to fit a retained texture changes gl_FragCoord
+ * in child shaders, so only the allocation can depend on the last frame.
+ *
+ * Grow by half, within the effect grid, and keep the allocation when the
+ * viewport gets smaller. Sampling clamps to the viewport's texel centers
+ * so unused capacity cannot affect the result at clipped edges.
+ */
+static uint32_t fit_texel_range(uint32_t current, uint32_t n, uint32_t *start, uint32_t *end)
+{
+    const uint32_t needed = *end - *start;
+    const uint32_t minimum = NGLI_MIN(NGLI_MAX(needed, MIN_RTT_DIM), n);
+    *start = NGLI_MIN(*start, n - minimum);
+    *end = *start + minimum;
+
+    if (needed > current)
+        current = NGLI_MIN(current + current / 2, n);
+    return NGLI_MAX(current, minimum);
 }
 
 static void effect2d_pre_draw(struct ngl_node *node)
@@ -1386,6 +1413,16 @@ static void effect2d_pre_draw(struct ngl_node *node)
         get_texel_range(content_min[0], content_max[0], quad_x0, quad_w, input_w, &tx0, &tx1);
         get_texel_range(content_min[1], content_max[1], quad_y0, quad_h, input_h, &ty0, &ty1);
     }
+
+    uint32_t current_w = 0, current_h = 0;
+    if (s->rtt)
+        ngli_rtt_get_dimensions(s->rtt, &current_w, &current_h);
+
+    struct ngli_mat4 memory;
+    ngpu_ctx_get_rendertarget_uvcoord_matrix(gpu_ctx, memory.m);
+    const uint32_t rtt_w = fit_texel_range(current_w, input_w, &tx0, &tx1);
+    const uint32_t rtt_h = fit_texel_range(current_h, input_h, &ty0, &ty1);
+
     const double input_x0 = quad_x0 + quad_w * (double)tx0 / (double)input_w;
     const double input_x1 = quad_x0 + quad_w * (double)tx1 / (double)input_w;
     const double input_y0 = quad_y0 + quad_h * (double)ty0 / (double)input_h;
@@ -1395,8 +1432,6 @@ static void effect2d_pre_draw(struct ngl_node *node)
     };
     memcpy(s->input_rect, input_rect, sizeof(s->input_rect));
 
-    const uint32_t rtt_w = tx1 - tx0;
-    const uint32_t rtt_h = ty1 - ty0;
     int ret = resize_rtt(&s->rtt, s->input_image, ctx, rtt_w, rtt_h, &s->rtt_layout);
     if (ret < 0)
         return;
@@ -1405,7 +1440,16 @@ static void effect2d_pre_draw(struct ngl_node *node)
         if (ret < 0)
             return;
     }
-    set_input_coordinates(s, gpu_ctx);
+    /* Scale after the backend's UV transform so both targets use the framebuffer origin. */
+    const struct ngpu_viewport viewport = {0.f, 0.f, (float)(tx1 - tx0), (float)(ty1 - ty0)};
+    struct ngli_mat4 scale, coordinates;
+    ngli_mat4_scale(scale.m, viewport.width / (float)rtt_w, viewport.height / (float)rtt_h, 1.f, NULL);
+    ngli_mat4_mul(coordinates.m, scale.m, memory.m);
+    set_input_coordinates(s, &coordinates);
+    s->input_clamp[0] = 0.5f / (float)rtt_w;
+    s->input_clamp[1] = 0.5f / (float)rtt_h;
+    s->input_clamp[2] = (viewport.width  - 0.5f) / (float)rtt_w;
+    s->input_clamp[3] = (viewport.height - 0.5f) / (float)rtt_h;
 
     /* Render the children into the RTT in the local 2D coordinates */
     ngli_node2d_apply_default_transform(ctx);
@@ -1413,6 +1457,7 @@ static void effect2d_pre_draw(struct ngl_node *node)
     const struct ngli_mat4 prev_projection_2d = ctx->projection_2d_matrix;
 
     ngli_rtt_begin(s->rtt);
+    ctx->viewport = viewport;
 
     struct ngli_mat4 fbo_base_projection;
     ngpu_ctx_get_projection_matrix(gpu_ctx, fbo_base_projection.m);
@@ -1430,6 +1475,7 @@ static void effect2d_pre_draw(struct ngl_node *node)
     if (s->mask_rtt) {
         ngli_node2d_apply_default_transform(ctx);
         ngli_rtt_begin(s->mask_rtt);
+        ctx->viewport = viewport;
         for (size_t i = 0; i < o->mask_children.count; i++)
             ngli_node_draw(o->mask_children.data[i]);
         ngli_rtt_end(s->mask_rtt);
@@ -1514,6 +1560,7 @@ static void effect2d_draw(struct ngl_node *node)
 
         struct effect2d_frag_block frag_data = {0};
         frag_data.opacity = local_opacity * group_opacity;
+        memcpy(frag_data.input_clamp, s->input_clamp, sizeof(frag_data.input_clamp));
         memcpy(frag_data.rect_size, s->effect_rect + 2, sizeof(frag_data.rect_size));
         for (size_t i = 0; i < 2; i++) {
             frag_data.region[i] = (s->rect[i] - s->effect_rect[i]) / s->effect_rect[i + 2];
