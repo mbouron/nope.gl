@@ -101,7 +101,8 @@ open class NGLNode(
     }
 
     fun getType(): NGLNodeType {
-        return NGLNodeType.values().first { it.type == nativeGetType(nativePtr) }
+        val type = nativeGetType(nativePtr)
+        return NGLNodeType.entries.first { it.type == type }
     }
 
     fun evaluateAnimation(time: Double, dst: FloatArray): Int = nativeAnimEvaluate(nativePtr, time, dst)
