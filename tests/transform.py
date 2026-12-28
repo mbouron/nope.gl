@@ -36,6 +36,7 @@ def _transform_shape(w=0.75, h=0.45):
 @test_render()
 @ngl.scene(width=320, height=320)
 def transform_matrix(cfg: ngl.SceneCfg):
+    """Check that a custom matrix scales, rotates and translates the rectangle."""
     shape = _transform_shape()
     mat = (
         # fmt: off
@@ -51,6 +52,7 @@ def transform_matrix(cfg: ngl.SceneCfg):
 @test_render(keyframes=8, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=180)
 def transform_animated_camera(cfg: ngl.SceneCfg):
+    """Check that the colored quads track changes to the camera eye transform and field of view."""
     cfg.duration = 5.0
     g = ngl.Group()
 
@@ -97,6 +99,7 @@ def transform_animated_camera(cfg: ngl.SceneCfg):
 @test_render(keyframes=12, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=320)
 def transform_eye_camera(cfg: ngl.SceneCfg):
+    """Check that moving the camera eye changes the view of the gradient circle."""
     cfg.duration = 3.0
 
     node = ngl.DrawGradient4(geometry=ngl.Circle(radius=0.7, npoints=128))
@@ -111,6 +114,7 @@ def transform_eye_camera(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=320, height=320, controls=dict(vector=ngl.scene.Vector(n=3, minv=(-1, -1, -1), maxv=(1, 1, 1))))
 def transform_translate(cfg: ngl.SceneCfg, vector=(0.2, 0.7, -0.4)):
+    """Check that translation offsets the rectangle by the specified vector."""
     shape = _transform_shape()
     return ngl.Translate(shape, vector)
 
@@ -118,6 +122,7 @@ def transform_translate(cfg: ngl.SceneCfg, vector=(0.2, 0.7, -0.4)):
 @test_render()
 @ngl.scene(width=320, height=320)
 def transform_translate_animated(cfg: ngl.SceneCfg):
+    """Check that animated translation places the rectangle at the first keyframe position."""
     cfg.duration = 3.0
     p0, p1, p2 = equilateral_triangle_coords()
     anim = [
@@ -133,6 +138,7 @@ def transform_translate_animated(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=320, height=320, controls=dict(factors=ngl.scene.Vector(n=3, minv=(-1, -1, -1), maxv=(1, 1, 1))))
 def transform_scale(cfg: ngl.SceneCfg, factors=(0.7, 1.4, 0)):
+    """Check that independent scale factors change the rectangle width and height."""
     shape = _transform_shape()
     return ngl.Scale(shape, factors)
 
@@ -147,6 +153,7 @@ def transform_scale(cfg: ngl.SceneCfg, factors=(0.7, 1.4, 0)):
     ),
 )
 def transform_scale_anchor(cfg: ngl.SceneCfg, factors=(0.7, 1.4, 0), anchor=(-0.4, 0.5, 0.7)):
+    """Check that scaling around an offset anchor also shifts the rectangle."""
     shape = _transform_shape()
     return ngl.Scale(shape, factors, anchor=anchor)
 
@@ -154,6 +161,7 @@ def transform_scale_anchor(cfg: ngl.SceneCfg, factors=(0.7, 1.4, 0), anchor=(-0.
 @test_render()
 @ngl.scene(width=320, height=320, controls=dict(factors=ngl.scene.Vector(n=3, minv=(-1, -1, -1), maxv=(1, 1, 1))))
 def transform_scale_animated(cfg: ngl.SceneCfg, factors=(0.7, 1.4, 0)):
+    """Check that zero scale at the first animation keyframe hides the rectangle."""
     cfg.duration = 2.0
     shape = _transform_shape()
     anim = [
@@ -174,6 +182,7 @@ def transform_scale_animated(cfg: ngl.SceneCfg, factors=(0.7, 1.4, 0)):
     ),
 )
 def transform_scale_anchor_animated(cfg: ngl.SceneCfg, factors=(0.7, 1.4, 0), anchor=(-0.4, 0.5, 0.7)):
+    """Check that zero scale hides the rectangle even with an offset anchor."""
     cfg.duration = 2.0
     shape = _transform_shape()
     anim = [
@@ -194,6 +203,7 @@ def transform_scale_anchor_animated(cfg: ngl.SceneCfg, factors=(0.7, 1.4, 0), an
     ),
 )
 def transform_skew(cfg: ngl.SceneCfg, angles=(0.0, -70, 14), axis=(1, 0, 0)):
+    """Check that skew angles shear the rectangle along the selected axis."""
     shape = _transform_shape()
     return ngl.Skew(shape, angles=angles, axis=axis)
 
@@ -208,6 +218,7 @@ def transform_skew(cfg: ngl.SceneCfg, angles=(0.0, -70, 14), axis=(1, 0, 0)):
     ),
 )
 def transform_skew_animated(cfg: ngl.SceneCfg, angles=(0, -60, 14), axis=(1, 0, 0), anchor=(0, 0.05, -0.5)):
+    """Check that animated skew shears the rectangle around its offset anchor."""
     cfg.duration = 2.0
     shape = _transform_shape()
     anim = [
@@ -221,6 +232,7 @@ def transform_skew_animated(cfg: ngl.SceneCfg, angles=(0, -60, 14), axis=(1, 0, 
 @test_render()
 @ngl.scene(width=320, height=320, controls=dict(angle=ngl.scene.Range(range=[0, 360], unit_base=10)))
 def transform_rotate(cfg: ngl.SceneCfg, angle=123.4):
+    """Check that the rectangle rotates around the origin by the specified angle."""
     shape = _transform_shape()
     return ngl.Rotate(shape, angle)
 
@@ -235,6 +247,7 @@ def transform_rotate(cfg: ngl.SceneCfg, angle=123.4):
     ),
 )
 def transform_rotate_anchor(cfg: ngl.SceneCfg, angle=123.4, anchor=(0.15, 0.35, 0.7)):
+    """Check that the rectangle rotates around the offset anchor."""
     shape = _transform_shape()
     return ngl.Rotate(shape, angle, anchor=anchor)
 
@@ -242,6 +255,7 @@ def transform_rotate_anchor(cfg: ngl.SceneCfg, angle=123.4, anchor=(0.15, 0.35, 
 @test_render()
 @ngl.scene(width=320, height=320, controls=dict(quat=ngl.scene.Vector(n=4, minv=(-1, -1, -1, -1), maxv=(1, 1, 1, 1))))
 def transform_rotate_quat(cfg: ngl.SceneCfg, quat=(0, 0, -0.474, 0.880)):
+    """Check that a quaternion controls the rectangle rotation."""
     shape = _transform_shape()
     return ngl.RotateQuat(shape, quat)
 
@@ -256,6 +270,7 @@ def transform_rotate_quat(cfg: ngl.SceneCfg, quat=(0, 0, -0.474, 0.880)):
     ),
 )
 def transform_rotate_quat_anchor(cfg: ngl.SceneCfg, quat=(0, 0, -0.474, 0.880), anchor=(0.15, 0.35, 0.7)):
+    """Check that quaternion rotation preserves the specified anchor."""
     shape = _transform_shape()
     return ngl.RotateQuat(shape, quat, anchor=anchor)
 
@@ -270,6 +285,7 @@ def transform_rotate_quat_anchor(cfg: ngl.SceneCfg, quat=(0, 0, -0.474, 0.880), 
     ),
 )
 def transform_rotate_quat_animated(cfg: ngl.SceneCfg, quat0=(0, 0, -0.474, 0.880), quat1=(0, 0, 0, 0)):
+    """Check that interpolated quaternions animate the rectangle rotation."""
     shape = _transform_shape()
     anim = [
         ngl.AnimKeyFrameQuat(0, quat0),
@@ -282,6 +298,7 @@ def transform_rotate_quat_animated(cfg: ngl.SceneCfg, quat0=(0, 0, -0.474, 0.880
 @test_render(keyframes=15)
 @ngl.scene(width=320, height=320)
 def transform_path(cfg: ngl.SceneCfg):
+    """Check that the rectangle follows line and Bézier segments with easing beyond the path endpoints."""
     cfg.duration = 7
     shape = _transform_shape(w=0.2, h=0.5)
 
@@ -316,6 +333,7 @@ def transform_path(cfg: ngl.SceneCfg):
 @test_render(keyframes=15, tolerance=2)
 @ngl.scene(width=320, height=320)
 def transform_smoothpath(cfg: ngl.SceneCfg):
+    """Check that the rectangle follows a smooth path through the supplied points."""
     cfg.duration = 3
     shape = _transform_shape(w=0.3, h=0.3)
 
@@ -354,6 +372,7 @@ def transform_smoothpath(cfg: ngl.SceneCfg):
 @test_render(keyframes=15, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=320)
 def transform_shared_anim(cfg: ngl.SceneCfg):
+    """Check that two shapes follow shared keyframes with different time offsets."""
     cfg.duration = 6
 
     # Duplicate the same shape at different positions

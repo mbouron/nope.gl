@@ -136,6 +136,7 @@ def _get_data_function(spec, category, field_type, layout):
         )
     )
     def scene_func(cfg: ngl.SceneCfg, seed=0, debug_positions=True, color_tint=False):
+        """Check that shader fields retain their values with the selected type, storage category and layout."""
         cfg.duration = ANIM_DURATION
         return get_field_scene(cfg, spec, category, field_type, seed, debug_positions, layout, color_tint)
 
@@ -233,6 +234,7 @@ def _get_data_streamed_buffer_function(scale, single):
     )
     @ngl.scene()
     def scene_func(cfg: ngl.SceneCfg):
+        """Check that streamed vector data advances through its timestamps, including optional time remapping."""
         return _get_data_streamed_buffer_vec4_scene(cfg, size, keyframes, scale, single)
 
     return scene_func
@@ -247,6 +249,7 @@ data_streamed_buffer_vec4_time_anim = _get_data_streamed_buffer_function(2, Fals
 @test_render(tolerance=1)
 @ngl.scene(width=128, height=128)
 def data_integer_iovars(cfg: ngl.SceneCfg):
+    """Check that integer vertex outputs preserve the color components read by the fragment shader."""
     vert = textwrap.dedent("""\
         void main()
         {
@@ -271,6 +274,7 @@ def data_integer_iovars(cfg: ngl.SceneCfg):
 @test_render(tolerance=1)
 @ngl.scene(width=128, height=128)
 def data_mat_iovars(cfg: ngl.SceneCfg):
+    """Check that matrix vertex outputs preserve the orange color when multiplied in the fragment shader."""
     vert = textwrap.dedent("""\
         void main()
         {
@@ -300,6 +304,7 @@ def data_mat_iovars(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=256, height=256)
 def data_noise_time(cfg: ngl.SceneCfg):
+    """Check that time moves the hexagon horizontally while scalar noise controls its vertical position."""
     cfg.duration = 2
     vert = textwrap.dedent("""\
         void main()
@@ -326,6 +331,7 @@ def data_noise_time(cfg: ngl.SceneCfg):
 @test_render(keyframes=30, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=256, height=256)
 def data_noise_wiggle(cfg: ngl.SceneCfg):
+    """Check that a vector expression uses both noise components to move the hexagon."""
     cfg.duration = 3
 
     geometry = ngl.Circle(radius=0.25, npoints=6)
@@ -338,6 +344,7 @@ def data_noise_wiggle(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=1)
 @ngl.scene(width=128, height=128)
 def data_eval(cfg: ngl.SceneCfg):
+    """Check that dependent expressions animate the color and reuse the green expression for blue."""
     # Entangled dependencies between evals
     t = ngl.Time()
     vec = ngl.UniformVec3(value=(0.7, 0.3, 4.0))
@@ -376,9 +383,10 @@ def data_eval(cfg: ngl.SceneCfg):
 
 
 def _data_vertex_and_fragment_blocks(cfg: ngl.SceneCfg, layout):
-    """
-    This test ensures that the block bindings are properly set by pgcraft
-    when UBOs or SSBOs are bound to different stages.
+    """Build a pink quad by combining blocks bound to separate shader stages.
+
+    This checks that pgcraft assigns the correct bindings when uniform buffers
+    (UBOs) or shader storage buffers (SSBOs) are used in different stages.
     """
 
     src = ngl.Block(
@@ -424,10 +432,12 @@ def _data_vertex_and_fragment_blocks(cfg: ngl.SceneCfg, layout):
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=128, height=128)
 def data_vertex_and_fragment_blocks(cfg: ngl.SceneCfg):
+    """Check that uniform blocks in separate shader stages blend half-opaque red over white."""
     return _data_vertex_and_fragment_blocks(cfg, "std140")
 
 
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=128, height=128)
 def data_vertex_and_fragment_blocks_std430(cfg: ngl.SceneCfg):
+    """Check that a vertex uniform block and fragment storage block blend half-opaque red over white."""
     return _data_vertex_and_fragment_blocks(cfg, "std430")

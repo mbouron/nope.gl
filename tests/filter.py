@@ -42,6 +42,7 @@ def _base_scene(cfg: ngl.SceneCfg, *filters):
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=128, height=128)
 def filter_alpha(cfg: ngl.SceneCfg):
+    """Check that the alpha filter replaces the gradient alpha with a uniform value."""
     return _base_scene(cfg, ngl.FilterAlpha(0.4321))
 
 
@@ -53,6 +54,7 @@ def filter_alpha(cfg: ngl.SceneCfg):
 )
 @ngl.scene()
 def filter_colormap(cfg: ngl.SceneCfg):
+    """Check that animated color keys remap a grayscale gradient, including positions outside the unit range."""
     cfg.duration = 5.0
     d = cfg.duration
 
@@ -112,31 +114,35 @@ def filter_colormap(cfg: ngl.SceneCfg):
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=128, height=128)
 def filter_contrast(cfg: ngl.SceneCfg):
+    """Check that contrast expands the gradient colors around the specified pivot."""
     return _base_scene(cfg, ngl.FilterContrast(1.2, pivot=0.3))
 
 
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=128, height=128)
 def filter_exposure(cfg: ngl.SceneCfg):
+    """Check that positive exposure brightens the gradient."""
     return _base_scene(cfg, ngl.FilterExposure(0.7))
 
 
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=128, height=128)
 def filter_inversealpha(cfg: ngl.SceneCfg):
+    """Check that the inverse-alpha filter reverses the gradient alpha."""
     return _base_scene(cfg, ngl.FilterInverseAlpha())
 
 
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=128, height=128)
 def filter_opacity(cfg: ngl.SceneCfg):
+    """Check that the opacity filter scales the gradient opacity."""
     return _base_scene(cfg, ngl.FilterOpacity(0.4321))
 
 
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=128, height=128)
 def filter_opacity_texture_alpha(cfg: ngl.SceneCfg):
-    """The transparent areas of a texture must stay transparent through the opacity filter"""
+    """Check that transparent texture regions stay transparent when the opacity filter dims the circle."""
     shape = ngl.DrawColor(color=COLORS.orange, opacity=0.8, geometry=ngl.Circle(radius=0.6, npoints=64))
     texture = ngl.Texture2D(width=128, height=128)
     rtt = ngl.RenderToTexture(shape, color_textures=[texture])
@@ -148,12 +154,14 @@ def filter_opacity_texture_alpha(cfg: ngl.SceneCfg):
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=128, height=128)
 def filter_saturation(cfg: ngl.SceneCfg):
+    """Check that increased saturation intensifies the gradient colors."""
     return _base_scene(cfg, ngl.FilterSaturation(1.5))
 
 
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=128, height=128)
 def filter_selector_light(cfg: ngl.SceneCfg):
+    """Check that the selector removes colors within the chosen lightness range."""
     return _base_scene(
         cfg,
         ngl.FilterSelector(
@@ -168,6 +176,7 @@ def filter_selector_light(cfg: ngl.SceneCfg):
 @test_render(keyframes=1, tolerance=1, diff_threshold=0.005)
 @ngl.scene(width=128, height=128)
 def filter_selector_chroma(cfg: ngl.SceneCfg):
+    """Check that chroma selection keeps the chosen range with smooth transitions at its edges."""
     return _base_scene(
         cfg,
         ngl.FilterSelector(
@@ -182,6 +191,7 @@ def filter_selector_chroma(cfg: ngl.SceneCfg):
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=128, height=128)
 def filter_selector_hue(cfg: ngl.SceneCfg):
+    """Check that hue selection produces a binary mask for a range crossing zero."""
     return _base_scene(
         cfg,
         ngl.FilterSelector(
@@ -196,6 +206,7 @@ def filter_selector_hue(cfg: ngl.SceneCfg):
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=128, height=128)
 def filter_composition_colors(cfg: ngl.SceneCfg):
+    """Check that exposure, contrast, saturation and opacity filters apply in sequence."""
     return ngl.DrawGradient4(
         filters=[
             ngl.FilterExposure(exposure=0.9),
@@ -209,6 +220,7 @@ def filter_composition_colors(cfg: ngl.SceneCfg):
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=128, height=128)
 def filter_composition_alpha(cfg: ngl.SceneCfg):
+    """Check that successive alpha filters set, invert and premultiply the radial gradient alpha."""
     return ngl.DrawGradient(
         color0=(1, 0.5, 0),
         color1=(0, 1, 0.5),
@@ -228,7 +240,7 @@ def filter_composition_alpha(cfg: ngl.SceneCfg):
 @test_render(keyframes=1, tolerance=4)
 @ngl.scene(controls=dict(linear=ngl.scene.Bool()), width=320, height=240)
 def filter_gamma_correct(cfg: ngl.SceneCfg, linear=True):
-    """This test operates a gamma correct blending (the blending happens in linear space)"""
+    """Check that screen blending combines the gradients in linear light before conversion back to sRGB."""
 
     # Hue colors rotated clockwise
     dst = ngl.DrawGradient4(

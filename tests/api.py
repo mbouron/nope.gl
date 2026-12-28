@@ -59,6 +59,12 @@ def _get_scene():
 
 
 def api_texture_render_once_per_draw():
+    """Check render counts for shared textures when successive draws use the same scene time.
+
+    A fixed-size texture renders once per draw. A viewport-sized texture
+    renders once for each consumer.
+    """
+
     class Counter(ngl.CustomTexture):
         def __init__(self):
             self.draws = 0
@@ -83,7 +89,7 @@ def api_texture_render_once_per_draw():
 
 
 def api_animation_evaluate_edits():
-    """Standalone animation and velocity evaluation follow edited keyframe lists."""
+    """Check that standalone animation and velocity evaluation follow edits to keyframes and timestamps."""
     for size, animated_cls, keyframe_cls, velocity_cls in (
         (1, ngl.AnimatedFloat, ngl.AnimKeyFrameFloat, ngl.VelocityFloat),
         (2, ngl.AnimatedVec2, ngl.AnimKeyFrameVec2, ngl.VelocityVec2),
@@ -120,7 +126,12 @@ def api_animation_evaluate_edits():
 
 
 def api_animation_live_timestamps():
-    """Live timestamp edits keep the times as set, evaluate them as non-decreasing and invalidate consumers."""
+    """Check that live timestamp edits preserve the supplied values and invalidate animation consumers.
+
+    Evaluation treats timestamps as non-decreasing without changing the stored
+    values. Redraw at the same scene time after each edit to exercise cache
+    rebuilding for the animation and its velocity.
+    """
     for animated_cls in (ngl.AnimatedFloat, ngl.AnimatedTime):
         keyframes = [ngl.AnimKeyFrameFloat(0, 0), ngl.AnimKeyFrameFloat(1, 0.5), ngl.AnimKeyFrameFloat(2, 1)]
         anim = animated_cls(keyframes)
@@ -145,7 +156,7 @@ def api_animation_live_timestamps():
 
 
 def api_animation_keyframes_unordered():
-    """Unordered keyframes are evaluated with their times clamped to be non-decreasing."""
+    """Check that unordered keyframes evaluate like keyframes with non-decreasing clamped timestamps."""
     unordered = ngl.AnimatedFloat(
         [ngl.AnimKeyFrameFloat(2, 0), ngl.AnimKeyFrameFloat(1, 1), ngl.AnimKeyFrameFloat(3, 2)]
     )
@@ -161,7 +172,7 @@ def api_animation_keyframes_unordered():
 
 
 def api_animation_keyframes_editing_order():
-    """Keyframes editing is order-independent."""
+    """Check that editing either keyframe timestamp first produces the same final interpolation."""
     times = [0.0, 1.0]
     for move_first in (0, 1):
         kfs = [ngl.AnimKeyFrameFloat(5, 0), ngl.AnimKeyFrameFloat(6, 1)]
@@ -230,7 +241,7 @@ def api_animation_keyframes_editing_live(width=16, height=16):
 
 
 def api_animation_keyframes_empty():
-    """Animation keyframes can not be empty."""
+    """Check that animations reject removal of the last keyframe and scene creation without keyframes."""
     kf = ngl.AnimKeyFrameFloat(0, 1)
     animation = ngl.AnimatedFloat([kf])
     assert animation.remove_keyframes(kf) != 0
@@ -392,6 +403,7 @@ def api_timerange_once_reentry(width=16, height=16):
 
 
 def api_backend():
+    """Check that context configuration rejects an unknown backend identifier."""
     ctx = ngl.Context()
     fake_backend_cls = namedtuple("FakeBackend", "value")
     fake_backend = fake_backend_cls(value=0x1234)
@@ -401,6 +413,7 @@ def api_backend():
 
 
 def api_debug():
+    """Check that a context can be configured with backend debugging enabled."""
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=16, height=16, debug=True, backend=_backend))
     assert ret == 0
@@ -408,6 +421,7 @@ def api_debug():
 
 
 def api_reconfigure():
+    """Check that drawing succeeds after reconfiguring an existing context."""
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=16, height=16, backend=_backend))
     assert ret == 0
@@ -421,6 +435,7 @@ def api_reconfigure():
 
 
 def api_reconfigure_clearcolor(width=16, height=16):
+    """Check that reconfiguring the clear color changes the captured pixels."""
     import zlib
 
     capture_buffer = bytearray(width * height * 4)
@@ -451,6 +466,7 @@ def api_reconfigure_clearcolor(width=16, height=16):
 
 
 def api_reconfigure_fail():
+    """Check that failed reconfiguration disables drawing and context destruction releases the retained scene."""
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=16, height=16, backend=_backend))
     assert ret == 0
@@ -471,6 +487,7 @@ def api_reconfigure_fail():
 
 
 def api_resize():
+    """Check that an offscreen context accepts a new viewport size."""
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=16, height=16, backend=_backend))
     assert ret == 0
@@ -480,7 +497,7 @@ def api_resize():
 
 
 def api_resize_rejected_with_capture_buffer(width=16, height=16):
-    """Resizing while a capture buffer is set is refused and keeps the context usable"""
+    """Check that resizing with a capture buffer is rejected without making the context unusable."""
     capture_buffer = bytearray(width * height * 4)
     ctx = ngl.Context()
     ret = ctx.configure(
@@ -508,6 +525,7 @@ def api_resize_rejected_with_capture_buffer(width=16, height=16):
 
 
 def api_capture_buffer(width=16, height=16):
+    """Check that capture buffers can be attached and detached repeatedly without changing captured pixels."""
     import zlib
 
     ctx = ngl.Context()
@@ -526,6 +544,7 @@ def api_capture_buffer(width=16, height=16):
 
 
 def api_ctx_ownership():
+    """Check that a scene cannot be attached to two contexts simultaneously."""
     ctx = ngl.Context()
     ctx2 = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=16, height=16, backend=_backend))
@@ -542,7 +561,7 @@ def api_ctx_ownership():
 
 
 def api_ctx_reentry_during_traversal(width=64, height=64):
-    """Context operations are refused from within a context callback"""
+    """Check that context operations reject callback reentry and the context remains usable afterward."""
 
     class ReenteringCustomTexture(ngl.CustomTexture):
         def __init__(self):
@@ -612,7 +631,10 @@ def api_ctx_reentry_during_traversal(width=64, height=64):
 
 
 def api_range_edits_during_callbacks():
-    """Atomic range updates obey the same guard as individual parameter setters."""
+    """Check that atomic range updates are rejected during callbacks and accepted outside them.
+
+    These updates must obey the same guard as individual parameter setters.
+    """
     events = []
     trf = ngl.TimeRangeFilter(ngl.DrawColor(), start=0, end=1)
     trf2d = ngl.TimeRangeFilter2D(ngl.Group2D(), start=0, end=1)
@@ -660,7 +682,11 @@ def api_range_edits_during_callbacks():
 
 
 def api_capture_buffer_rejected_lifetime():
-    """Rejected buffer replacements keep the native capture pointer alive."""
+    """Check that rejected buffer replacements retain the active capture buffer until a valid replacement.
+
+    The buffer must stay alive because native code still holds its capture
+    pointer.
+    """
 
     class Capture(bytearray):
         pass
@@ -708,7 +734,7 @@ def api_capture_buffer_rejected_lifetime():
 
 
 def api_scene_context_transfer():
-    """Test transfering a scene from one context to another"""
+    """Check that a detached scene can be attached to and drawn by another context."""
     scene = _get_scene()
     ctx = ngl.Context()
     ctx2 = ngl.Context()
@@ -725,7 +751,7 @@ def api_scene_context_transfer():
 
 
 def api_scene_lifetime():
-    """Test if the context is still working properly when we release the user scene ownership"""
+    """Check that a context keeps its scene alive after the caller releases its reference."""
     scene = _get_scene()
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=16, height=16, backend=_backend))
@@ -737,7 +763,7 @@ def api_scene_lifetime():
 
 
 def api_scene_mutate():
-    """Test if the scene association prevents graph structure changes"""
+    """Check that scene ownership allows supported live edits and rejects unsupported graph changes."""
     hook = ngl.Group()
     grid = ngl.GridLayout()
     eval = ngl.EvalVec3()
@@ -756,7 +782,7 @@ def api_scene_mutate():
 
 
 def api_scene_incomplete_node():
-    """A node missing a mandatory parameter must be rejected"""
+    """Check that scene validation rejects a node missing required parameters anywhere in the graph."""
 
     try:
         ngl.Scene.from_params(ngl.Group(children=[ngl.Draw()]))
@@ -774,7 +800,7 @@ def api_scene_incomplete_node():
 
 
 def api_scene_ownership():
-    """Test if part of a graph is shared between 2 different scenes"""
+    """Check that distinct scenes cannot share the same geometry node."""
     shared_geometry = ngl.Quad()
     scene0 = ngl.Scene.from_params(ngl.DrawColor(geometry=shared_geometry))
     try:
@@ -788,7 +814,7 @@ def api_scene_ownership():
 
 
 def api_scene_resilience():
-    """Similar to API the scene ownership test but make sure the API is error resilient"""
+    """Check that rejected sharing with a second scene leaves the first scene drawable."""
     shared_geometry = ngl.Quad()
     scene0 = ngl.Scene.from_params(ngl.DrawColor(geometry=shared_geometry))
 
@@ -812,7 +838,10 @@ def api_scene_resilience():
 
 
 def api_scene_files_during_callbacks():
-    """Scene filepaths stay fixed from the first init through the last uninit."""
+    """Check that scene file paths stay fixed from the first init callback through the last uninit callback.
+
+    File path updates must be accepted again after the scene is detached.
+    """
     with tempfile.TemporaryDirectory(prefix="ngl-scene-files-") as tmp:
         old_path = Path(tmp) / "old.bin"
         new_path = Path(tmp) / "new.bin"
@@ -859,6 +888,7 @@ def api_scene_files_during_callbacks():
 
 
 def api_scene_files():
+    """Check that the scene file list follows path replacements and live additions or removals of media nodes."""
     # Store abstract file references in the graph
     media = ngl.Media(filename="nope")
     root = ngl.Group(
@@ -1014,6 +1044,7 @@ def api_scene_live_edits(width=64, height=64):
 
 
 def api_capture_buffer_lifetime(width=1024, height=1024):
+    """Check that drawing remains valid after the caller releases its capture buffer reference."""
     capture_buffer = bytearray(width * height * 4)
     ctx = ngl.Context()
     ret = ctx.configure(
@@ -1030,6 +1061,7 @@ def api_capture_buffer_lifetime(width=1024, height=1024):
 # Exercise the HUD rasterization. We can't really check the output, so this is
 # just for blind coverage and similar code instrumentalization.
 def api_hud(width=234, height=123):
+    """Check that repeated draws succeed with the HUD enabled."""
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=width, height=height, backend=_backend, hud=True))
     assert ret == 0
@@ -1041,6 +1073,7 @@ def api_hud(width=234, height=123):
 
 
 def api_hud_csv(width=16, height=16):
+    """Check that HUD CSV output contains the expected timestamps, draw counts and stable resource usage."""
     ctx = ngl.Context()
 
     # We can't use NamedTemporaryFile because we may not be able to open it
@@ -1147,15 +1180,18 @@ def _api_text_live_change(width=320, height=240, font_faces=None):
 
 
 def api_text_live_change():
+    """Check that live text edits, including empty strings, render like freshly constructed scenes."""
     return _api_text_live_change()
 
 
 def api_text_live_change_with_font():
+    """Check that live text edits with an explicit font render like freshly constructed scenes."""
     font_faces = Path(__file__).resolve().parent / "assets" / "fonts" / "Quicksand-Medium.ttf"
     return _api_text_live_change(font_faces=[ngl.FontFace(font_faces.as_posix())])
 
 
 def api_text_font_loading():
+    """Check that invalid font files and face indices are rejected before loading a valid font."""
     font = Path(__file__).resolve().parent / "assets" / "fonts" / "Quicksand-Medium.ttf"
     ctx = ngl.Context()
     assert ctx.configure(ngl.Config(offscreen=True, width=16, height=16, backend=_backend)) == 0
@@ -1177,7 +1213,7 @@ def api_text_font_loading():
 
 
 def api_text_font_scale():
-    """Equivalent point-size/DPI pairs preserve multiline layout and glyph geometry."""
+    """Check that equivalent point-size and DPI pairs preserve multiline layout and glyph geometry."""
     font = Path(__file__).resolve().parent / "assets" / "fonts" / "Quicksand-Medium.ttf"
     width, height = 320, 240
     capture = bytearray(width * height * 4)
@@ -1205,7 +1241,7 @@ def api_text_font_scale():
 
 
 def api_text_font_units():
-    """Auto-fit glyphs and effects are independent of the requested pixel size."""
+    """Check that fitted text and its effects preserve their appearance across requested pixel sizes."""
     font_dir = Path(__file__).resolve().parent / "assets" / "fonts"
     fonts = [font_dir / name for name in ("Quicksand-Medium.ttf", "Cairo-SemiBold.ttf")]
     capture = bytearray(320 * 240 * 4)
@@ -1236,7 +1272,11 @@ def api_text_font_units():
 
 
 def api_text_font_fallback_units():
-    """Fallback geometry and effects use the selected face's units per em."""
+    """Check that fallback glyphs and effects match the fallback font used on its own.
+
+    Give the primary and fallback fonts different units per em to ensure that
+    geometry and effects use the selected fallback face's units.
+    """
     font_dir = Path(__file__).resolve().parent / "assets" / "fonts"
     primary = bytearray((font_dir / "Quicksand-Medium.ttf").read_bytes())
     # Give the primary font a different upem from the Arabic fallback (1000).
@@ -1279,7 +1319,7 @@ def api_text_font_fallback_units():
 
 
 def api_text_font_collection():
-    """Selecting either face in a collection matches its standalone font."""
+    """Check that each selected face in a font collection matches its standalone font."""
     font_dir = Path(__file__).resolve().parent / "assets" / "fonts"
     fonts = [font_dir / "Quicksand-Medium.ttf", font_dir / "Cairo-SemiBold.ttf"]
 
@@ -1322,6 +1362,7 @@ def api_text_font_collection():
 
 
 def api_media_sharing_failure():
+    """Check scene creation with a media node shared by multiple textures."""
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=16, height=16, backend=_backend))
     assert ret == 0
@@ -1335,10 +1376,10 @@ def api_media_sharing_failure():
 
 
 def api_media_nonblocking(width=64, height=64, timeout=30):
-    """
-    A non-blocking context keeps displaying a still image while decoding its
-    replacement, including one replaced before being displayed. Drawn at the
-    same time until ngl_needs_redraw() returns 0, it draws the frames of a
+    """Check that non-blocking media replacements preserve the displayed image until decoding completes.
+
+    Replace some images again before they are displayed. Redraw at the same
+    scene time until needs_redraw() clears, then compare the results with a
     blocking context.
     """
     import time
@@ -1397,6 +1438,7 @@ def api_media_nonblocking(width=64, height=64, timeout=30):
 
 
 def api_denied_node_live_change(width=320, height=240):
+    """Check that live translation accepts literal values but rejects replacement with a node."""
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=width, height=height, backend=_backend))
     assert ret == 0
@@ -1414,6 +1456,7 @@ def api_denied_node_live_change(width=320, height=240):
 
 
 def api_livectls():
+    """Check that live controls expose their node types and retain edited values after scene detachment."""
     # Build a scene and extract its live controls
     rng = random.Random(0)
     root = ngl.Group(
@@ -1486,6 +1529,7 @@ def api_livectls():
 
 
 def api_reset_scene(width=320, height=240):
+    """Check that a scene can be repeatedly detached and reattached between draws."""
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=width, height=height, backend=_backend))
     assert ret == 0
@@ -1501,7 +1545,7 @@ def api_reset_scene(width=320, height=240):
 
 
 def api_rejected_request_keeps_the_context(width=16, height=16):
-    """An unsupported request does not mark the context unconfigured."""
+    """Check that a rejected resize leaves the context usable for drawing and scene reassignment."""
     scene = _get_scene()
 
     capture_buffer = bytearray(width * height * 4)
@@ -1536,7 +1580,7 @@ def api_rejected_request_keeps_the_context(width=16, height=16):
 
 
 def api_backend_config(width=16, height=16):
-    """Backend specific configuration rules"""
+    """Check that backend-specific configuration requires a matching explicit backend and valid sharing options."""
     ctx = ngl.Context()
     ret = ctx.configure(
         ngl.Config(
@@ -1583,6 +1627,7 @@ def api_backend_config(width=16, height=16):
 
 
 def api_shader_init_fail(width=320, height=240):
+    """Check that repeated shader initialization failures leave the context usable."""
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=width, height=height, backend=_backend))
     assert ret == 0
@@ -1613,7 +1658,7 @@ def _check_paints(fill_paint, stroke_paint, width=256, height=256):
 
 
 def api_paint_fill_and_stroke_shared():
-    """A paint node can be used for both fill and stroke"""
+    """Check that scene initialization accepts one paint shared by fill and stroke."""
     paint = ngl.ColorPaint(color=(1.0, 0.0, 0.0, 1.0))
     assert _check_paints(paint, paint) == 0
 
@@ -1633,7 +1678,7 @@ def api_paint_fill_and_stroke_shared():
 
 
 def api_paint_fill_and_stroke_resource_clash():
-    """A resource key used in both the fill and stroke paints must point to the same node."""
+    """Check that fill and stroke reject a shared resource name bound to different nodes."""
     color = ngl.UniformVec4()
     fill_paint = ngl.CustomPaint(
         glsl="vec4 main(const ngl_FragmentInput frag) { return color; }", resources={"color": color}
@@ -1656,7 +1701,11 @@ def api_paint_fill_and_stroke_resource_clash():
 
 
 def api_custompaint_texture(width=64, height=64):
-    """A CustomPaint texture is shown like a TexturePaint's; its resources are sampled as is."""
+    """Check that custom paint texture sampling matches TexturePaint under scaling and content transforms.
+
+    Explicit resource textures cover the rectangle unchanged by content
+    transforms.
+    """
     capture_buffer = bytearray(width * height * 4)
     ctx = ngl.Context()
     ret = ctx.configure(
@@ -1787,9 +1836,11 @@ def _create_trf_scene(start, end, keep_active=False):
 
 
 def api_trf_seek(width=320, height=240):
-    """
-    Run a special time sequence on a particularly crafted time filtered
-    diamond-tree graph to detect potential release/prefetch issues.
+    """Check that seeking forward, backward and forward again succeeds across nested time ranges.
+
+    Use a graph where render-to-texture and draw nodes share a texture,
+    forming a diamond. The time sequence is chosen to expose resource release
+    or prefetch errors when entering and leaving the time ranges.
     """
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=width, height=height, backend=_backend))
@@ -1808,10 +1859,11 @@ def api_trf_seek(width=320, height=240):
 
 
 def api_trf_seek_keep_alive(width=320, height=240):
-    """
-    Run a special time sequence on a particularly crafted time filtered
-    diamond-tree graph (with nodes being kept active artificially) to detect
-    potential release/prefetch issues.
+    """Check that seeking across nested time ranges succeeds with nodes kept active by prefetching.
+
+    Use the same time sequence and diamond-shaped subgraphs as api_trf_seek
+    to detect resource release or prefetch errors. An additional time range
+    keeps nodes active without updating or drawing them.
     """
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=width, height=height, backend=_backend))
@@ -1838,10 +1890,11 @@ def _is_active(ctx, t, label):
 
 
 def api_timerange_loop_prefetch(width=16, height=16):
-    """
-    Time ranges covering the loop start stay active. Other ranges in the loop
-    are prefetched before playback reaches them. Changes to the loop range
-    also take effect while playback is paused.
+    """Check that loop ranges keep or prefetch media before it is needed again.
+
+    Ranges covering the loop start stay active. Other ranges are prefetched
+    before playback reaches them. Loop edits also take effect while playback
+    is paused at an unchanged scene time, and non-finite endpoints are rejected.
     """
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=width, height=height, backend=_backend))
@@ -1922,10 +1975,10 @@ def api_timerange_loop_prefetch(width=16, height=16):
 
 
 def api_media_loop_range(width=32, height=24):
-    """
-    Looping renders the same frames as seeking to the same scene times.
-    This includes time remapping, held frames, loop range changes and media
-    updated only within a parent time range.
+    """Check that looping renders the same frames as seeking to the same scene times.
+
+    Cover time remapping, held frames, loop edits and media restricted by a
+    parent time range.
     """
     m0 = load_media("mire")
 
@@ -2013,11 +2066,11 @@ def api_media_loop_range(width=32, height=24):
 
 
 def api_media_remap_change(width=32, height=24):
-    """
-    Changing the time remapping of a playing media renders the frames of the
-    new remapping, as a media created with it does. This includes a change of
-    the part of the media played, which the player follows without being
-    opened again.
+    """Check that live time-remapping edits render the same frames as media created with the new mapping.
+
+    Change both the scene times and the portion of the media being played,
+    with and without looping. The player must follow these edits without
+    being opened again.
     """
     m0 = load_media("mire")
 
@@ -2062,10 +2115,7 @@ def api_media_remap_change(width=32, height=24):
 
 
 def api_media_missing(width=16, height=16):
-    """
-    A missing media file must not make ctx.draw() fail, whether the video is
-    being prefetched before its visible range or requested within that range.
-    """
+    """Check that missing media does not make drawing fail during prefetch or within its visible range."""
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=width, height=height, backend=_backend))
     assert ret == 0
@@ -2079,9 +2129,7 @@ def api_media_missing(width=16, height=16):
 
 
 def api_dot(width=320, height=240):
-    """
-    Exercise the ngl.dot() API.
-    """
+    """Check that ctx.dot() exports the scene graph at different scene times."""
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=width, height=height, backend=_backend))
     scene = _get_scene()
@@ -2091,9 +2139,10 @@ def api_dot(width=320, height=240):
 
 
 def api_probing():
-    """
-    Exercise the probing APIs; the result is platform/hardware specific so
-    tricky to test its output
+    """Check that backend enumeration and probing complete.
+
+    Print their results for inspection; the available backends and capabilities
+    depend on the platform and hardware.
     """
     backends = ngl.get_backends()
     probe = ngl.probe_backends()
@@ -2102,9 +2151,11 @@ def api_probing():
 
 
 def api_get_backend():
-    """
-    Exercise the ngl.Context.get_backend() API; the result is platform/hardware
-    specific so tricky to test its output
+    """Check that a configured context reports its selected backend and capabilities.
+
+    Queries before configuration must fail. Automatic selection must report a
+    concrete default backend. Capabilities depend on the platform and hardware,
+    so only check that they are present and print them for inspection.
     """
     ctx = ngl.Context()
     cfg = ngl.Config(offscreen=True, width=32, height=32, backend=_backend)
@@ -2128,6 +2179,7 @@ def api_get_backend():
 
 
 def api_viewport():
+    """Check that the viewport fits the scene aspect ratio and resets when the scene is detached."""
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=640, height=480, backend=_backend))
     assert ret == 0
@@ -2142,7 +2194,7 @@ def api_viewport():
 
 
 def api_node_duplicate():
-    """Test duplicating a node graph with shared resources (default)"""
+    """Check that duplicating a graph with default resource sharing allows scene creation from the original."""
     shared = ngl.UniformFloat(value=0.5)
     child1 = ngl.DrawColor(opacity=shared)
     child2 = ngl.DrawColor(opacity=shared)
@@ -2159,7 +2211,7 @@ def api_node_duplicate():
 
 
 def api_node_duplicate_resources():
-    """Test duplicating a node graph with duplicated resources"""
+    """Check that duplicating resources creates a separate scene with identical serialization."""
     shared = ngl.UniformFloat(value=0.5)
     child1 = ngl.DrawColor(opacity=shared)
     child2 = ngl.DrawColor(opacity=shared)
@@ -2176,7 +2228,7 @@ def api_node_duplicate_resources():
 
 
 def api_scene_duplicate():
-    """Test duplicating a scene"""
+    """Check that scene duplication preserves metadata and serialization and can attach to a context."""
     shared = ngl.UniformFloat(value=0.75)
     root = ngl.Group(
         children=[
@@ -2204,7 +2256,7 @@ def api_scene_duplicate():
 
 
 def api_scene_duplicate_with_ctx():
-    """Test duplicating a scene that is currently attached to a rendering context"""
+    """Check that a duplicate of an attached scene can be assigned to a separate context."""
     scene = _get_scene()
     ctx = ngl.Context()
     ret = ctx.configure(ngl.Config(offscreen=True, width=16, height=16, backend=_backend))
@@ -2225,6 +2277,7 @@ def api_scene_duplicate_with_ctx():
 
 
 def api_transform_chain_check():
+    """Check that scene creation rejects a camera transform chain without a terminal identity node."""
     invalid_chain = ngl.Translate(ngl.Rotate(ngl.Skew()))
     root = ngl.Camera(eye_transform=invalid_chain)
     try:
@@ -2247,8 +2300,9 @@ def _create_trf_scene_with_media(start, end):
 
 
 def api_update_with_timeranges(width=320, height=240):
-    """
-    Exercise the `ngl_update()` API
+    """Check that ctx.update() succeeds across time ranges without changing captured pixels.
+
+    Only ctx.draw() should change the captured image.
     """
     ngl.log_set_min_level(ngl.Log.VERBOSE)
     capture_buffer = bytearray(width * height * 4)
@@ -2298,7 +2352,7 @@ def api_update_with_timeranges(width=320, height=240):
 
 
 def api_bounding_box_before_draw(width=256, height=256):
-    """Test that bounding box and transform APIs do not crash before the graph is initialized"""
+    """Check that bounds and transform queries return zeros before drawing and computed values afterward."""
     ctx = ngl.Context()
     ret = ctx.configure(
         ngl.Config(
@@ -2381,7 +2435,7 @@ def api_bounding_box_before_draw(width=256, height=256):
 
 
 def api_bounding_box(width=256, height=256):
-    """Test the bounding box API with cascading 2D transforms"""
+    """Check that a translated rectangle and its ancestors report the same accumulated bounds."""
     ctx = ngl.Context()
     ret = ctx.configure(
         ngl.Config(
@@ -2537,7 +2591,10 @@ def api_2d_mask_children(width=64, height=64):
 
 
 def api_2d_effect_crop(width=32, height=32):
-    """Effect2D can disable canvas cropping; Layer2D and Mask2D always crop."""
+    """Check that only Effect2D can retain bounds outside the canvas when cropping is disabled.
+
+    Layer2D and Mask2D must always crop to the canvas.
+    """
     ctx = ngl.Context()
     assert ctx.configure(ngl.Config(offscreen=True, width=width, height=height, backend=_backend)) == 0
 
@@ -2565,7 +2622,7 @@ def api_2d_effect_crop(width=32, height=32):
 
 
 def api_2d_effect_direct_passthrough(width=64, height=64):
-    """Direct passthrough matches Group2D and resumes shader processing."""
+    """Check that direct passthrough matches Group2D and switches back to shader processing when needed."""
     capture_buffer = bytearray(width * height * 4)
     ctx = ngl.Context()
     config = ngl.Config(offscreen=True, width=width, height=height, backend=_backend, capture_buffer=capture_buffer)
@@ -2671,7 +2728,7 @@ def api_2d_effect_direct_passthrough_formats(width=64, height=64):
 
 
 def api_bounding_box_timerangefilter2d(width=256, height=256):
-    """A TimeRangeFilter2D reports the bounding box of its child while active"""
+    """Check that an active TimeRangeFilter2D reports the bounds of its child."""
     ctx = ngl.Context()
     assert ctx.configure(ngl.Config(offscreen=True, width=width, height=height, backend=_backend)) == 0
 
@@ -2688,7 +2745,7 @@ def api_bounding_box_timerangefilter2d(width=256, height=256):
 
 
 def api_bounding_box_drawrect2d(width=256, height=256):
-    """Test the bounding box API with a scaled DrawRect2D"""
+    """Check that group scaling changes the rectangle bounds reported by the child and its ancestors."""
     ctx = ngl.Context()
     ret = ctx.configure(
         ngl.Config(
@@ -2737,7 +2794,7 @@ def api_bounding_box_drawrect2d(width=256, height=256):
 
 
 def api_bounding_box_offscreen_canvas(width=256, height=256):
-    """OffscreenCanvas2D does not affect ancestor bounds."""
+    """Check that offscreen canvas contents do not enlarge ancestor bounds."""
     ctx = ngl.Context()
     ret = ctx.configure(
         ngl.Config(
@@ -2782,7 +2839,7 @@ def api_bounding_box_offscreen_canvas(width=256, height=256):
 
 
 def api_bounding_box_multiple_children(width=256, height=256):
-    """Test the bounding box union with multiple children"""
+    """Check that group and canvas bounds enclose the union of their child rectangles."""
     ctx = ngl.Context()
     ret = ctx.configure(
         ngl.Config(
@@ -2840,7 +2897,7 @@ def api_bounding_box_multiple_children(width=256, height=256):
 
 
 def api_bounding_box_intersection(width=256, height=256):
-    """Test the node intersection API with a rotated DrawRect2D"""
+    """Check that hit testing finds points inside the rectangle and rejects points outside it."""
     ctx = ngl.Context()
     ret = ctx.configure(
         ngl.Config(
@@ -2879,7 +2936,7 @@ def api_bounding_box_intersection(width=256, height=256):
 
 
 def api_bounding_box_intersection_after_scene_reset(width=64, height=64):
-    """Test the node intersection API after a scene reset"""
+    """Check that hit testing returns no nodes after the scene is detached and released."""
     ctx = ngl.Context()
     ret = ctx.configure(
         ngl.Config(
@@ -2908,7 +2965,7 @@ def api_bounding_box_intersection_after_scene_reset(width=64, height=64):
 
 
 def api_bounding_box_rotation(width=256, height=256):
-    """Test the bounding box API with a 90° rotated DrawRect2D"""
+    """Check that a 90-degree rotation swaps rectangle bound dimensions while preserving the center."""
     ctx = ngl.Context()
     ret = ctx.configure(
         ngl.Config(
@@ -2951,7 +3008,10 @@ def api_bounding_box_rotation(width=256, height=256):
 
 
 def api_bounding_box_intersection_rotated(width=256, height=256):
-    """Test hit-testing with a 45° rotated DrawRect2D (diamond shape)"""
+    """Check that hit testing rejects points inside the bounding box but outside the rotated square.
+
+    Rotate a DrawRect2D by 45 degrees to form a diamond.
+    """
     ctx = ngl.Context()
     ret = ctx.configure(
         ngl.Config(
@@ -2996,7 +3056,10 @@ def api_bounding_box_intersection_rotated(width=256, height=256):
 
 
 def _decompose_transform(matrix):
-    """Decompose a 2D TRS 4x4 column-major matrix into position, rotation, scale"""
+    """Decompose a column-major 4x4 matrix into 2D position, rotation and scale.
+
+    Assume the matrix contains only translation, rotation and scale (TRS).
+    """
     # Column-major: m[0],m[1] = first column, m[4],m[5] = second column, m[12],m[13] = translation
     sx = math.sqrt(matrix[0] ** 2 + matrix[1] ** 2)
     sy = math.sqrt(matrix[4] ** 2 + matrix[5] ** 2)
@@ -3006,7 +3069,7 @@ def _decompose_transform(matrix):
 
 
 def api_transform_matrix(width=256, height=256):
-    """Test the transform matrix API with translate + rotation + scale"""
+    """Check that global matrices combine translation, rotation and scale and propagate to the child."""
     ctx = ngl.Context()
     ret = ctx.configure(
         ngl.Config(
@@ -3061,7 +3124,7 @@ def api_transform_matrix(width=256, height=256):
 
 
 def api_transform_matrix_nested(width=256, height=256):
-    """Test the transform matrix API with nested Group2D transforms"""
+    """Check that nested group translations accumulate in the child global transform."""
     ctx = ngl.Context()
     ret = ctx.configure(
         ngl.Config(
@@ -3111,7 +3174,10 @@ def api_transform_matrix_nested(width=256, height=256):
 
 
 def api_param_get(width=256, height=256):
-    """Test the ngl_node_param_get_* API via generated getter methods"""
+    """Check that generated getters return defaults, configured parameters and subsequently edited values.
+
+    These getters exercise the ngl_node_param_get_* API.
+    """
     fill = ngl.ColorPaint(color=(0.8, 0.2, 0.1, 1.0))
     rect = ngl.DrawRect2D(rect=(10, 20, 100, 80), fill=fill)
 
@@ -3146,7 +3212,7 @@ def api_param_get(width=256, height=256):
 
 
 def api_transform_matrix_rotation_stability(width=256, height=256):
-    """Test that rotation round-trips through the transform matrix for all angles"""
+    """Check that global rotation matches angles sampled across a full turn, including the wrap boundary."""
     ctx = ngl.Context()
     ret = ctx.configure(
         ngl.Config(
@@ -3179,7 +3245,7 @@ def api_transform_matrix_rotation_stability(width=256, height=256):
 
 
 def api_global_transform_getters(width=256, height=256):
-    """Test the convenience getters for global position, rotation, scale"""
+    """Check that global position, rotation and scale propagate from the group to its child."""
     ctx = ngl.Context()
     ret = ctx.configure(
         ngl.Config(

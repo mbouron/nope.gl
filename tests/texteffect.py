@@ -27,6 +27,7 @@ from pynopegl_utils.tests.cmp_render import test_render
 @test_render(keyframes=10, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=180)
 def texteffect_color(cfg: ngl.SceneCfg):
+    """Check that each rainbow letter retains its hue while its saturation and lightness animate."""
     cfg.duration = 3
 
     text = "Rainbow"
@@ -59,6 +60,7 @@ def texteffect_color(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=180)
 def texteffect_opacity(cfg: ngl.SceneCfg):
+    """Check that successive lines fade out and back in with overlapping timing."""
     cfg.duration = 3
 
     animkf = [
@@ -80,6 +82,7 @@ def texteffect_opacity(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=180)
 def texteffect_transform(cfg: ngl.SceneCfg):
+    """Check that words bounce into place in a reproducible random order."""
     cfg.duration = 3
 
     animkf = [
@@ -105,6 +108,7 @@ def texteffect_transform(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=180)
 def texteffect_scale(cfg: ngl.SceneCfg):
+    """Check that characters grow from zero size with a bounce in random order."""
     cfg.duration = 3
 
     animkf = [
@@ -129,6 +133,7 @@ def texteffect_scale(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=360, height=360)  # FIXME rotation doesn't look good with non-square
 def texteffect_rotate(cfg: ngl.SceneCfg):
+    """Check that characters rotate around their bottom-left anchors."""
     cfg.duration = 4
 
     animkf = [
@@ -153,6 +158,7 @@ def texteffect_rotate(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=180)
 def texteffect_box_anchor(cfg: ngl.SceneCfg):
+    """Check that characters grow from the center of the text box."""
     cfg.duration = 3
 
     animkf = [
@@ -178,6 +184,7 @@ def texteffect_box_anchor(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=180)
 def texteffect_vp_anchor(cfg: ngl.SceneCfg):
+    """Check that characters grow from the bottom center of the viewport."""
     cfg.duration = 3
 
     animkf = [
@@ -203,6 +210,7 @@ def texteffect_vp_anchor(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=180)
 def texteffect_combined_diff_anchors(cfg: ngl.SceneCfg):
+    """Check that characters combine scaling from the viewport anchor with rotation around their own anchors."""
     cfg.duration = 3
 
     animkf_rotate = [
@@ -242,6 +250,11 @@ def texteffect_combined_diff_anchors(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=180)
 def texteffect_chars_space_nospace(cfg: ngl.SceneCfg):
+    """Check that excluding spaces changes the timing of the character color animation.
+
+    The upper line includes spaces in the effect sequence; the lower line
+    skips them.
+    """
     cfg.duration = 5
 
     animkf = [
@@ -263,6 +276,7 @@ def texteffect_chars_space_nospace(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=180)
 def texteffect_blur(cfg: ngl.SceneCfg):
+    """Check that the glyph blurs and returns to a sharp edge."""
     cfg.duration = 5
     animkf = [
         ngl.AnimKeyFrameFloat(0, 0),
@@ -276,6 +290,7 @@ def texteffect_blur(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=180)
 def texteffect_blur_outline(cfg: ngl.SceneCfg):
+    """Check that blur also softens the glyph outline."""
     cfg.duration = 5
     animkf = [
         ngl.AnimKeyFrameFloat(0, 0),
@@ -289,6 +304,7 @@ def texteffect_blur_outline(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=180)
 def texteffect_glow(cfg: ngl.SceneCfg):
+    """Check that a red glow expands around the glyph and recedes."""
     cfg.duration = 5
     animkf = [
         ngl.AnimKeyFrameFloat(0, 0),
@@ -302,6 +318,7 @@ def texteffect_glow(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=2, diff_threshold=0.003)
 @ngl.scene(width=320, height=180)
 def texteffect_glow_outline(cfg: ngl.SceneCfg):
+    """Check that animated glow surrounds an outlined glyph."""
     cfg.duration = 5
     animkf = [
         ngl.AnimKeyFrameFloat(0, 0),
@@ -315,6 +332,7 @@ def texteffect_glow_outline(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=180)
 def texteffect_outline_pos(cfg: ngl.SceneCfg):
+    """Check that animating the outline position moves the border across the glyph edge."""
     cfg.duration = 5
     animkf = [
         ngl.AnimKeyFrameFloat(0, 0),

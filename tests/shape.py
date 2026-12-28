@@ -39,6 +39,7 @@ from pynopegl_utils.toolbox.shapes import equilateral_triangle_coords
 )
 @ngl.scene()
 def shape_precision_iovar(cfg: ngl.SceneCfg):
+    """Check that a color gradient survives differing vertex-output and fragment-input precision qualifiers."""
     vert = textwrap.dedent("""\
         void main()
         {
@@ -68,6 +69,7 @@ def _draw_shape(geometry, color, **kwargs):
     width=320, height=320, controls=dict(sz=ngl.scene.Range(range=[0.1, 2], unit_base=100), color=ngl.scene.Color())
 )
 def shape_triangle(cfg: ngl.SceneCfg, sz=1, color=COLORS.orange):
+    """Check that the triangle geometry renders a solid equilateral triangle."""
     p0, p1, p2 = equilateral_triangle_coords(sz)
     geometry = ngl.Triangle(p0, p1, p2)
     return _draw_shape(geometry, color)
@@ -78,6 +80,7 @@ def shape_triangle(cfg: ngl.SceneCfg, sz=1, color=COLORS.orange):
     width=320, height=320, controls=dict(sz=ngl.scene.Range(range=[0.1, 2], unit_base=100), color=ngl.scene.Color())
 )
 def shape_triangle_msaa(cfg: ngl.SceneCfg, sz=1, color=COLORS.orange):
+    """Check that four-sample antialiasing smooths the triangle edges."""
     p0, p1, p2 = equilateral_triangle_coords(sz)
     geometry = ngl.Triangle(p0, p1, p2)
     return _draw_shape(geometry, color)
@@ -97,6 +100,7 @@ def shape_triangle_msaa(cfg: ngl.SceneCfg, sz=1, color=COLORS.orange):
 def shape_quad(
     cfg: ngl.SceneCfg, corner=(-0.5, -0.8, 0), width=(0.9, 0.2, 0), height=(0.1, 1.3, 0), color=COLORS.sgreen
 ):
+    """Check that non-orthogonal width and height vectors produce a skewed quad."""
     geometry = ngl.Quad(corner, width, height)
     return _draw_shape(geometry, color)
 
@@ -106,6 +110,7 @@ def shape_quad(
     width=320, height=320, controls=dict(radius=ngl.scene.Range(range=[0.1, 2], unit_base=100), color=ngl.scene.Color())
 )
 def shape_circle(cfg: ngl.SceneCfg, radius=0.5, color=COLORS.azure):
+    """Check that the circle geometry renders a solid disk at the requested radius."""
     geometry = ngl.Circle(radius, npoints=64)
     return _draw_shape(geometry, color)
 
@@ -170,30 +175,35 @@ def _shape_geometry(cfg: ngl.SceneCfg, set_normals=False, set_indices=False):
 @test_render()
 @ngl.scene(width=320, height=320)
 def shape_geometry(cfg: ngl.SceneCfg):
+    """Check that an explicit vertex buffer renders three rotated cube faces."""
     return _shape_geometry(cfg, set_normals=False, set_indices=False)
 
 
 @test_render()
 @ngl.scene(width=320, height=320)
 def shape_geometry_normals(cfg: ngl.SceneCfg):
+    """Check that explicit normals color the three rotated cube faces by their orientation."""
     return _shape_geometry(cfg, set_normals=True, set_indices=False)
 
 
 @test_render()
 @ngl.scene(width=320, height=320)
 def shape_geometry_indices(cfg: ngl.SceneCfg):
+    """Check that indexed vertices render the three rotated cube faces."""
     return _shape_geometry(cfg, set_normals=False, set_indices=True)
 
 
 @test_render()
 @ngl.scene(width=320, height=320)
 def shape_geometry_normals_indices(cfg: ngl.SceneCfg):
+    """Check that indexed geometry preserves the face colors derived from explicit normals."""
     return _shape_geometry(cfg, set_normals=True, set_indices=True)
 
 
 @test_render(diff_threshold=0.003)
 @ngl.scene(width=320, height=320)
 def shape_geometry_with_drawother(cfg: ngl.SceneCfg):
+    """Check that DrawColor renders custom triangle geometry supplied through vertex buffers."""
     vertices_data = array.array("f")
     uvcoords_data = array.array("f")
     boundaries = (
@@ -220,6 +230,7 @@ def shape_geometry_with_drawother(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=320, height=320)
 def shape_diamond_colormask(cfg: ngl.SceneCfg):
+    """Check that color write masks produce white, yellow, cyan and magenta copies of shared geometry."""
     color_write_masks = ("r+g+b+a", "r+g+a", "g+b+a", "r+b+a")
     geometry = ngl.Circle(npoints=5)
     scenes = [ngl.DrawColor(COLORS.white, geometry=geometry, color_write_mask=cwm) for cwm in color_write_masks]
@@ -235,6 +246,7 @@ def _get_morphing_coordinates(rng, n, x_off, y_off):
 @test_render(keyframes=8, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=320, controls=dict(n=ngl.scene.Range(range=[2, 50])))
 def shape_morphing(cfg: ngl.SceneCfg, n=6):
+    """Check that animated vertex buffers deform a cyan triangle strip."""
     cfg.duration = 5.0
     vertices_tl = _get_morphing_coordinates(cfg.rng, n, -1, 0)
     vertices_tr = _get_morphing_coordinates(cfg.rng, n, 0, 0)
@@ -264,6 +276,7 @@ def _get_cropboard_function(set_indices=False):
         controls=dict(dim_clr=ngl.scene.Range(range=[1, 50]), dim_cut=ngl.scene.Range(range=[1, 50])),
     )
     def cropboard(cfg: ngl.SceneCfg, dim_clr=3, dim_cut=9):
+        """Check that instanced texture fragments move into a complete grid while their colors animate."""
         cfg.duration = 5.0 + 1.0
 
         nb_kf = 2
@@ -375,6 +388,7 @@ void main()
 @test_render()
 @ngl.scene(width=320, height=320)
 def shape_triangles_mat4_attribute(cfg: ngl.SceneCfg):
+    """Check that per-instance matrices place two triangles on opposite sides of the viewport."""
     p0, p1, p2 = equilateral_triangle_coords(1)
     geometry = ngl.Triangle(p0, p1, p2)
     matrices = ngl.BufferMat4(
@@ -421,6 +435,7 @@ def _get_shape_function(shape, cull_mode):
     @test_render()
     @ngl.scene(width=320, height=320)
     def shape_function(cfg: ngl.SceneCfg):
+        """Check that face culling shows or hides the shape according to its winding."""
         return _get_shape_scene(cfg, shape, cull_mode)
 
     return shape_function

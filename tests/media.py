@@ -67,6 +67,7 @@ def _get_time_scene(cfg: ngl.SceneCfg):
 @test_render(keyframes=3, tolerance=1)
 @ngl.scene(width=320, height=240)
 def media_flat_remap(cfg: ngl.SceneCfg):
+    """Check that a single time-remapping keyframe holds the same video frame throughout the scene."""
     m0 = load_media("mire")
     cfg.duration = m0.duration
     cfg.width, cfg.height = m0.width, m0.height
@@ -89,6 +90,7 @@ def media_flat_remap(cfg: ngl.SceneCfg):
 )
 @ngl.scene()
 def media_phases_display(cfg: ngl.SceneCfg):
+    """Check that video freezes before and after playback and stays hidden outside its active range."""
     return _get_time_scene(cfg)
 
 
@@ -97,6 +99,7 @@ def media_phases_display(cfg: ngl.SceneCfg):
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=320, height=240)
 def media_clamp(cfg: ngl.SceneCfg):
+    """Check that video renders with the clamping shader enabled."""
     m0 = load_media("mire")
     cfg.duration = m0.duration
     cfg.width, cfg.height = m0.width, m0.height
@@ -113,6 +116,7 @@ def media_clamp(cfg: ngl.SceneCfg):
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=256, height=256)
 def media_image_icc(cfg: ngl.SceneCfg):
+    """Check that still images with different ICC profiles convert to sRGB with saturated colors clipped."""
     draws = []
     for name in ("display-p3", "display-p3-d50", "adobe-rgb", "prophoto-rgb"):
         media = ngl.Media((_ASSETS_DIR / f"icc-{name}.png").as_posix())
@@ -124,7 +128,7 @@ def media_image_icc(cfg: ngl.SceneCfg):
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=16, height=16)
 def media_image_p3(cfg: ngl.SceneCfg):
-    """White stays white when mapping Display P3 primaries without an ICC profile."""
+    """Check that white stays white when mapping Display P3 primaries without an ICC profile."""
     media = ngl.Media((_ASSETS_DIR / "white-p3.png").as_posix())
     return ngl.DrawTexture(ngl.Texture2D(data_src=media))
 
@@ -135,6 +139,7 @@ def media_image_p3(cfg: ngl.SceneCfg):
 @test_render(keyframes=1, tolerance=1)
 @ngl.scene(width=256, height=256)
 def media_hdr(cfg: ngl.SceneCfg):
+    """Check that PQ and HLG videos convert to SDR, with and without HDR metadata."""
     draws = []
     for name in ("hdr-pq-1000.mp4", "hdr-pq.mp4", "hdr-hlg.mp4"):
         media = ngl.Media((_ASSETS_DIR / name).as_posix())
@@ -152,20 +157,21 @@ def _get_anamorphic_scene(filters=None):
 @test_render(keyframes=1, tolerance=3)
 @ngl.scene(width=256, height=256)
 def media_anamorphic(cfg: ngl.SceneCfg):
-    """A 160x180 video with 2:1 pixels fits a square canvas at a 16:9 display aspect ratio."""
+    """Check that a 160x180 video with 2:1 pixels fits the square canvas at a 16:9 display aspect ratio."""
     return _get_anamorphic_scene()
 
 
 @test_render(keyframes=1, tolerance=3)
 @ngl.scene(width=256, height=256)
 def media_anamorphic_rotated(cfg: ngl.SceneCfg):
-    """Rotating the video by 90 degrees gives 1:2 pixels and a 9:16 display aspect ratio."""
+    """Check that rotating the video by 90 degrees gives 1:2 pixels and a 9:16 display aspect ratio."""
     return _get_anamorphic_scene(filters="transpose=clock")
 
 
 @test_render(keyframes=5, tolerance=1)
 @ngl.scene(width=320, height=240)
 def media_exposed_time(cfg: ngl.SceneCfg):
+    """Check that the exposed video timestamp advances a white bar across the viewport."""
     m0 = load_media("mire")
     cfg.duration = m0.duration
     cfg.width, cfg.height = m0.width, m0.height
@@ -202,6 +208,7 @@ def media_exposed_time(cfg: ngl.SceneCfg):
     controls=dict(overlap_time=ngl.scene.Range(range=[0, 10], unit_base=10), dim=ngl.scene.Range(range=[1, 10])),
 )
 def media_queue(cfg: ngl.SceneCfg, overlap_time=7.0, dim=3):
+    """Check that videos start from their beginning as successive grid cells enter their active ranges."""
     cfg.duration = 10
 
     nb_medias = dim * dim
@@ -232,6 +239,11 @@ def media_queue(cfg: ngl.SceneCfg, overlap_time=7.0, dim=3):
 @test_render(keyframes=20, tolerance=1)
 @ngl.scene(width=320, height=240)
 def media_timeranges_rtt(cfg: ngl.SceneCfg):
+    """Check that two offscreen views of shared media appear only during their respective time ranges.
+
+    The left and right halves overlap in time. Inactive intervals exercise
+    prefetch and release of both the media and the offscreen renders.
+    """
     m0 = load_media("mire")
     cfg.duration = d = 10
     cfg.width, cfg.height = m0.width, m0.height

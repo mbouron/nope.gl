@@ -203,6 +203,11 @@ def _get_rtt_function(**kwargs):
     @test_render(keyframes=10, tolerance=tolerance, diff_threshold=0.003)
     @ngl.scene(width=256, height=256)
     def rtt_function(cfg: ngl.SceneCfg):
+        """Check that the rotating cube renders through the selected offscreen attachment configuration.
+
+        Color variants display the face normals as colors. Depth-sampling variants
+        display the depth attachment as grayscale.
+        """
         return _get_rtt_scene(cfg, **kwargs)
 
     return rtt_function
@@ -253,12 +258,14 @@ def _rtt_load_attachment(cfg: ngl.SceneCfg):
 @test_render(tolerance=1)
 @ngl.scene(width=32, height=32)
 def rtt_load_attachment(cfg: ngl.SceneCfg):
+    """Check that the white background survives intervening offscreen passes before the orange quad is drawn."""
     return _rtt_load_attachment(cfg)
 
 
 @test_render(samples=4, tolerance=1)
 @ngl.scene(width=32, height=32)
 def rtt_load_attachment_msaa(cfg: ngl.SceneCfg):
+    """Check that a multisample framebuffer retains its white background across offscreen passes."""
     return _rtt_load_attachment(cfg)
 
 
@@ -276,12 +283,14 @@ def _rtt_load_attachment_nested(cfg: ngl.SceneCfg, samples=0):
 @test_render(tolerance=1)
 @ngl.scene(width=32, height=32)
 def rtt_load_attachment_nested(cfg: ngl.SceneCfg):
+    """Check that nested offscreen passes preserve the white background behind the orange quad."""
     return _rtt_load_attachment_nested(cfg)
 
 
 @test_render(tolerance=1)
 @ngl.scene(width=32, height=32)
 def rtt_load_attachment_nested_msaa(cfg: ngl.SceneCfg):
+    """Check that a multisample offscreen target retains its background across nested passes."""
     return _rtt_load_attachment_nested(cfg, 4)
 
 
@@ -303,12 +312,14 @@ def _rtt_load_attachment_implicit(cfg: ngl.SceneCfg):
 @test_render(tolerance=1)
 @ngl.scene(width=32, height=32)
 def rtt_load_attachment_implicit(cfg: ngl.SceneCfg):
+    """Check that rendering a scene-backed texture preserves the white background behind its quad."""
     return _rtt_load_attachment_implicit(cfg)
 
 
 @test_render(samples=4, tolerance=1)
 @ngl.scene(width=32, height=32)
 def rtt_load_attachment_msaa_implicit(cfg: ngl.SceneCfg):
+    """Check that a multisample framebuffer keeps its background when rendering a scene-backed texture."""
     return _rtt_load_attachment_implicit(cfg)
 
 
@@ -326,18 +337,21 @@ def _rtt_load_attachment_nested_implicit(cfg: ngl.SceneCfg, samples=0):
 @test_render(tolerance=1)
 @ngl.scene(width=32, height=32)
 def rtt_load_attachment_nested_implicit(cfg: ngl.SceneCfg):
+    """Check that a nested scene-backed texture preserves the outer offscreen background."""
     return _rtt_load_attachment_nested_implicit(cfg)
 
 
 @test_render(tolerance=1)
 @ngl.scene(width=32, height=32)
 def rtt_load_attachment_nested_msaa_implicit(cfg: ngl.SceneCfg):
+    """Check that a nested scene-backed texture preserves a multisample offscreen background."""
     return _rtt_load_attachment_nested_implicit(cfg, 4)
 
 
 @test_render(keyframes=10, tolerance=3, diff_threshold=0.003)
 @ngl.scene(width=256, height=256)
 def rtt_clear_attachment_with_timeranges(cfg: ngl.SceneCfg):
+    """Check that the target clears between frames when an inactive child precedes a nested offscreen pass."""
     # Time-disabled full screen white quad
     draw = ngl.DrawColor(COLORS.white)
 
@@ -369,6 +383,7 @@ def rtt_clear_attachment_with_timeranges(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=3, diff_threshold=0.003)
 @ngl.scene(width=256, height=256)
 def rtt_shared_subgraph_implicit(cfg: ngl.SceneCfg):
+    """Check that a scene shared by direct and offscreen rendering keeps the pipelines for both targets."""
     scene = _get_cube_scene(cfg)
 
     texture = ngl.Texture2D(format="r8g8_unorm", data_src=scene)
@@ -385,6 +400,7 @@ def rtt_shared_subgraph_implicit(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=3, diff_threshold=0.003)
 @ngl.scene(width=256, height=256)
 def rtt_resizable_with_timeranges(cfg: ngl.SceneCfg):
+    """Check that viewport-sized offscreen textures render the cube during separate active ranges."""
     cfg.duration = 10
 
     scene = _get_cube_scene(cfg)
@@ -410,6 +426,7 @@ def rtt_resizable_with_timeranges(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=3, diff_threshold=0.003)
 @ngl.scene(width=256, height=256)
 def rtt_resizable_with_timeranges_implicit(cfg: ngl.SceneCfg):
+    """Check that viewport-sized scene-backed textures render the cube during separate active ranges."""
     cfg.duration = 10
 
     scene = _get_cube_scene(cfg)
@@ -431,6 +448,7 @@ def rtt_resizable_with_timeranges_implicit(cfg: ngl.SceneCfg):
 @test_render(tolerance=3)
 @ngl.scene(width=32, height=32)
 def rtt_srgb(cfg: ngl.SceneCfg):
+    """Check that a grayscale gradient survives rendering to and sampling from an sRGB texture."""
     cfg.duration = 1
 
     gradient = ngl.DrawGradient(

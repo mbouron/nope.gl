@@ -26,6 +26,7 @@ import pynopegl as ngl
 
 
 def py_bindings_duplicate_release():
+    """Check that releasing a graph and its duplicate deletes all four native nodes."""
     import subprocess
     import sys
 
@@ -51,6 +52,7 @@ def py_bindings_duplicate_release():
 
 
 def py_bindings_allow_node():
+    """Check that parameter setters accept node-driven values and supported literal replacements."""
     c = ngl.Camera(eye=(0, 1, 0))
     assert c.set_eye(ngl.EvalVec3()) == 0
     assert c.set_eye(1, 0, 0) == 0
@@ -86,6 +88,7 @@ def py_bindings_allow_node():
 
 
 def py_bindings_dict():
+    """Check that resource dictionaries accept keyword updates, removals and dictionary replacements."""
     foo = ngl.UniformVec3(value=(1, 2, 3), label="foo-node")
     assert foo.set_value(3, 2, 1) == 0
     draw = ngl.Draw(vert_resources=dict(foo=foo))
@@ -108,11 +111,13 @@ def py_bindings_dict():
 
 
 def py_bindings_f64s():
+    """Check that floating-point list parameters accept initial values and appended arguments."""
     kf = ngl.AnimKeyFrameFloat(easing_args=[1.2, 4.6])
     assert kf.add_easing_args(-0.4, 10.2, 7.3) == 0
 
 
 def py_bindings_flags():
+    """Check that flag setters accept valid combinations and reject unknown names."""
     draw = ngl.DrawColor()
     assert draw.set_color_write_mask("r+g+b+a") == 0
     assert draw.set_color_write_mask("r+a") == 0
@@ -123,7 +128,7 @@ def py_bindings_flags():
 
 
 def py_bindings_no_param():
-    """Nodes with no param (but still inherit the common parameters)"""
+    """Check that nodes without their own parameters still accept inherited labels."""
 
     # Identity directly inherits from the common node
     ident = ngl.Identity(label="id")
@@ -135,6 +140,7 @@ def py_bindings_no_param():
 
 
 def py_bindings_nodes():
+    """Check node-list edits, reparenting, shareability and rejection of negative indices."""
     emptygroup = ngl.Group(children=[])
     assert emptygroup.add_children() == 0
     first = ngl.Identity()
@@ -158,11 +164,13 @@ def py_bindings_nodes():
 
 
 def py_bindings_rational():
+    """Check that rational parameters accept numerator-denominator tuples."""
     streamed_int = ngl.StreamedInt(timebase=(1, 90000))
     assert streamed_int.set_timebase((3, 4)) == 0
 
 
 def py_bindings_wrong_param():
+    """Check that constructing a node with an unknown parameter raises an exception."""
     try:
         ngl.Group(dont="exist")
     except Exception:
@@ -172,7 +180,7 @@ def py_bindings_wrong_param():
 
 
 def py_bindings_scene_uninitialized():
-    """A scene needs a root node for serialization and deserialization"""
+    """Check that scene serialization, graph export and deserialization reject a missing root node."""
     scene = ngl.Scene()
     for serialize in (scene.serialize, scene.dot):
         try:
@@ -197,7 +205,7 @@ def py_bindings_scene_uninitialized():
 
 
 def py_bindings_evaluate_failure():
-    """Reject missing keyframes and quaternion evaluation as a matrix"""
+    """Check that evaluation rejects missing keyframes and quaternion output configured as a matrix."""
     no_keyframes = [cls() for cls in (ngl.AnimatedFloat, ngl.AnimatedVec2, ngl.AnimatedVec3, ngl.AnimatedVec4)]
     quat_as_mat4 = ngl.AnimatedQuat(keyframes=[ngl.AnimKeyFrameQuat(0, (0, 0, 0, 1))], as_mat4=True)
     for anim in (*no_keyframes, quat_as_mat4):

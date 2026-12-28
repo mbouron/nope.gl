@@ -158,6 +158,7 @@ _TEST_SETTINGS = dict(show_labels=False, clear_color=list(COLORS.azure) + [1], t
 @test_render(**_TEST_SETTINGS)
 @ngl.scene(width=128, height=128, controls=dict(show_labels=ngl.scene.Bool()))
 def blending_all_diamond(cfg: ngl.SceneCfg, show_labels=True):
+    """Check that shared circle geometry renders each blend mode in a separate grid cell."""
     scenes = _get_blending_scenes(cfg)
     scene = autogrid_simple(scenes)
     return _debug_overlay(cfg, scene, _BLENDINGS, show_labels)
@@ -171,6 +172,7 @@ def blending_all_diamond(cfg: ngl.SceneCfg, show_labels=True):
 )
 @ngl.scene(controls=dict(show_labels=ngl.scene.Bool()))
 def blending_all_timed_diamond(cfg: ngl.SceneCfg, show_labels=True):
+    """Check that timed scenes sharing circle geometry retain their respective blend modes."""
     scenes = _get_blending_scenes(cfg)
     scene = autogrid_queue(scenes, duration=cfg.duration, overlap_time=1.5)
     return _debug_overlay(cfg, scene, _BLENDINGS, show_labels)
@@ -180,6 +182,7 @@ def _get_blending_function(bname, bcolor):
     @test_render(**_TEST_SETTINGS)
     @ngl.scene(width=128, height=128, controls=dict(show_labels=ngl.scene.Bool()))
     def scene_func(cfg: ngl.SceneCfg, show_labels=True):
+        """Check that overlapping colored circles use the selected blend mode."""
         scene = _get_blending_scene(cfg, bname, bcolor)
         return _debug_overlay(cfg, scene, [bname], show_labels)
 
