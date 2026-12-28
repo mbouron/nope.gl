@@ -19,9 +19,7 @@
 # under the License.
 #
 
-"""
-Clip2D, Layer2D and Mask2D, as grids of 64x64 tiles placed on pixel boundaries
-(see coords2d.py).
+"""Check Clip2D, Layer2D and Mask2D with the pixel-aligned tiles from coords2d.py.
 
 The masks are ramps spanning roughly one tile, so that a half-pixel shift would
 exceed the comparison tolerance.
@@ -62,12 +60,12 @@ _RAMP = [round(255 * i / 15) for i in range(16)]
 
 
 def _ramp_mask() -> ngl.Texture2D:
-    """A horizontal ramp, from transparent to opaque."""
+    """Create a horizontal alpha ramp from transparent to opaque."""
     return _mask_texture(array.array("B", [c for v in _RAMP for c in (0, 0, 0, v)]))
 
 
 def _rgb_ramp_mask() -> ngl.Texture2D:
-    """Horizontal ramps from black to red, green and blue, one per row, each weighing its luminance."""
+    """Create one ramp per RGB channel to isolate its contribution to luminance."""
     data = array.array("B")
     for channel in range(3):
         for v in _RAMP:
@@ -85,10 +83,11 @@ def _ramp_rect(rect) -> ngl.DrawRect2D:
 @test_render()
 @ngl.scene(width=4 * T, height=2 * T)
 def layers2d_mask(cfg: ngl.SceneCfg):
-    """Mask2D with mask textures over the children bounds or a mask rect, and with mask children.
+    """Check that masks follow their children through clipping and transforms.
 
-    The masks span the children bounds, anti-aliased edges included, even where the
-    children extend beyond the canvas, and follow the Mask2D transform.
+    The top row maps textures to the full child bounds, including antialiased
+    edges and parts outside the canvas. The bottom row uses an explicit mask
+    rectangle or mask children.
     """
     cfg.duration = 1.0
 
@@ -122,10 +121,10 @@ def layers2d_mask(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=4 * T, height=T)
 def layers2d_mask_invert(cfg: ngl.SceneCfg):
-    """Inverted Mask2D
+    """Check that inverting a mask reverses coverage within its bounds.
 
-    The children show where the mask texture, its luminance or the mask
-    children do not, and stay cut outside of the mask rect
+    Exercise alpha, luminance and mask children. Pixels outside an explicit
+    mask rectangle must stay hidden even when the mask is inverted.
     """
     cfg.duration = 1.0
 
@@ -142,7 +141,7 @@ def layers2d_mask_invert(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=2 * T, height=T)
 def layers2d_layer_clip(cfg: ngl.SceneCfg):
-    """Layer2D opacity applied to the composited overlapping children, and Clip2D clipping."""
+    """Check that layer opacity applies once to the overlap and clipping trims the adjacent tile."""
     cfg.duration = 1.0
 
     layer = ngl.Layer2D(

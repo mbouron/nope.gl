@@ -85,7 +85,7 @@ _SIMPLE_INVERT_SHADER = textwrap.dedent("""
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_passthrough(cfg: ngl.SceneCfg):
-    """Effect2D passthrough with multiple animated/transformed children."""
+    """Check that an effect without a shader preserves the animated rectangles."""
     effect = ngl.Effect2D(children=_animated_scene())
     return _canvas(cfg, effect, duration=4.0)
 
@@ -100,7 +100,7 @@ _SWAP_HALVES_GLSL = textwrap.dedent("""
 @test_render(tolerance=3)
 @ngl.scene(width=W, height=H)
 def effect2d_uncropped(cfg: ngl.SceneCfg):
-    """Effect2D with crop=False samples the green rectangle outside the canvas."""
+    """Check that disabling cropping lets the shader bring the off-canvas green rectangle into view."""
     red = _colored_rect(0, 0, W, H, (0.8, 0.2, 0.2, 1.0))
     green = _colored_rect(W, 0, W, H, (0.2, 0.8, 0.2, 1.0))
     effect = ngl.Effect2D(
@@ -116,7 +116,7 @@ def effect2d_uncropped(cfg: ngl.SceneCfg):
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_opacity(cfg: ngl.SceneCfg):
-    """Effect2D with reduced opacity."""
+    """Check that half opacity blends the composited rectangles with the blue background."""
     bg = _colored_rect(0, 0, W, H, (0.1, 0.1, 0.4, 1.0))
     effect = ngl.Effect2D(children=_animated_scene(), opacity=0.5)
     return _canvas(cfg, bg, effect, duration=4.0)
@@ -125,7 +125,7 @@ def effect2d_opacity(cfg: ngl.SceneCfg):
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_visible_false(cfg: ngl.SceneCfg):
-    """Effect2D with visible=False renders nothing."""
+    """Check that only the background remains visible when the effect is hidden."""
     bg = _colored_rect(0, 0, W, H, (0.1, 0.1, 0.4, 1.0))
     effect = ngl.Effect2D(children=_animated_scene(), visible=False)
     return _canvas(cfg, bg, effect, duration=4.0)
@@ -134,7 +134,7 @@ def effect2d_visible_false(cfg: ngl.SceneCfg):
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_grayscale(cfg: ngl.SceneCfg):
-    """Effect2D with a grayscale fragment shader."""
+    """Check that the grayscale shader converts each animated rectangle to its luminance."""
     effect = ngl.Effect2D(
         children=_animated_scene(),
         shaders=[
@@ -155,7 +155,7 @@ def effect2d_grayscale(cfg: ngl.SceneCfg):
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_invert(cfg: ngl.SceneCfg):
-    """Effect2D with a color inversion fragment shader."""
+    """Check that the effect inverts the colors of the animated rectangles while preserving alpha."""
     effect = ngl.Effect2D(
         children=_animated_scene(),
         shaders=[ngl.Effect2DShader(glsl=_SIMPLE_INVERT_SHADER)],
@@ -189,7 +189,7 @@ def _get_effect2d_enabled_func():
     )
     @ngl.scene(width=W, height=H)
     def scene_func(cfg: ngl.SceneCfg):
-        """Effect2D can be bypassed with live and node-driven parameters."""
+        """Check that live and uniform controls alternate which rectangle has inverted colors."""
         return _canvas(cfg, node_effect, live_effect, duration=4.0)
 
     return scene_func
@@ -250,7 +250,7 @@ def _get_effect2d_timed_shaders_func():
     )
     @ngl.scene(width=W, height=H)
     def scene_func(cfg: ngl.SceneCfg):
-        """Effect2D selects timed shaders and reflects live range changes."""
+        """Check that editing the grayscale range moves the grayscale frame one second earlier."""
         return _canvas(cfg, effect, duration=4.0)
 
     return scene_func
@@ -262,7 +262,7 @@ effect2d_timed_shaders = _get_effect2d_timed_shaders_func()
 @test_render(keyframes=1, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_bounds_rect(cfg: ngl.SceneCfg):
-    """Effect2D bounds=rect clips the effect to an explicit rect, ignoring the children bbox."""
+    """Check that explicit bounds clip the inverted rectangle to the specified area."""
     bg = _colored_rect(0, 0, W, H, (0.1, 0.1, 0.4, 1.0))
     effect = ngl.Effect2D(
         children=[_colored_rect(16, 16, 224, 224, (0.8, 0.2, 0.1, 1.0))],
@@ -276,7 +276,7 @@ def effect2d_bounds_rect(cfg: ngl.SceneCfg):
 @test_render(keyframes=1, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_bounds_rect_zero(cfg: ngl.SceneCfg):
-    """Effect2D with bounds=rect and the default rect renders nothing."""
+    """Check that the default empty rectangle leaves only the background in rect mode."""
     bg = _colored_rect(0, 0, W, H, (0.1, 0.1, 0.4, 1.0))
     effect = ngl.Effect2D(
         children=[_colored_rect(16, 16, 224, 224, (0.8, 0.2, 0.1, 1.0))],
@@ -313,7 +313,7 @@ def _get_effect2d_bounds_live_func():
     )
     @ngl.scene(width=W, height=H)
     def scene_func(cfg: ngl.SceneCfg):
-        """Effect2D bounds can be switched live between children, canvas and rect."""
+        """Check that the UV gradient follows live changes between child, canvas and rectangle bounds."""
         bg = _colored_rect(0, 0, W, H, (0.1, 0.1, 0.4, 1.0))
         return _canvas(cfg, bg, effect, duration=3.0)
 
@@ -344,7 +344,7 @@ def _get_effect2d_enabled_shaders_func():
     )
     @ngl.scene(width=W, height=H)
     def scene_func(cfg: ngl.SceneCfg):
-        """Effect2D with enabled=False bypasses the scheduled shaders."""
+        """Check that disabling the effect bypasses the scheduled inversion shader."""
         return _canvas(cfg, effect, duration=4.0)
 
     return scene_func
@@ -356,7 +356,7 @@ effect2d_enabled_shaders = _get_effect2d_enabled_shaders_func()
 @test_render(keyframes=3, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_shader_passthrough_entry(cfg: ngl.SceneCfg):
-    """An empty Effect2DShader body masks a longer shader over its own range."""
+    """Check that an empty shader overrides inversion only during its own time range."""
     effect = ngl.Effect2D(
         children=[_colored_rect(48, 48, 160, 160, (0.8, 0.2, 0.1, 1.0))],
         shaders=[
@@ -370,7 +370,7 @@ def effect2d_shader_passthrough_entry(cfg: ngl.SceneCfg):
 @test_render(tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_shader_premultiplied_passthrough(cfg: ngl.SceneCfg):
-    """The default shader contract preserves premultiplied offscreen samples."""
+    """Check that an identity shader preserves premultiplied color and matches the adjacent rectangle."""
     color = (0.8, 0.2, 0.1, 0.5)
     baseline = ngl.Effect2D(children=[_colored_rect(16, 48, 96, 160, color)])
     identity = ngl.Effect2D(
@@ -386,7 +386,7 @@ def effect2d_shader_premultiplied_passthrough(cfg: ngl.SceneCfg):
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_nested_in_group2d(cfg: ngl.SceneCfg):
-    """Effect2D nested inside a transformed Group2D."""
+    """Check that the inverted rectangles rotate together with their parent group."""
     effect = ngl.Effect2D(
         children=_animated_scene(),
         shaders=[ngl.Effect2DShader(glsl=_SIMPLE_INVERT_SHADER)],
@@ -398,7 +398,7 @@ def effect2d_nested_in_group2d(cfg: ngl.SceneCfg):
 @test_render(keyframes=2, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_nested_transform_bounds(cfg: ngl.SceneCfg):
-    """A parent Effect2D tracks a transformed child's bounds and size changes."""
+    """Check that the outer effect tracks the bounds of its translated and scaled child."""
     scale = ngl.AnimatedVec2(
         [
             ngl.AnimKeyFrameVec2(0.0, (1.0, 1.0)),
@@ -419,7 +419,7 @@ def effect2d_nested_transform_bounds(cfg: ngl.SceneCfg):
 @test_render(tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_offscreen_canvas_density(cfg: ngl.SceneCfg):
-    """A nested Effect2D uses the offscreen target density."""
+    """Check that the nested effect renders the rotated bar at the offscreen target density."""
     cfg.duration = 1.0
 
     offscreen_w = offscreen_h = 64
@@ -458,7 +458,7 @@ def effect2d_offscreen_canvas_density(cfg: ngl.SceneCfg):
 @test_render(tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_offscreen_canvas_isolates_transform(cfg: ngl.SceneCfg):
-    """Offscreen children ignore an enclosing Group2D transform."""
+    """Check that the group transform leaves the contents of the offscreen canvas unchanged."""
     cfg.duration = 1.0
     tex = ngl.Texture2D(width=W, height=H)
 
@@ -516,7 +516,7 @@ _GAUSSIAN_BLUR_V_GLSL = textwrap.dedent("""
 @test_render(tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_resource_scene_texture(cfg: ngl.SceneCfg):
-    """A scene-backed texture resource is pre-drawn and sampled by the effect shader."""
+    """Check that the effect samples the gradient rendered into its texture resource."""
     gradient = ngl.DrawGradient(color0=(0.0, 0.0, 1.0), color1=(1.0, 0.0, 0.0), linear=True)
     mask = ngl.Texture2D(
         width=W,
@@ -547,7 +547,7 @@ def effect2d_resource_scene_texture(cfg: ngl.SceneCfg):
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def effect2d_blur(cfg: ngl.SceneCfg):
-    """Separable Gaussian blur."""
+    """Check that horizontal and vertical Gaussian passes blur the animated rectangles in both axes."""
     sigma = 10.0
     weights, radius = _gaussian_kernel_1d(sigma)
     kernel = ngl.Block(
