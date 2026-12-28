@@ -30,6 +30,7 @@ from pynopegl_utils.tests.cmp_render import test_render
 @test_render(keyframes=10, tolerance=5)
 @ngl.scene(width=256, height=256)
 def blur_gaussian(cfg: ngl.SceneCfg):
+    """Check that increasing Gaussian blur smooths the blocky noise texture."""
     cfg.duration = 10
 
     noise = ngl.DrawNoise(type="blocky", octaves=3, scale=(9, 9))
@@ -51,6 +52,7 @@ def blur_gaussian(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=5)
 @ngl.scene(width=256, height=256)
 def blur_fast_gaussian(cfg: ngl.SceneCfg):
+    """Check that increasing fast Gaussian blur smooths the blocky noise texture."""
     cfg.duration = 10
 
     noise = ngl.DrawNoise(type="blocky", octaves=3, scale=(9, 9))
@@ -72,6 +74,7 @@ def blur_fast_gaussian(cfg: ngl.SceneCfg):
 @test_render(keyframes=5, tolerance=5)
 @ngl.scene(width=135, height=202)
 def blur_hexagonal(cfg: ngl.SceneCfg):
+    """Check that increasing hexagonal blur softens the city image."""
     mi = load_media("city")
     cfg.width, cfg.height = mi.width, mi.height
     cfg.duration = 5
@@ -124,6 +127,7 @@ _BLUR_HEXAGONAL_MAP_FRAGMENT = textwrap.dedent("""
 @test_render(keyframes=5, tolerance=5, diff_threshold=0.003)
 @ngl.scene(width=135, height=202)
 def blur_hexagonal_with_map(cfg: ngl.SceneCfg):
+    """Check that the blur map keeps its central region sharp as the surrounding image becomes blurred."""
     mi = load_media("city")
     cfg.width, cfg.height = mi.width, mi.height
     cfg.duration = 5

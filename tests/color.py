@@ -28,6 +28,7 @@ def _get_anim_color_scene_func(c0, c1, space):
     @test_render(keyframes=10, tolerance=1)
     @ngl.scene(width=128, height=128)
     def scene_func(cfg: ngl.SceneCfg):
+        """Check that colors interpolate in the selected space and hold their values outside the keyframe range."""
         cfg.duration = 5
         color_animkf = [
             # Start at t=1 and end 1s earlier so that it tests the underflow
@@ -45,6 +46,7 @@ def _get_static_color_scene_func(c, space):
     @test_render(keyframes=1, tolerance=1)
     @ngl.scene(width=128, height=128)
     def scene_func(cfg: ngl.SceneCfg):
+        """Check that a uniform color in the selected space fills the viewport."""
         return ngl.DrawColor(color=ngl.UniformColor(c, space=space))
 
     return scene_func
@@ -58,7 +60,7 @@ color_anim_hsv = _get_anim_color_scene_func((0.3, 0.7, 0.6), (1.0, 1.0, 0.7), "h
 @test_render(keyframes=(0, 1, 2, 4), tolerance=1)
 @ngl.scene(width=128, height=128)
 def color_anim_srgb_black_to_white(cfg: ngl.SceneCfg):
-    """The interpolation happens in linear light: the midpoint between black and white encodes to 188/255"""
+    """Check that linear-light interpolation encodes the black-to-white midpoint as 188/255 in sRGB."""
     cfg.duration = 4
     color_animkf = [
         ngl.AnimKeyFrameColor(0, (0.0, 0.0, 0.0)),
@@ -75,6 +77,7 @@ color_static_hsv = _get_static_color_scene_func((0.3, 0.7, 0.6), "hsv")
 @test_render(keyframes=10, tolerance=1)
 @ngl.scene(width=128, height=128)
 def color_negative_values_srgb(cfg: ngl.SceneCfg):
+    """Check that a gradient handles negative color components from uniforms and animation overshoot."""
     cfg.duration = 5
     kfs = [
         # The elastic_in easing has the special property to undershoot under 0

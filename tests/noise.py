@@ -27,6 +27,7 @@ from pynopegl_utils.tests.cmp_render import test_render
 @test_render(keyframes=10, tolerance=1)
 @ngl.scene(width=320, height=320)
 def noise_blocky(cfg: ngl.SceneCfg):
+    """Check that three octaves of blocky noise evolve over time."""
     cfg.duration = 5
 
     return ngl.DrawNoise(type="blocky", octaves=3, scale=(9, 9), evolution=ngl.Time())
@@ -35,6 +36,7 @@ def noise_blocky(cfg: ngl.SceneCfg):
 @test_render(keyframes=10, tolerance=1)
 @ngl.scene(width=320, height=320)
 def noise_perlin(cfg: ngl.SceneCfg):
+    """Check that three octaves of Perlin noise evolve over time."""
     cfg.duration = 5
 
     return ngl.DrawNoise(type="perlin", octaves=3, scale=(2, 2), evolution=ngl.Time())

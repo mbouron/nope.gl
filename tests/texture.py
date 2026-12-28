@@ -51,12 +51,14 @@ def _draw_buffer(cfg: ngl.SceneCfg, w, h):
 @test_render()
 @ngl.scene(width=128, height=128, controls=dict(w=ngl.scene.Range(range=[1, 128]), h=ngl.scene.Range(range=[1, 128])))
 def texture_data(cfg: ngl.SceneCfg, w=4, h=5):
+    """Check that uploaded byte-buffer texels form a stepped red gradient."""
     return _draw_buffer(cfg, w, h)
 
 
 @test_render()
 @ngl.scene(width=128, height=128, controls=dict(dim=ngl.scene.Range(range=[1, 100])))
 def texture_data_animated(cfg: ngl.SceneCfg, dim=8):
+    """Check that the first animated buffer keyframe uploads as a grid of colored texels."""
     cfg.duration = 3.0
     nb_kf = int(cfg.duration)
     buffers = [get_random_color_buffer(cfg.rng, dim) for _ in range(nb_kf)]
@@ -78,13 +80,14 @@ def texture_data_animated(cfg: ngl.SceneCfg, dim=8):
 @test_render()
 @ngl.scene(width=128, height=128, controls=dict(h=ngl.scene.Range(range=[1, 32])))
 def texture_data_unaligned_row(cfg: ngl.SceneCfg, h=32):
-    """Tests upload of buffers with rows that are not 4-byte aligned"""
+    """Check that uploading rows without four-byte alignment preserves the red gradient."""
     return _draw_buffer(cfg, 1, h)
 
 
 @test_render(keyframes=(0, 1, 0))
 @ngl.scene(width=128, height=128, controls=dict(w=ngl.scene.Range(range=[1, 128]), h=ngl.scene.Range(range=[1, 128])))
 def texture_data_seek_timeranges(cfg: ngl.SceneCfg, w=4, h=5):
+    """Check that the buffer texture reappears after seeking out of its active range and back."""
     cfg.duration = 1
     return ngl.TimeRangeFilter(_draw_buffer(cfg, w, h), end=1)
 
@@ -92,6 +95,7 @@ def texture_data_seek_timeranges(cfg: ngl.SceneCfg, w=4, h=5):
 @test_render(keyframes=5, diff_threshold=0.01)
 @ngl.scene(width=320, height=240)
 def texture_displacement(cfg: ngl.SceneCfg):
+    """Check that a rendered displacement texture applies an animated wave to the video."""
     m0 = load_media("mire")
     cfg.duration = m0.duration
     cfg.width, cfg.height = m0.width, m0.height
@@ -241,6 +245,7 @@ def _get_texture_cubemap(mipmap_filter="none"):
 @test_render(tolerance=3)
 @ngl.scene(width=400, height=400)
 def texture_cubemap(cfg: ngl.SceneCfg):
+    """Check that cubemap sampling selects the expected solid color for each visible face."""
     cube = _get_texture_cubemap()
     program = ngl.Program(vertex=_RENDER_CUBEMAP_VERT, fragment=_RENDER_CUBEMAP_FRAG)
     program.update_vert_out_vars(var_uvcoord=ngl.IOVec3())
@@ -253,6 +258,7 @@ def texture_cubemap(cfg: ngl.SceneCfg):
 @test_render(tolerance=3)
 @ngl.scene(width=400, height=400)
 def texture_cubemap_mipmap(cfg: ngl.SceneCfg):
+    """Check that sampling mip level one preserves the cubemap face colors."""
     frag = dedent("""\
         void main()
         {
@@ -271,30 +277,35 @@ def texture_cubemap_mipmap(cfg: ngl.SceneCfg):
 @test_render(tolerance=3)
 @ngl.scene(width=400, height=400)
 def texture_cubemap_from_mrt(cfg: ngl.SceneCfg):
+    """Check that sampling a cubemap shows the face colors written by multiple render targets."""
     return _get_texture_cubemap_from_mrt_scene(cfg)
 
 
 @test_render(tolerance=3)
 @ngl.scene(width=400, height=400)
 def texture_cubemap_from_mrt_msaa(cfg: ngl.SceneCfg):
+    """Check that multisample rendering resolves the face colors into a sampled cubemap."""
     return _get_texture_cubemap_from_mrt_scene(cfg, 4)
 
 
 @test_render(tolerance=3)
 @ngl.scene(width=400, height=400)
 def texture_cubemap_from_mrt_2_pass(cfg: ngl.SceneCfg):
+    """Check that two render passes populate separate cubemap faces without overwriting each other."""
     return _get_texture_cubemap_from_mrt_scene_2_pass(cfg)
 
 
 @test_render(tolerance=3)
 @ngl.scene(width=400, height=400)
 def texture_cubemap_from_mrt_2_pass_msaa(cfg: ngl.SceneCfg):
+    """Check that two multisample passes preserve the colors written to separate cubemap faces."""
     return _get_texture_cubemap_from_mrt_scene_2_pass(cfg, 4)
 
 
 @test_render(tolerance=1)
 @ngl.scene(width=32, height=32)
 def texture_clear_and_scissor(cfg: ngl.SceneCfg):
+    """Check that an offscreen clear fills the texture despite an earlier empty scissor and color write mask."""
     draw = ngl.DrawColor(COLORS.white, color_write_mask="")
     scissor = ngl.Scissor(draw, rect=(0, 0, 0, 0))
 
@@ -308,6 +319,7 @@ def texture_clear_and_scissor(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=64, height=64)
 def texture_scissor(cfg: ngl.SceneCfg):
+    """Check that scissoring restricts orange drawing inside an otherwise black texture."""
     draw = ngl.DrawColor(COLORS.orange)
     scissor = ngl.Scissor(draw, rect=(0.5, 0.5, 0.5, 0.5))
 
@@ -362,6 +374,7 @@ def _get_texture_2d_array(cfg: ngl.SceneCfg, mipmap_filter="none"):
 @test_render()
 @ngl.scene(width=320, height=320)
 def texture_2d_array(cfg: ngl.SceneCfg):
+    """Check that sampling three array layers combines their separate red, green and blue patterns."""
     texture = _get_texture_2d_array(cfg)
     quad = ngl.Quad((-1, -1, 0), (2, 0, 0), (0, 2, 0))
     program = ngl.Program(vertex=_TEXTURE2D_ARRAY_VERT, fragment=_TEXTURE2D_ARRAY_FRAG)
@@ -374,6 +387,7 @@ def texture_2d_array(cfg: ngl.SceneCfg):
 @test_render(tolerance=4)
 @ngl.scene(width=320, height=180)
 def texture_2d_array_mipmap(cfg: ngl.SceneCfg):
+    """Check that mip level two combines the downsampled patterns from all three array layers."""
     frag = dedent("""\
         void main()
         {
@@ -433,12 +447,14 @@ def _get_texture_2d_array_from_mrt_scene(cfg: ngl.SceneCfg, samples=0):
 @test_render(tolerance=1)
 @ngl.scene(width=128, height=128)
 def texture_2d_array_from_mrt(cfg: ngl.SceneCfg):
+    """Check that separately rendered RGB array layers combine into stepped grayscale ramps."""
     return _get_texture_2d_array_from_mrt_scene(cfg)
 
 
 @test_render(tolerance=1)
 @ngl.scene(width=128, height=128)
 def texture_2d_array_from_mrt_msaa(cfg: ngl.SceneCfg):
+    """Check that multisample rendering resolves RGB array layers into stepped grayscale ramps."""
     return _get_texture_2d_array_from_mrt_scene(cfg, 4)
 
 
@@ -464,6 +480,7 @@ void main()
 @test_render()
 @ngl.scene(width=400, height=400)
 def texture_3d(cfg: ngl.SceneCfg):
+    """Check that sampling three depth slices combines their separate red, green and blue patterns."""
     width, height, depth = 9, 9, 3
     n = width * height
     data = array.array("B")
@@ -529,12 +546,14 @@ def _get_texture_3d_from_mrt_scene(cfg: ngl.SceneCfg, samples=0):
 @test_render(tolerance=1)
 @ngl.scene(width=128, height=128)
 def texture_3d_from_mrt(cfg: ngl.SceneCfg):
+    """Check that separately rendered RGB depth slices combine into stepped grayscale ramps."""
     return _get_texture_3d_from_mrt_scene(cfg)
 
 
 @test_render(tolerance=1)
 @ngl.scene(width=128, height=128)
 def texture_3d_from_mrt_msaa(cfg: ngl.SceneCfg):
+    """Check that multisample rendering resolves RGB depth slices into stepped grayscale ramps."""
     return _get_texture_3d_from_mrt_scene(cfg, 4)
 
 
@@ -544,6 +563,7 @@ _N = 8
 @test_render(tolerance=1)
 @ngl.scene(width=128, height=128)
 def texture_mipmap(cfg: ngl.SceneCfg):
+    """Check that fractional mip selection blends the checkerboard with its downsampled gray image."""
     black = (0, 0, 0, 255)
     white = (255, 255, 255, 255)
     p = _N // 2
@@ -649,6 +669,7 @@ def _get_texture_reframing_scene(d, wrap="default"):
 @test_render(keyframes=5, tolerance=1)
 @ngl.scene(width=320, height=320)
 def texture_reframing(cfg: ngl.SceneCfg):
+    """Check that a texture transform pans and rotates the video while clamping samples beyond its edges."""
     cfg.duration = d = 3
     return _get_texture_reframing_scene(d)
 
@@ -656,6 +677,7 @@ def texture_reframing(cfg: ngl.SceneCfg):
 @test_render(keyframes=5, tolerance=1)
 @ngl.scene(width=320, height=320)
 def texture_reframing_wrap_discard(cfg: ngl.SceneCfg):
+    """Check that transformed video samples outside the image are discarded."""
     cfg.duration = d = 3
     return _get_texture_reframing_scene(d, "discard")
 
@@ -663,6 +685,7 @@ def texture_reframing_wrap_discard(cfg: ngl.SceneCfg):
 @test_render(keyframes=5, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=320, height=180)
 def texture_masking(cfg: ngl.SceneCfg):
+    """Check that the expanding text mask reveals the video over a gradient background."""
     media = load_media("cat")
 
     cfg.width, cfg.height = media.width, media.height

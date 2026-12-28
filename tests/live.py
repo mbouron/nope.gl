@@ -79,6 +79,7 @@ def _get_group_reorder_function():
     )
     @ngl.scene()
     def live_group_reorder_func(cfg: ngl.SceneCfg):
+        """Check that reversing and restoring child order changes which overlapping quads appear on top."""
         return group
 
     return live_group_reorder_func
@@ -112,6 +113,7 @@ def _get_group_add_remove_function():
     )
     @ngl.scene()
     def live_group_add_remove_func(cfg: ngl.SceneCfg):
+        """Check that live child edits change an empty scene to red, then green, then red again."""
         return group
 
     return live_group_add_remove_func
@@ -167,6 +169,7 @@ def _get_group_reparent_function(width=128, height=128):
     )
     @ngl.scene(width=width, height=height)
     def live_group_reparent_func(cfg: ngl.SceneCfg):
+        """Check that repeatedly moving content into and out of an offscreen canvas toggles color inversion."""
         return root
 
     return live_group_reparent_func
@@ -209,6 +212,7 @@ def _get_offscreencanvas2d_resize_function(width=128, height=128):
     )
     @ngl.scene(width=width, height=height)
     def live_offscreencanvas2d_resize_func(cfg: ngl.SceneCfg):
+        """Check that live canvas dimensions change the sampled rectangle size and zero restores the target size."""
         return root
 
     return live_offscreencanvas2d_resize_func
@@ -260,6 +264,7 @@ def _get_effect2d_reparent_function(width=128, height=128):
     )
     @ngl.scene(width=width, height=height)
     def live_effect2d_reparent_func(cfg: ngl.SceneCfg):
+        """Check that repeatedly moving content into and out of an effect toggles color inversion."""
         return root
 
     return live_effect2d_reparent_func
@@ -323,6 +328,7 @@ def _get_live_shared_uniform_function(layout=None):
     )
     @ngl.scene(controls=dict(debug_positions=ngl.scene.Bool()))
     def scene_func(cfg: ngl.SceneCfg, debug_positions=True):
+        """Check that editing a shared color updates both quads, including when separate blocks reference it."""
         cfg.duration = 0
         if layout:
             return _get_live_shared_uniform_with_block_scene(cfg, color, layout, debug_positions)
@@ -356,6 +362,7 @@ def _get_media_change_function():
     )
     @ngl.scene()
     def live_media_change_func(cfg: ngl.SceneCfg):
+        """Check that replacing media filenames updates both the active video and a video shown later."""
         # Build a scene with 2 successive media displayed, 10 seconds each
         return ngl.Group(
             children=[
@@ -395,6 +402,7 @@ def _get_timerangefilter_update_function():
     )
     @ngl.scene()
     def live_timerangefilter_update_func(cfg: ngl.SceneCfg):
+        """Check that live range edits immediately change visibility and keep the end boundary exclusive."""
         return range
 
     return live_timerangefilter_update_func
@@ -513,6 +521,7 @@ def _get_live_function(spec, category, field_type, layout):
         )
     )
     def scene_func(cfg: ngl.SceneCfg, seed=0, debug_positions=True, color_tint=False):
+        """Check that live value edits reach shader fields with the selected type and layout."""
         cfg.duration = 0
         return get_field_scene(cfg, spec, category, field_type, seed, debug_positions, layout, color_tint)
 
@@ -546,6 +555,7 @@ def _get_live_trf_function(spec, category, field_type, layout):
         )
     )
     def scene_func(cfg: ngl.SceneCfg, seed=0, debug_positions=True, color_tint=False, trf_step=0):
+        """Check that editing and resetting a transform chain updates the matrix read by the shader."""
         cfg.duration = 0
         s = get_field_scene(cfg, spec, category, field_type, seed, debug_positions, layout, color_tint)
         for i in range(trf_step):
@@ -584,6 +594,7 @@ def _get_text_change_function():
     )
     @ngl.scene()
     def live_text_change_func(cfg: ngl.SceneCfg):
+        """Check that live text changes render both new glyphs and glyphs reused from earlier strings."""
         cfg.width, cfg.height = 1280, 720
         return text_node
 

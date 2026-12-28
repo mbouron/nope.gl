@@ -83,9 +83,9 @@ _easing_list = _get_easing_list()
 
 
 def _bezier_cubic_reference(args, x):
-    """
-    Evaluates the curve at x by bisecting its parameter t, which only relies
-    on x(t) being non-decreasing.
+    """Evaluate the curve at x by bisecting its parameter t.
+
+    This relies on x(t) being non-decreasing.
     """
     x1, y1, x2, y2 = args
     bezier = lambda t, p1, p2: 3 * (1 - t) ** 2 * t * p1 + 3 * (1 - t) * t**2 * p2 + t**3
@@ -100,6 +100,7 @@ def _bezier_cubic_reference(args, x):
 
 
 def _test_bezier_cubic():
+    """Check cubic Bézier values, endpoint slopes and rejection of invalid control points."""
     # The CSS keyword curves, an overshooting one and the linear equivalent
     curves = (
         (0.25, 0.1, 0.25, 1.0),
@@ -151,6 +152,7 @@ def _test_bezier_cubic():
 
 @test_floats()
 def anim_forward_api(nb_points=7):
+    """Check easing values with full and partial ranges against the reference samples."""
     # Run the cubic Bézier checks here because each standalone test in
     # this file must have a reference file.
     _test_bezier_cubic()
@@ -176,10 +178,12 @@ def _approx_derivative(easing_name, t, easing_args, offsets):
 
 
 def _test_derivative_approximations(nb_points=20):
-    """
-    This test approximates the derivatives numerically by using 2 very close
-    points around a given point. This is useful to test the exactitude of the
-    derivative function implementation.
+    """Check the accuracy of the easing derivative implementation.
+
+    Approximate derivatives numerically using two very close points around
+    each sampled point, then compare them with the implemented derivatives.
+    Skip points where infinite slopes or discontinuities prevent a close
+    numerical approximation.
     """
     scale = 1.0 / float(nb_points)
 
@@ -216,6 +220,7 @@ def _test_derivative_approximations(nb_points=20):
 
 @test_floats()
 def anim_derivative_api(nb_points=7):
+    """Check easing derivatives against reference samples and numerical approximations."""
     # We slip the approximation test in this function because all the test
     # functions must have a reference in this file.
     _test_derivative_approximations()
@@ -233,6 +238,7 @@ def anim_derivative_api(nb_points=7):
 
 @test_floats()
 def anim_resolution_api(nb_points=7):
+    """Check inverse easing values for the curves that support solving."""
     scale = 1.0 / float(nb_points)
     ret = []
     times = [i * scale for i in range(nb_points + 1)]
@@ -251,6 +257,7 @@ def anim_resolution_api(nb_points=7):
 def _get_anim_func(size, animated_type, kf_func, velocity_type=None):
     @test_floats()
     def test_func():
+        """Check animation or velocity samples with easing offsets and times outside the keyframe range."""
         offsets = ((None, None), (None, 0.7), (0.3, None), (0.3, 0.7))
         nb_kf = len(_easing_specs) + 1
         nb_queries = nb_kf - 1

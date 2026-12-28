@@ -40,6 +40,7 @@ def _get_colorstats(media):
 @test_render(keyframes=5, tolerance=3, diff_threshold=0.01)
 @ngl.scene(width=480, height=480)
 def scope_colorstats(cfg):
+    """Check that color statistics produce an eight-bin RGB histogram of the video."""
     vert = textwrap.dedent("""
         void main()
         {
@@ -87,6 +88,7 @@ def _get_histogram_func(mode):
     @test_render(keyframes=5, tolerance=5, diff_threshold=0.01)
     @ngl.scene(width=320, height=240)
     def scene_func(cfg):
+        """Check that the video histogram updates in the selected display mode."""
         media = load_media("mire")
         cfg.duration = media.duration
         cfg.width, cfg.height = media.width, media.height
@@ -104,6 +106,7 @@ def _get_waveform_func(mode):
     @test_render(keyframes=5, tolerance=3, diff_threshold=0.05)
     @ngl.scene(width=320, height=240)
     def scene_func(cfg):
+        """Check that the video waveform updates in the selected display mode."""
         media = load_media("mire")
         cfg.duration = media.duration
         cfg.width, cfg.height = media.width, media.height
@@ -120,7 +123,7 @@ scope_draw_waveform_parade = _get_waveform_func("parade")
 @test_render(keyframes=5, tolerance=3, diff_threshold=0.20)
 @ngl.scene(width=320, height=240)
 def scope_rtt(cfg):
-    """This test makes sure the texture is analyzed after the RTT has written into it"""
+    """Check that the waveform uses the texture contents written by the preceding offscreen render."""
 
     media = load_media("mire")
     cfg.duration = media.duration

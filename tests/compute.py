@@ -57,6 +57,7 @@ void main()
 @test_render(keyframes=10, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=400, height=400)
 def compute_particles(cfg: ngl.SceneCfg):
+    """Check that a compute shader updates the positions consumed by instanced particle drawing."""
     cfg.duration = 10
     workgroups = (2, 1, 4)
     local_size = (4, 4, 1)
@@ -173,6 +174,7 @@ _N = 8
 @test_render(tolerance=1)
 @ngl.scene(width=128, height=128)
 def compute_histogram(cfg: ngl.SceneCfg):
+    """Check that compute passes clear and count RGB histogram bins before displaying them as a grid."""
     cfg.duration = 10
     hsize, size, local_size = _N * _N, _N, _N // 2
     data = array.array("f")
@@ -294,6 +296,7 @@ def _compute_animation(cfg: ngl.SceneCfg, animate_pre_draw=True):
 @test_render(keyframes=5, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=256, height=256)
 def compute_animation(cfg: ngl.SceneCfg):
+    """Check that a compute shader rotates the vertex buffer used by the following draw."""
     return _compute_animation(cfg)
 
 
@@ -315,6 +318,7 @@ void main()
 @test_render(tolerance=1)
 @ngl.scene(width=128, height=128)
 def compute_image_load_store(cfg: ngl.SceneCfg):
+    """Check that image loads combine three channels and store an inverted grayscale ramp."""
     size = _N
     texture_data = ngl.BufferFloat(data=array.array("f", [x / (size**2) for x in range(size**2)]))
     texture_r = ngl.Texture2D(
@@ -445,12 +449,14 @@ def _get_compute_image_layered_load_store_scene(cfg: ngl.SceneCfg, texture_cls):
 @test_render(tolerance=1)
 @ngl.scene(width=128, height=128)
 def compute_image_3d_load_store(cfg: ngl.SceneCfg):
+    """Check that successive compute passes write and read 3D image slices to produce an inverted ramp."""
     return _get_compute_image_layered_load_store_scene(cfg, ngl.Texture3D)
 
 
 @test_render(tolerance=1)
 @ngl.scene(width=128, height=128)
 def compute_image_2d_array_load_store(cfg: ngl.SceneCfg):
+    """Check that successive compute passes write and read array layers to produce an inverted ramp."""
     return _get_compute_image_layered_load_store_scene(cfg, ngl.Texture2DArray)
 
 
@@ -520,6 +526,7 @@ void main()
 @test_render()
 @ngl.scene(width=128, height=128)
 def compute_image_cube_load_store(cfg: ngl.SceneCfg):
+    """Check that fragment image loads read the cubemap face colors written by a compute shader."""
     size = _N
     texture = ngl.TextureCube(format="r32g32b32a32_sfloat", size=size, min_filter="nearest", mag_filter="nearest")
     program_store = ngl.ComputeProgram(_IMAGE_CUBE_STORE_COMPUTE, workgroup_size=(size, size, 6))

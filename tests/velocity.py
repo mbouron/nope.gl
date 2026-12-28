@@ -31,6 +31,7 @@ from pynopegl_utils.toolbox.shapes import equilateral_triangle_coords
 @test_render(keyframes=20, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=320)
 def velocity_triangle_rotate(cfg: ngl.SceneCfg):
+    """Check that the background circle brightness follows the triangle angular velocity."""
     cfg.duration = 5.0
 
     anim_kf = [
@@ -61,6 +62,7 @@ def velocity_triangle_rotate(cfg: ngl.SceneCfg):
 @test_render(keyframes=20, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=320)
 def velocity_circle_distort_2d(cfg: ngl.SceneCfg):
+    """Check that 2D velocity stretches the moving circle opposite its direction of travel."""
     cfg.duration = 4.0
 
     coords = list(equilateral_triangle_coords())
@@ -95,6 +97,7 @@ def velocity_circle_distort_2d(cfg: ngl.SceneCfg):
 @test_render(keyframes=20, tolerance=1, diff_threshold=0.003)
 @ngl.scene(width=320, height=320)
 def velocity_circle_distort_3d(cfg: ngl.SceneCfg):
+    """Check that 3D velocity stretches the translated circle opposite its direction of travel."""
     cfg.duration = 4.0
 
     coords = list(equilateral_triangle_coords())

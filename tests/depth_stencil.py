@@ -33,6 +33,7 @@ def _draw_quad(corner=(-1, -1, 0), width=(2, 0, 0), height=(0, 2, 0), color=(1, 
 @test_render(keyframes=2, tolerance=1)
 @ngl.scene(width=16, height=16)
 def depth_stencil_depth(cfg: ngl.SceneCfg):
+    """Check that depth tests occlude the gray quads and translucent red strips according to their depths."""
     group = ngl.Group()
 
     count = 4
@@ -54,6 +55,7 @@ def depth_stencil_depth(cfg: ngl.SceneCfg):
 @test_render(keyframes=2, tolerance=1)
 @ngl.scene(width=16, height=16)
 def depth_stencil_stencil(cfg: ngl.SceneCfg):
+    """Check that white appears only in the two strips written to the stencil mask."""
     group = ngl.Group()
 
     # Write the stencil mask

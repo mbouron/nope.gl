@@ -45,6 +45,7 @@ def _shape_variant_0(cfg: ngl.SceneCfg, *kfs):
 @test_render()
 @ngl.scene(width=320, height=320)
 def path_shape_0(cfg: ngl.SceneCfg):
+    """Check that straight path segments form a filled L shape."""
     kf = ngl.PathKeyLine(to=(0.2, -0.75, 0))
     return _shape_variant_0(cfg, kf)
 
@@ -52,6 +53,7 @@ def path_shape_0(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=320, height=320)
 def path_shape_1(cfg: ngl.SceneCfg):
+    """Check that a quadratic curve arches away from the straight lower edge."""
     kf = ngl.PathKeyBezier2(to=(0.2, -0.75, 0), control=(-0.1, -0.5, 0))
     return _shape_variant_0(cfg, kf)
 
@@ -59,6 +61,7 @@ def path_shape_1(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=320, height=320)
 def path_shape_2(cfg: ngl.SceneCfg):
+    """Check that a cubic curve forms an S-shaped edge in the filled path."""
     kf = ngl.PathKeyBezier3(to=(0.2, -0.75, 0), control1=(0.0, -0.2, 0), control2=(-0.2, -1.0, 0))
     return _shape_variant_0(cfg, kf)
 
@@ -66,6 +69,7 @@ def path_shape_2(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=320, height=320)
 def path_shape_3(cfg: ngl.SceneCfg):
+    """Check that reversing the control-point heights reverses the bends of the cubic edge."""
     kf = ngl.PathKeyBezier3(to=(0.2, -0.75, 0), control1=(0.0, -1.0, 0), control2=(-0.2, -0.2, 0))
     return _shape_variant_0(cfg, kf)
 
@@ -73,6 +77,7 @@ def path_shape_3(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=320, height=320)
 def path_shape_4(cfg: ngl.SceneCfg):
+    """Check that a quadratic curve bends toward the straight closing edge of the path."""
     kf = ngl.PathKeyBezier2(to=(0.2, -0.75, 0), control=(-0.1, -0.95, 0))
     return _shape_variant_0(cfg, kf)
 
@@ -80,6 +85,7 @@ def path_shape_4(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=320, height=320)
 def path_shape_5(cfg: ngl.SceneCfg):
+    """Check that two line segments form a peak along the filled path edge."""
     kfs = [
         ngl.PathKeyLine(to=(-0.1, -0.65, 0)),
         ngl.PathKeyLine(to=(0.2, -0.75, 0)),
@@ -90,6 +96,7 @@ def path_shape_5(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=320, height=320)
 def path_shape_6(cfg: ngl.SceneCfg):
+    """Check that two line segments form a notch along the filled path edge."""
     kfs = [
         ngl.PathKeyLine(to=(-0.1, -0.85, 0)),
         ngl.PathKeyLine(to=(0.2, -0.75, 0)),
@@ -100,6 +107,7 @@ def path_shape_6(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=320, height=320)
 def path_shape_7(cfg: ngl.SceneCfg):
+    """Check that alternating line-segment heights form a peak followed by a notch."""
     kfs = [
         ngl.PathKeyLine(to=(-0.2, -0.65, 0)),
         ngl.PathKeyLine(to=(0.0, -0.85, 0)),
@@ -111,6 +119,7 @@ def path_shape_7(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=320, height=320)
 def path_shape_8(cfg: ngl.SceneCfg):
+    """Check that alternating line-segment heights form a notch followed by a peak."""
     kfs = [
         ngl.PathKeyLine(to=(-0.2, -0.85, 0)),
         ngl.PathKeyLine(to=(0.0, -0.65, 0)),
@@ -122,6 +131,7 @@ def path_shape_8(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=320, height=320)
 def path_parabola(cfg: ngl.SceneCfg):
+    """Check that a quadratic curve and its straight closing segment enclose a filled parabola."""
     orig = (-0.4, -0.75, 0)
     keyframes = [
         ngl.PathKeyMove(to=orig),
@@ -135,6 +145,7 @@ def path_parabola(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=320, height=320)
 def path_flip_t(cfg: ngl.SceneCfg, x_base=-0.5, y_base=-0.5):
+    """Check that the closed polygon fills an inverted T shape."""
     keyframes = [
         ngl.PathKeyMove(to=(x_base + 1 / 8, y_base + 4 / 8, 0)),
         ngl.PathKeyLine(to=(x_base + 1 / 8, y_base + 3 / 8, 0)),
@@ -154,6 +165,7 @@ def path_flip_t(cfg: ngl.SceneCfg, x_base=-0.5, y_base=-0.5):
 @test_render()
 @ngl.scene(width=320, height=320)
 def path_pie_slice(cfg: ngl.SceneCfg):
+    """Check that a curved pie slice scales from its viewbox into the specified drawing box."""
     keyframes = [
         ngl.PathKeyMove(to=(0.3, 0.261727, 0)),
         ngl.PathKeyBezier3(control1=(0.35, 0.256288, 0), control2=(0.38, 0.253569, 0), to=(0.45, 0.253569, 0)),
@@ -190,6 +202,7 @@ def _get_overlap_shape1(clockwise):
 @test_render()
 @ngl.scene(width=320, height=320)
 def path_overlap_add(cfg: ngl.SceneCfg):
+    """Check that subpaths with matching winding fill their overlapping region."""
     keyframes = _get_overlap_shape0() + _get_overlap_shape1(clockwise=True)
     path = ngl.Path(keyframes)
     return ngl.DrawPath(path, viewbox=(0, 0, 10, 10))
@@ -198,6 +211,7 @@ def path_overlap_add(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=320, height=320)
 def path_overlap_xor(cfg: ngl.SceneCfg):
+    """Check that subpaths with opposing winding leave their overlapping region empty."""
     keyframes = _get_overlap_shape0() + _get_overlap_shape1(clockwise=False)
     path = ngl.Path(keyframes)
     return ngl.DrawPath(path, viewbox=(0, 0, 10, 10))
@@ -206,6 +220,7 @@ def path_overlap_xor(cfg: ngl.SceneCfg):
 @test_render(diff_threshold=0.003)
 @ngl.scene(width=320, height=320)
 def path_open_and_effects(cfg: ngl.SceneCfg):
+    """Check that an open cubic path renders with a pink outline, blur and orange glow."""
     keyframes = [
         ngl.PathKeyMove(to=(-0.7, 0.0, 0.0)),
         ngl.PathKeyBezier3(control1=(-0.2, -0.9, 0.0), control2=(0.2, 0.8, 0.0), to=(0.8, 0.0, 0.0)),
