@@ -239,10 +239,10 @@ _EXTERNAL_DEPS = dict(
         sha256="aae608dfe8213dfd05d909a57718ef82f30722c392344583d3f39050c7f29a80",
     ),
     glslang=dict(
-        version="16.6.0",
+        version="16.7.0",
         dst_file="glslang-@VERSION@.tar.gz",
         url="https://github.com/KhronosGroup/glslang/archive/refs/tags/@VERSION@.tar.gz",
-        sha256="9c09b901149c729df745057dafa815278aaa101b84d2b6e14f16a42de52f97f2",
+        sha256="68b6beb0d4575fdac61b0530a46a427993543124f751fd08954048b4bf6ec04e",
     ),
     pkgconf=dict(
         version="1.9.5",
