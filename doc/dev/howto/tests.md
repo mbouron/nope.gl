@@ -6,6 +6,33 @@ tests are located in the `tests` root directory (and referenced in
 that's what we rely on.
 
 
+## Test docstrings
+
+Use the [PEP 257](https://peps.python.org/pep-0257/) format for Python
+docstrings. In this suite, start the summary with `Check` and end it with a
+period. Describe the expected image for a render test or the observable
+behavior for an API test. A single line is usually enough.
+
+```python
+"""Check that the stroke stays inside the rectangle."""
+```
+
+When the setup matters, add a blank line and explain how to interpret the
+result.
+
+```python
+"""Check that paints and offscreen canvases preserve one texel per pixel.
+
+The top row should show four identical tiles. The bottom row shifts the
+pattern by whole texels. Outside the texture, the first two tiles discard
+samples and the last two repeat the edge texels.
+"""
+```
+
+For helpers, use an imperative verb such as `Return` or `Read`. Document
+conventions that callers need to know, such as the origin of pixel coordinates.
+
+
 ## Basic Usage
 
 Assuming nope.gl has been configured through the standard procedure (using

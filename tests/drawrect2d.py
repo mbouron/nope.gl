@@ -43,6 +43,7 @@ def _canvas(cfg: ngl.SceneCfg, *children, duration: float = 1.0):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_color_paint(cfg: ngl.SceneCfg):
+    """Check that a solid fill covers the entire canvas."""
     fill = ngl.ColorPaint(color=(0.8, 0.2, 0.2, 1.0))
     return _canvas(cfg, ngl.DrawRect2D(rect=(0, 0, W, H), fill=fill))
 
@@ -50,6 +51,7 @@ def drawrect2d_color_paint(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_gradient_paint(cfg: ngl.SceneCfg):
+    """Check that the gradient runs from blue on the left to orange on the right."""
     fill = ngl.GradientPaint(
         color0=(0.1, 0.3, 0.9),
         color1=(0.9, 0.5, 0.1),
@@ -62,6 +64,7 @@ def drawrect2d_gradient_paint(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_gradient_paint_diagonal(cfg: ngl.SceneCfg):
+    """Check that the gradient runs from the top left to the bottom right."""
     fill = ngl.GradientPaint(
         color0=(0.05, 0.1, 0.6),
         color1=(0.8, 0.3, 0.05),
@@ -74,6 +77,7 @@ def drawrect2d_gradient_paint_diagonal(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_gradient4_paint(cfg: ngl.SceneCfg):
+    """Check that the fill interpolates between the four corner colors."""
     fill = ngl.Gradient4Paint(
         color_tl=(1.0, 0.0, 0.0),
         color_tr=(0.0, 1.0, 0.0),
@@ -86,6 +90,7 @@ def drawrect2d_gradient4_paint(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_noise_paint(cfg: ngl.SceneCfg):
+    """Check that a fixed seed reproduces the four-octave Perlin noise pattern."""
     fill = ngl.NoisePaint(type="perlin", octaves=4, seed=42)
     return _canvas(cfg, ngl.DrawRect2D(rect=(0, 0, W, H), fill=fill))
 
@@ -93,6 +98,7 @@ def drawrect2d_noise_paint(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_stroke_inside_corner(cfg: ngl.SceneCfg):
+    """Check the inner corners when the inside stroke is wider than the corner radius."""
     fill = ngl.ColorPaint(color=(0.15, 0.4, 0.8, 1.0))
     stroke = ngl.Stroke2D(paint=ngl.ColorPaint(color=(1.0, 1.0, 1.0, 1.0)), width=10, alignment="inside")
     return _canvas(cfg, ngl.DrawRect2D(rect=(20, 20, W - 40, H - 40), fill=fill, stroke=stroke, corner_radius=(5, 5)))
@@ -101,6 +107,7 @@ def drawrect2d_stroke_inside_corner(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_stroke_center_corner(cfg: ngl.SceneCfg):
+    """Check the rounded corners when half the centered stroke width equals the corner radius."""
     fill = ngl.ColorPaint(color=(0.15, 0.4, 0.8, 1.0))
     stroke = ngl.Stroke2D(paint=ngl.ColorPaint(color=(1.0, 1.0, 0.0, 1.0)), width=10, alignment="center")
     return _canvas(cfg, ngl.DrawRect2D(rect=(20, 20, W - 40, H - 40), fill=fill, stroke=stroke, corner_radius=(5, 5)))
@@ -109,6 +116,7 @@ def drawrect2d_stroke_center_corner(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_stroke_outside_corner(cfg: ngl.SceneCfg):
+    """Check that the outside stroke follows the rounded corners without covering the fill."""
     fill = ngl.ColorPaint(color=(0.15, 0.4, 0.8, 1.0))
     stroke = ngl.Stroke2D(paint=ngl.ColorPaint(color=(1.0, 1.0, 1.0, 1.0)), width=10, alignment="outside")
     return _canvas(cfg, ngl.DrawRect2D(rect=(20, 20, W - 40, H - 40), fill=fill, stroke=stroke, corner_radius=(5, 5)))
@@ -117,6 +125,7 @@ def drawrect2d_stroke_outside_corner(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_stroke_inside(cfg: ngl.SceneCfg):
+    """Check that the stroke stays inside the rectangle."""
     fill = ngl.ColorPaint(color=(0.15, 0.4, 0.8, 1.0))
     stroke = ngl.Stroke2D(paint=ngl.ColorPaint(color=(1.0, 1.0, 1.0, 1.0)), width=10, alignment="inside")
     return _canvas(cfg, ngl.DrawRect2D(rect=(20, 20, W - 40, H - 40), fill=fill, stroke=stroke))
@@ -125,6 +134,7 @@ def drawrect2d_stroke_inside(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_stroke_center(cfg: ngl.SceneCfg):
+    """Check that the stroke extends equally inside and outside the rectangle."""
     fill = ngl.ColorPaint(color=(0.15, 0.4, 0.8, 1.0))
     stroke = ngl.Stroke2D(paint=ngl.ColorPaint(color=(1.0, 1.0, 0.0, 1.0)), width=10, alignment="center")
     return _canvas(cfg, ngl.DrawRect2D(rect=(20, 20, W - 40, H - 40), fill=fill, stroke=stroke))
@@ -133,6 +143,7 @@ def drawrect2d_stroke_center(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_stroke_outside(cfg: ngl.SceneCfg):
+    """Check that the stroke surrounds the rectangle without covering the fill."""
     fill = ngl.ColorPaint(color=(0.15, 0.4, 0.8, 1.0))
     stroke = ngl.Stroke2D(paint=ngl.ColorPaint(color=(1.0, 1.0, 1.0, 1.0)), width=10, alignment="outside")
     return _canvas(cfg, ngl.DrawRect2D(rect=(20, 20, W - 40, H - 40), fill=fill, stroke=stroke))
@@ -141,6 +152,7 @@ def drawrect2d_stroke_outside(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_stroke_gradient(cfg: ngl.SceneCfg):
+    """Check that the inside stroke follows a diagonal gradient around the dark fill."""
     fill = ngl.ColorPaint(color=(0.08, 0.08, 0.12, 1.0))
     stroke = ngl.Stroke2D(
         paint=ngl.GradientPaint(
@@ -158,6 +170,7 @@ def drawrect2d_stroke_gradient(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_stroke_gradient4(cfg: ngl.SceneCfg):
+    """Check that the centered stroke interpolates between the four corner colors."""
     fill = ngl.ColorPaint(color=(0.05, 0.05, 0.08, 1.0))
     stroke = ngl.Stroke2D(
         paint=ngl.Gradient4Paint(
@@ -175,6 +188,7 @@ def drawrect2d_stroke_gradient4(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_corner_radius(cfg: ngl.SceneCfg):
+    """Check that the fill rounds all four corners by the same radius."""
     fill = ngl.ColorPaint(color=(0.3, 0.75, 0.3, 1.0))
     return _canvas(cfg, ngl.DrawRect2D(rect=(20, 20, W - 40, H - 40), fill=fill, corner_radius=(30, 30)))
 
@@ -182,6 +196,7 @@ def drawrect2d_corner_radius(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_corner_radius_stroke(cfg: ngl.SceneCfg):
+    """Check that the inside stroke follows the rounded edges of the fill."""
     fill = ngl.ColorPaint(color=(0.2, 0.35, 0.75, 1.0))
     stroke = ngl.Stroke2D(paint=ngl.ColorPaint(color=(1.0, 1.0, 1.0, 1.0)), width=6, alignment="inside")
     return _canvas(
@@ -207,7 +222,7 @@ def _rect_from_center(
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_oval(cfg: ngl.SceneCfg):
-    """Full ellipse: corner_radius == (rect_w/2, rect_h/2)."""
+    """Check that corner radii equal to half the width and height produce an ellipse."""
     rect_w, rect_h = (W - 60) * 0.5, (H - 60)
     rx, ry = rect_w / 2.0, rect_h / 2.0
     return _canvas(
@@ -229,6 +244,7 @@ def drawrect2d_oval(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_opacity(cfg: ngl.SceneCfg):
+    """Check that the half-opaque blue rectangle blends with the red background."""
     bg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.8, 0.1, 0.1, 1.0)))
     fg = ngl.DrawRect2D(
         rect=(40, 40, W - 80, H - 80),
@@ -241,6 +257,7 @@ def drawrect2d_opacity(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_clip_rect(cfg: ngl.SceneCfg):
+    """Check that a rectangular clip reveals only the center of the gradient."""
     fill = ngl.GradientPaint(
         color0=(0.9, 0.1, 0.1),
         color1=(0.1, 0.1, 0.9),
@@ -260,6 +277,7 @@ def drawrect2d_clip_rect(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_clip_rounded(cfg: ngl.SceneCfg):
+    """Check that the gradient is clipped to a rectangle with rounded corners."""
     fill = ngl.GradientPaint(
         color0=(0.9, 0.1, 0.1),
         color1=(0.1, 0.1, 0.9),
@@ -280,6 +298,7 @@ def drawrect2d_clip_rounded(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_content_zoom(cfg: ngl.SceneCfg):
+    """Check that zooming magnifies the diagonal gradient within the fixed rectangle."""
     fill = ngl.GradientPaint(
         color0=(0.9, 0.1, 0.1),
         color1=(0.1, 0.9, 0.1),
@@ -292,6 +311,7 @@ def drawrect2d_content_zoom(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_content_translate(cfg: ngl.SceneCfg):
+    """Check that translating the fill shifts the horizontal gradient within the rectangle."""
     fill = ngl.GradientPaint(
         color0=(0.1, 0.1, 0.9),
         color1=(0.9, 0.9, 0.1),
@@ -304,6 +324,7 @@ def drawrect2d_content_translate(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_translate(cfg: ngl.SceneCfg):
+    """Check that translation moves the rectangle down and right by 32 pixels."""
     fill = ngl.ColorPaint(color=(0.9, 0.6, 0.1, 1.0))
     return _canvas(cfg, ngl.DrawRect2D(rect=(64, 64, 128, 128), fill=fill, translate=(32.0, 32.0)))
 
@@ -311,6 +332,7 @@ def drawrect2d_translate(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_scale(cfg: ngl.SceneCfg):
+    """Check that scaling halves both dimensions while keeping the rectangle centered."""
     fill = ngl.ColorPaint(color=(0.1, 0.75, 0.4, 1.0))
     return _canvas(cfg, ngl.DrawRect2D(rect=(64, 64, 128, 128), fill=fill, scale=(0.5, 0.5)))
 
@@ -318,6 +340,7 @@ def drawrect2d_scale(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_rotate(cfg: ngl.SceneCfg):
+    """Check that a 45-degree rotation turns the square into a centered diamond."""
     fill = ngl.ColorPaint(color=(0.75, 0.15, 0.65, 1.0))
     return _canvas(cfg, ngl.DrawRect2D(rect=(64, 64, 128, 128), fill=fill, rotation=45.0))
 
@@ -325,6 +348,7 @@ def drawrect2d_rotate(cfg: ngl.SceneCfg):
 @test_render(keyframes=4)
 @ngl.scene(width=W, height=H)
 def drawrect2d_animated_opacity(cfg: ngl.SceneCfg):
+    """Check that the fill fades in to full opacity and then dims."""
     fill = ngl.ColorPaint(color=(0.4, 0.5, 0.9, 1.0))
     opacity_anim = ngl.AnimatedFloat(
         [
@@ -340,6 +364,7 @@ def drawrect2d_animated_opacity(cfg: ngl.SceneCfg):
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def drawrect2d_animated_trs(cfg: ngl.SceneCfg):
+    """Check that the stroke follows the animated rectangle while its texture pans and zooms."""
     fill = ngl.TexturePaint(texture=_make_texture(), scaling="fill")
     stroke = ngl.Stroke2D(
         paint=ngl.ColorPaint(color=(1.0, 1.0, 1.0, 1.0)),
@@ -406,7 +431,7 @@ def drawrect2d_animated_trs(cfg: ngl.SceneCfg):
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def drawrect2d_animated_rect(cfg: ngl.SceneCfg):
-    """Rect and corner_radius driven by animated nodes."""
+    """Check that the outline follows changes to both the rectangle and its corner radii."""
     bg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.1, 0.1, 0.15, 1.0)))
     rect_anim = ngl.AnimatedVec4(
         [
@@ -435,6 +460,7 @@ def drawrect2d_animated_rect(cfg: ngl.SceneCfg):
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def drawrect2d_animated_content(cfg: ngl.SceneCfg):
+    """Check that the gradient pans and zooms within a stationary rectangle."""
     fill = ngl.GradientPaint(
         color0=(0.9, 0.1, 0.1),
         color1=(0.1, 0.1, 0.9),
@@ -478,6 +504,7 @@ def drawrect2d_animated_content(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_group(cfg: ngl.SceneCfg):
+    """Check that four colored tiles cover the canvas without gaps."""
     colors = [
         (0.9, 0.1, 0.1, 1.0),
         (0.1, 0.8, 0.1, 1.0),
@@ -496,6 +523,7 @@ def drawrect2d_group(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_blending_src_over(cfg: ngl.SceneCfg):
+    """Check that source-over blending shows the blue background through the orange fill."""
     bg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.2, 0.2, 0.8, 1.0)))
     fg = ngl.DrawRect2D(
         rect=(32, 32, W - 64, H - 64),
@@ -507,7 +535,7 @@ def drawrect2d_blending_src_over(cfg: ngl.SceneCfg):
 @test_render(tolerance=3, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def drawrect2d_texture_paint_none(cfg: ngl.SceneCfg):
-    """scaling=none: texture stretched to fill the rect (no aspect-ratio preservation)."""
+    """Check that disabling aspect ratio correction stretches the image to the whole rectangle."""
     fill = ngl.TexturePaint(texture=_make_texture(), scaling="none")
     return _canvas(cfg, ngl.DrawRect2D(rect=(0, 0, W, H), fill=fill))
 
@@ -515,7 +543,7 @@ def drawrect2d_texture_paint_none(cfg: ngl.SceneCfg):
 @test_render(tolerance=3, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def drawrect2d_texture_paint_fit(cfg: ngl.SceneCfg):
-    """scaling=fit: texture fits inside rect, pillarboxed (black bars left/right)."""
+    """Check that fit mode preserves the whole portrait image with black bars on both sides."""
     fill = ngl.TexturePaint(texture=_make_texture(), scaling="fit")
     return _canvas(cfg, ngl.DrawRect2D(rect=(0, 0, W, H), fill=fill))
 
@@ -523,7 +551,7 @@ def drawrect2d_texture_paint_fit(cfg: ngl.SceneCfg):
 @test_render(tolerance=3, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def drawrect2d_texture_paint_fill(cfg: ngl.SceneCfg):
-    """scaling=fill: texture fills rect, cropped top/bottom."""
+    """Check that fill mode crops the top and bottom of the portrait image."""
     fill = ngl.TexturePaint(texture=_make_texture(), scaling="fill")
     return _canvas(cfg, ngl.DrawRect2D(rect=(0, 0, W, H), fill=fill))
 
@@ -531,7 +559,7 @@ def drawrect2d_texture_paint_fill(cfg: ngl.SceneCfg):
 @test_render(tolerance=3)
 @ngl.scene(width=W, height=H)
 def drawrect2d_texture_paint_wrap_discard(cfg: ngl.SceneCfg):
-    """wrap=discard + content_translate: area outside texture UV [0,1] is discarded."""
+    """Check that discard mode hides samples outside the translated texture."""
     fill = ngl.TexturePaint(texture=_make_texture(), scaling="fit", wrap="discard")
     return _canvas(cfg, ngl.DrawRect2D(rect=(0, 0, W, H), fill=fill, content_translate=(0.2, 0.0)))
 
@@ -539,7 +567,7 @@ def drawrect2d_texture_paint_wrap_discard(cfg: ngl.SceneCfg):
 @test_render(tolerance=3, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def drawrect2d_texture_paint_fit_translate(cfg: ngl.SceneCfg):
-    """scaling=fit + content_translate: pan within the pillarbox bounds (clamped by fit mode)."""
+    """Check that panning the fitted image shifts the black bars while preserving the image width."""
     fill = ngl.TexturePaint(texture=_make_texture(), scaling="fit")
     return _canvas(cfg, ngl.DrawRect2D(rect=(0, 0, W, H), fill=fill, content_translate=(0.2, 0.0)))
 
@@ -547,7 +575,7 @@ def drawrect2d_texture_paint_fit_translate(cfg: ngl.SceneCfg):
 @test_render(tolerance=3, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def drawrect2d_texture_paint_fill_zoom(cfg: ngl.SceneCfg):
-    """scaling=fill + content_zoom: zoom into the already-cropped texture."""
+    """Check that zoom magnifies the cropped image in fill mode."""
     fill = ngl.TexturePaint(texture=_make_texture(), scaling="fill")
     return _canvas(cfg, ngl.DrawRect2D(rect=(0, 0, W, H), fill=fill, content_zoom=2.0))
 
@@ -555,7 +583,7 @@ def drawrect2d_texture_paint_fill_zoom(cfg: ngl.SceneCfg):
 @test_render(tolerance=3, diff_threshold=0.01)
 @ngl.scene(width=W, height=H)
 def drawrect2d_custom_checkerboard(cfg: ngl.SceneCfg):
-    """Checkerboard pattern driven by a tile_count uniform."""
+    """Check that the tile count uniform produces an eight-by-eight checkerboard."""
     fill = ngl.CustomPaint(
         glsl=textwrap.dedent("""
             vec4 main(const ngl_FragmentInput frag) {
@@ -578,7 +606,7 @@ def drawrect2d_custom_checkerboard(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_custom_radial_gradient(cfg: ngl.SceneCfg):
-    """Radial gradient driven by center, radius, and two color uniforms."""
+    """Check that the radial gradient blends from yellow at the center to blue at the given radius."""
     fill = ngl.CustomPaint(
         glsl=textwrap.dedent("""
             vec4 main(const ngl_FragmentInput frag) {
@@ -599,7 +627,7 @@ def drawrect2d_custom_radial_gradient(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_custom_wave(cfg: ngl.SceneCfg):
-    """Horizontal wave stripe pattern driven by frequency, amplitude, and colors."""
+    """Check that the wave uniforms shape the boundary between the two colors."""
     fill = ngl.CustomPaint(
         glsl=textwrap.dedent("""
             vec4 main(const ngl_FragmentInput frag) {
@@ -622,7 +650,7 @@ def drawrect2d_custom_wave(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_custom_vignette(cfg: ngl.SceneCfg):
-    """Vignette: uniform base color darkened towards edges by a strength uniform."""
+    """Check that the vignette darkens the edges while preserving the center color."""
     fill = ngl.CustomPaint(
         glsl=textwrap.dedent("""
             vec4 main(const ngl_FragmentInput frag) {
@@ -642,7 +670,7 @@ def drawrect2d_custom_vignette(cfg: ngl.SceneCfg):
 @test_render(tolerance=3)
 @ngl.scene(width=W, height=H)
 def drawrect2d_custom_texture(cfg: ngl.SceneCfg):
-    """CustomPaint sampling a texture resource."""
+    """Check that a custom paint samples the city image from its texture resource."""
     fill = ngl.CustomPaint(
         glsl="vec4 main(const ngl_FragmentInput frag) { return tex_sample(frag); }",
         resources={
@@ -655,7 +683,7 @@ def drawrect2d_custom_texture(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_custom_block(cfg: ngl.SceneCfg):
-    """CustomPaint reading colors from a Block (UBO)."""
+    """Check that a custom paint blends the two colors from its uniform block."""
     block = ngl.Block(
         fields=[
             ngl.UniformVec4(value=(0.9, 0.2, 0.1, 1.0), label="color_a"),
@@ -679,7 +707,7 @@ def drawrect2d_custom_block(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_custom_fill_and_stroke(cfg: ngl.SceneCfg):
-    """Two distinct CustomPaint nodes with their own resources, sharing the same header."""
+    """Check that paints sharing a shader header use independent fill and stroke uniforms."""
     header = "#ifndef SHARED_SHADE\n#define SHARED_SHADE\nvec4 shade(vec4 c, float k) { return vec4(c.rgb * k, c.a); }\n#endif\n"
     fill = ngl.CustomPaint(
         glsl=header + "vec4 main(const ngl_FragmentInput frag) { return shade(fill_color, fill_intensity); }",
@@ -706,7 +734,7 @@ def drawrect2d_custom_fill_and_stroke(cfg: ngl.SceneCfg):
 @test_render(tolerance=3)
 @ngl.scene(width=W, height=H)
 def drawrect2d_custom_shared_fill_and_stroke(cfg: ngl.SceneCfg):
-    """One CustomPaint node as both the fill and the stroke, with uniform, texture and block resources."""
+    """Check that the fill and stroke share one paint and its uniform, texture and block resources."""
     block = ngl.Block(
         fields=[ngl.UniformVec4(value=(0.2, 0.4, 1.0, 1.0), label="tint")],
         layout="std140",
@@ -731,7 +759,7 @@ def drawrect2d_custom_shared_fill_and_stroke(cfg: ngl.SceneCfg):
 @test_render(tolerance=3, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def drawrect2d_custom_mrt(cfg: ngl.SceneCfg):
-    """CustomPaint with multiple render targets writing to 2 color attachments."""
+    """Check that separate color attachments produce a red gradient above a blue gradient."""
     fill = ngl.CustomPaint(
         glsl=textwrap.dedent("""
             void main(const ngl_FragmentInput frag) {
@@ -757,7 +785,7 @@ def drawrect2d_custom_mrt(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_offscreen_canvas_target_size(cfg: ngl.SceneCfg):
-    """Fall back to the target size when there is no parent canvas."""
+    """Check that a parentless offscreen canvas inherits its texture dimensions."""
     cfg.duration = 1.0
     texture = ngl.Texture2D(width=W, height=H)
     offscreen = ngl.OffscreenCanvas2D(
@@ -775,7 +803,7 @@ def drawrect2d_offscreen_canvas_target_size(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_canvas_multiple_children(cfg: ngl.SceneCfg):
-    """Canvas2D with multiple DrawRect2D children drawn in order."""
+    """Check that later children cover earlier ones where the rectangles overlap."""
     r0 = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.2, 0.2, 0.8, 1.0)))
     r1 = ngl.DrawRect2D(rect=(32, 32, W - 64, H - 64), fill=ngl.ColorPaint(color=(0.9, 0.3, 0.1, 1.0)))
     r2 = ngl.DrawRect2D(rect=(64, 64, W - 128, H - 128), fill=ngl.ColorPaint(color=(0.1, 0.9, 0.3, 1.0)))
@@ -785,7 +813,7 @@ def drawrect2d_canvas_multiple_children(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_canvas_viewport_size(cfg: ngl.SceneCfg):
-    """Canvas2D with default (0, 0) dimensions uses viewport size."""
+    """Check that a canvas with default dimensions fills the viewport."""
     fill = ngl.ColorPaint(color=(0.7, 0.2, 0.5, 1.0))
     cfg.duration = 1.0
     return ngl.Canvas2D(children=[ngl.DrawRect2D(rect=(0, 0, W, H), fill=fill)])
@@ -794,7 +822,7 @@ def drawrect2d_canvas_viewport_size(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_group2d_translate(cfg: ngl.SceneCfg):
-    """Group2D translation applied to children."""
+    """Check that translating the group moves its child to the center of the canvas."""
     fill = ngl.ColorPaint(color=(0.9, 0.6, 0.1, 1.0))
     rect = ngl.DrawRect2D(rect=(0, 0, 128, 128), fill=fill)
     group = ngl.Group2D(children=[rect], translate=(64, 64))
@@ -804,7 +832,7 @@ def drawrect2d_group2d_translate(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_group2d_rotate(cfg: ngl.SceneCfg):
-    """Group2D rotation applied to children."""
+    """Check that the child rotates around the group anchor."""
     fill = ngl.ColorPaint(color=(0.75, 0.15, 0.65, 1.0))
     rect = ngl.DrawRect2D(rect=(64, 64, 128, 128), fill=fill)
     group = ngl.Group2D(children=[rect], rotation=45.0, anchor=(128, 128))
@@ -814,7 +842,7 @@ def drawrect2d_group2d_rotate(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_group2d_scale(cfg: ngl.SceneCfg):
-    """Group2D scale applied to children."""
+    """Check that the child shrinks toward the group anchor."""
     fill = ngl.ColorPaint(color=(0.1, 0.75, 0.4, 1.0))
     rect = ngl.DrawRect2D(rect=(64, 64, 128, 128), fill=fill)
     group = ngl.Group2D(children=[rect], scale=(0.5, 0.5), anchor=(128, 128))
@@ -824,7 +852,7 @@ def drawrect2d_group2d_scale(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_group2d_nested(cfg: ngl.SceneCfg):
-    """Nested Group2D: outer translate + inner scale."""
+    """Check that the inner group scales the child before the outer group translates it."""
     fill = ngl.ColorPaint(color=(0.3, 0.5, 0.9, 1.0))
     rect = ngl.DrawRect2D(rect=(0, 0, 64, 64), fill=fill)
     inner = ngl.Group2D(children=[rect], scale=(2.0, 2.0))
@@ -835,7 +863,7 @@ def drawrect2d_group2d_nested(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_group2d_multiple_children(cfg: ngl.SceneCfg):
-    """Group2D with multiple children, translated together."""
+    """Check that translating the group keeps its two children side by side."""
     r0 = ngl.DrawRect2D(rect=(0, 0, 64, 64), fill=ngl.ColorPaint(color=(0.9, 0.1, 0.1, 1.0)))
     r1 = ngl.DrawRect2D(rect=(64, 0, 64, 64), fill=ngl.ColorPaint(color=(0.1, 0.9, 0.1, 1.0)))
     group = ngl.Group2D(children=[r0, r1], translate=(64, 96))
@@ -845,7 +873,7 @@ def drawrect2d_group2d_multiple_children(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_group2d_opacity(cfg: ngl.SceneCfg):
-    """Group2D opacity cascades to children."""
+    """Check that the child inherits half opacity from its group."""
     bg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.8, 0.1, 0.1, 1.0)))
     fg = ngl.DrawRect2D(rect=(32, 32, W - 64, H - 64), fill=ngl.ColorPaint(color=(0.1, 0.1, 0.9, 1.0)))
     group = ngl.Group2D(children=[fg], opacity=0.5)
@@ -855,7 +883,7 @@ def drawrect2d_group2d_opacity(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_group2d_opacity_nested(cfg: ngl.SceneCfg):
-    """Nested Group2D opacity multiplies: 0.5 * 0.5 = 0.25."""
+    """Check that two nested groups at half opacity give the child quarter opacity."""
     bg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.8, 0.1, 0.1, 1.0)))
     fg = ngl.DrawRect2D(rect=(32, 32, W - 64, H - 64), fill=ngl.ColorPaint(color=(0.1, 0.1, 0.9, 1.0)))
     inner = ngl.Group2D(children=[fg], opacity=0.5)
@@ -866,7 +894,7 @@ def drawrect2d_group2d_opacity_nested(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_group2d_clip_rect(cfg: ngl.SceneCfg):
-    """Group2D clip_rect cascades to children (axis-aligned)."""
+    """Check that the group clips its child to an axis-aligned rectangle."""
     bg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.1, 0.1, 0.15, 1.0)))
     fg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.9, 0.5, 0.1, 1.0)))
     group = ngl.Group2D(children=[fg], clip_rect=(64, 64, 128, 128))
@@ -876,7 +904,7 @@ def drawrect2d_group2d_clip_rect(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_group2d_clip_rect_rotate(cfg: ngl.SceneCfg):
-    """Group2D clip_rect follows the group rotation (anti-aliased rotated clip edges)."""
+    """Check that the rectangular clip rotates with the group and keeps antialiased edges."""
     bg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.1, 0.1, 0.15, 1.0)))
     fg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.2, 0.7, 0.9, 1.0)))
     group = ngl.Group2D(children=[fg], clip_rect=(64, 64, 128, 128), rotation=30.0, anchor=(128, 128))
@@ -886,7 +914,7 @@ def drawrect2d_group2d_clip_rect_rotate(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_group2d_clip_rect_nested(cfg: ngl.SceneCfg):
-    """Nested Group2D clip_rects intersect."""
+    """Check that the child appears only inside the intersection of both group clips."""
     bg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.1, 0.1, 0.15, 1.0)))
     fg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.9, 0.3, 0.5, 1.0)))
     inner = ngl.Group2D(children=[fg], clip_rect=(96, 32, 128, 192))
@@ -897,7 +925,7 @@ def drawrect2d_group2d_clip_rect_nested(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_group2d_clip_rounded(cfg: ngl.SceneCfg):
-    """Group2D rounded clip_rect cascades to children (anti-aliased corners)."""
+    """Check that the group clips its child to a rectangle with antialiased rounded corners."""
     bg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.1, 0.1, 0.15, 1.0)))
     fg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.9, 0.5, 0.1, 1.0)))
     group = ngl.Group2D(children=[fg], clip_rect=(48, 48, 160, 160), clip_corner_radius=(48, 48))
@@ -907,7 +935,7 @@ def drawrect2d_group2d_clip_rounded(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=W, height=H)
 def drawrect2d_group2d_clip_rounded_rotate(cfg: ngl.SceneCfg):
-    """Rounded clip_rect follows the group rotation (rotated rounded corners, AA)."""
+    """Check that the rounded clip rotates with the group and keeps antialiased corners."""
     bg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.1, 0.1, 0.15, 1.0)))
     fg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.2, 0.7, 0.9, 1.0)))
     group = ngl.Group2D(
@@ -919,7 +947,7 @@ def drawrect2d_group2d_clip_rounded_rotate(cfg: ngl.SceneCfg):
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def drawrect2d_group2d_clip_animated(cfg: ngl.SceneCfg):
-    """Group2D clip_rect driven by an AnimatedVec4 (the clip grows over time)."""
+    """Check that the growing clip reveals more of the child at each keyframe."""
     bg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.1, 0.1, 0.15, 1.0)))
     fg = ngl.DrawRect2D(rect=(0, 0, W, H), fill=ngl.ColorPaint(color=(0.9, 0.5, 0.1, 1.0)))
     clip_anim = ngl.AnimatedVec4(
@@ -935,7 +963,7 @@ def drawrect2d_group2d_clip_animated(cfg: ngl.SceneCfg):
 @test_render(tolerance=3)
 @ngl.scene(width=W, height=H)
 def drawrect2d_canvas_as_texture(cfg: ngl.SceneCfg):
-    """Canvas2D rendered into a Texture2D, then displayed via TexturePaint."""
+    """Check that a texture paint reproduces the gradient drawn on its source canvas."""
     offscreen = ngl.Canvas2D(
         width=W,
         height=H,
@@ -959,6 +987,7 @@ def drawrect2d_canvas_as_texture(cfg: ngl.SceneCfg):
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def drawrect2d_fill_stroke_opacity(cfg: ngl.SceneCfg):
+    """Check that the fill and stroke retain distinct opacities over the moving gradient."""
     content_translate_anim = ngl.AnimatedVec2(
         [
             ngl.AnimKeyFrameVec2(0.0, (0.0, 0.0)),
@@ -996,7 +1025,7 @@ def _rect_with_margin(rect, margin):
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.003)
 @ngl.scene(width=W, height=H)
 def drawrect2d_content_orientation_fill(cfg: ngl.SceneCfg):
-    """Image with content_orientation=90 animated content_zoom and content_translate in fill scaling mode."""
+    """Check that correcting a 90-degree rotation matches the original image as it pans and zooms in fill mode."""
     margin = 5
 
     content_zoom_anim = ngl.AnimatedFloat(
@@ -1045,7 +1074,7 @@ def drawrect2d_content_orientation_fill(cfg: ngl.SceneCfg):
 @test_render(keyframes=4, tolerance=3, diff_threshold=0.005)
 @ngl.scene(width=W, height=H)
 def drawrect2d_content_orientation_fit(cfg: ngl.SceneCfg):
-    """Image with content_orientation=90 with animated scale and content_translate in fit scaling mode."""
+    """Check that correcting a 90-degree rotation matches the original image as it scales and pans in fit mode."""
     margin = 5
 
     scale_anim = ngl.AnimatedVec2(

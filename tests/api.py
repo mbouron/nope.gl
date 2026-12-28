@@ -182,7 +182,7 @@ def api_animation_keyframes_editing_order():
 
 
 def api_animation_keyframes_editing_live(width=16, height=16):
-    """Keyframes can be added, inserted and removed live."""
+    """Check that live keyframe edits update both evaluated opacity and rendered color."""
     kf0 = ngl.AnimKeyFrameFloat(0, 0)
     kf1 = ngl.AnimKeyFrameFloat(1, 1)
     opacity = ngl.AnimatedFloat([kf0, kf1])
@@ -243,7 +243,7 @@ def api_animation_keyframes_empty():
 
 
 def api_timerange_inverted(width=16, height=16):
-    """A timerange with start > end is empty."""
+    """Check that a time range stays inactive when its start exceeds its end."""
     black = (0, 0, 0, 255)
     red = (255, 0, 0, 255)
     white = (255, 255, 255, 255)
@@ -296,9 +296,10 @@ def api_timerange_inverted(width=16, height=16):
 
 
 def api_timerange_once_reentry(width=16, height=16):
-    """
-    Once ranges update their child after playback leaves the range and returns,
-    even if the child stayed prefetched.
+    """Check that reentering a single-render range draws its child again.
+
+    The child may stay prefetched or be released between visits. A nested
+    range uses its parent's render time to decide when to draw.
     """
     black = (0, 0, 0, 255)
     red = (255, 0, 0, 255)
@@ -907,7 +908,7 @@ def api_scene_files():
 
 
 def api_scene_live_edits(width=64, height=64):
-    """Nodes detached from the graph keep their resources until explicitly released"""
+    """Check that detached nodes retain their resources until explicitly released."""
     clock = itertools.count()
 
     rect1 = ngl.DrawRect2D(rect=(16, 16, 32, 32), fill=ngl.ColorPaint(color=(1.0, 0.0, 0.0, 1.0)))
@@ -2424,7 +2425,7 @@ def api_bounding_box(width=256, height=256):
 
 
 def api_2d_clip_layer_mask(width=64, height=64):
-    """Exercise the Clip2D, Layer2D and texture-backed Mask2D render paths."""
+    """Check pixel values after clipping, applying layer opacity and masking with a texture."""
 
     def render(root):
         capture_buffer = bytearray(width * height * 4)
@@ -2483,7 +2484,7 @@ def api_2d_clip_layer_mask(width=64, height=64):
 
 
 def api_2d_mask_children(width=64, height=64):
-    """A Mask2D masks with its mask children, edited live, or with a mask texture, not both."""
+    """Check that Mask2D tracks live mask children and rejects a simultaneous mask texture."""
     capture_buffer = bytearray(width * height * 4)
     ctx = ngl.Context()
     ret = ctx.configure(
@@ -2619,7 +2620,11 @@ def api_2d_effect_direct_passthrough(width=64, height=64):
 
 
 def api_2d_effect_direct_passthrough_formats(width=64, height=64):
-    """Direct passthrough handles float targets and preserves missing input channels."""
+    """Check that direct passthrough matches offscreen rendering across texture formats.
+
+    Sample channels absent from the target format and include a floating-point
+    target. The shader copies the sampled channel into red for comparison.
+    """
     capture_buffer = bytearray(width * height * 4)
     ctx = ngl.Context()
     config = ngl.Config(offscreen=True, width=width, height=height, backend=_backend, capture_buffer=capture_buffer)

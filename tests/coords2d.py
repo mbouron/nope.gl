@@ -19,10 +19,9 @@
 # under the License.
 #
 
-"""
-Test 2D coordinate conventions using tiles of 64x64 pixels aligned to pixel
-boundaries. One canvas unit equals one pixel, and pixel (x, y) is centered at
-(x + 0.5, y + 0.5).
+"""Check 2D coordinate conventions with pixel-aligned 64x64 tiles.
+
+One canvas unit equals one pixel, and pixel (x, y) is centered at (x + 0.5, y + 0.5).
 
 The small tiles make coordinate gradients change by about 4 color levels per
 pixel, so a half-pixel shift exceeds the comparison tolerance.
@@ -57,9 +56,11 @@ _CANVAS_PX = "vec4(frag.canvas_px / 256.0, 0.5 * (fract(frag.canvas_px.x) + frac
 @test_render()
 @ngl.scene(width=4 * T, height=2 * T)
 def coords2d_paint_inputs(cfg: ngl.SceneCfg):
-    """Coordinates exposed to paint shaders: rect_uv, rect_size, canvas_px, content_uv and the paint texture's.
+    """Check that paint shaders map rectangle, canvas and texture coordinates correctly.
 
-    Also checks that content transforms affect the fill coordinates but not the stroke coordinates.
+    The first row encodes rect_uv, rect_size and canvas_px as colors. The second
+    row shows content_uv and texture coordinates. In the last tile, content
+    transforms should move the fill while the stroke stays fixed.
     """
     cfg.duration = 1.0
 
@@ -125,7 +126,7 @@ def coords2d_paint_inputs(cfg: ngl.SceneCfg):
 
 
 def _pattern_texture() -> ngl.Texture2D:
-    """A texture where no two neighbouring texels are alike, to catch any shift or blend."""
+    """Give neighboring texels distinct colors so shifts and blends are visible."""
     data = array.array("B")
     for y in range(T):
         for x in range(T):
@@ -153,7 +154,12 @@ _TEX_COORD_AT_RECT_UV = textwrap.dedent("""\
 @test_render()
 @ngl.scene(width=4 * T, height=2 * T)
 def coords2d_paint_sampling(cfg: ngl.SceneCfg):
-    """Texel-for-pixel texture sampling through paints, offscreen canvases and content translates."""
+    """Check that paints and offscreen canvases preserve one texel per pixel.
+
+    The top row should show four identical tiles. The bottom row shifts the
+    pattern by whole texels. Outside the texture, the first two tiles discard
+    samples and the last two repeat the edge texels.
+    """
     cfg.duration = 1.0
 
     # Integer texel offsets, so that the shifted texture is still sampled at texel centers
@@ -211,10 +217,10 @@ def _effect(rect, expr: str) -> ngl.Effect2D:
 @test_render()
 @ngl.scene(width=4 * T, height=T)
 def coords2d_effect_inputs(cfg: ngl.SceneCfg):
-    """Coordinates exposed to effect shaders: rect_uv and canvas_px.
+    """Check that clipping an effect preserves its original rectangle coordinates.
 
-    The rect_uv case uses a rectangle partially outside the canvas: rect_uv must
-    remain relative to the full rectangle when the effect is clipped to the canvas.
+    The first tile encodes rect_uv relative to the full rectangle, including
+    the part outside the canvas. The remaining tiles encode canvas_px.
     """
     cfg.duration = 1.0
 
@@ -249,7 +255,7 @@ def _passthrough_effect(children, glsl: str, **kwargs) -> ngl.Effect2D:
 @test_render()
 @ngl.scene(width=4 * T, height=T)
 def coords2d_effect_sampling(cfg: ngl.SceneCfg):
-    """Texel-for-pixel input sampling through pass-through effects in each bounds mode.
+    """Check that passthrough effects preserve every texel in all bounds modes.
 
     The automatically computed and explicit rectangle bounds extend beyond the
     canvas. Cropping the input to the canvas must leave the tiles unchanged.
@@ -274,10 +280,10 @@ def coords2d_effect_sampling(cfg: ngl.SceneCfg):
 @test_render()
 @ngl.scene(width=4 * T, height=T)
 def coords2d_layers_sampling(cfg: ngl.SceneCfg):
-    """Texel-for-pixel input sampling through Layer2D and Mask2D.
+    """Check that layers and opaque masks preserve every texel.
 
-    The opaque masks are mask children covering the tile exactly, or a texture over
-    the children bounds or over a mask rect, and must leave the tiles unchanged.
+    The first tile uses a layer. The other tiles use mask children, a texture
+    over the children's bounds and a texture over an explicit mask rectangle.
     """
     cfg.duration = 1.0
 
