@@ -10,6 +10,9 @@ Versioning](https://semver.org/spec/v2.0.0.html) for `libnopegl`,
 
 ## [Unreleased]
 
+### Changed
+- `nau_player_get_volume()` can now be called from any thread
+
 ## [2026.12 / libnopegl 0.23.0 / libnopemedia 16.0.0 / libnopegpu 0.4.0 / libnopeaudio 0.2.0][2026.12] - 2026-12-17
 
 ### Added

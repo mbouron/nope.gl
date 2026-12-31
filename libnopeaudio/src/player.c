@@ -28,6 +28,7 @@
 
 #include "effect/effect.h"
 #include "export/export.h"
+#include "internal.h"
 #include "libnopeutil/memory.h"
 #include "libnopeutil/pthread_compat.h"
 #include "libnopeutil/time.h"
@@ -141,7 +142,7 @@ struct nau_player {
     struct nau_node *master;
     struct nau_track *tracks[MAX_TRACKS];
     uint32_t track_count;
-    float volume;
+    _Atomic uint32_t volume_bits;   /* copy of the master gain target for nau_player_get_volume() */
     int64_t duration;
     int looping;
     int64_t loop_start;
@@ -405,7 +406,7 @@ static void player_uninit(struct nau_player *p)
         p->lock_ready = false;
     }
     p->sample_rate = 0;
-    p->volume = 0.f;
+    atomic_store_explicit(&p->volume_bits, nau_float_bits(0.f), memory_order_relaxed);
 }
 
 struct nau_player *nau_player_create(void)
@@ -419,6 +420,7 @@ struct nau_player *nau_player_create(void)
     atomic_init(&p->skipped_frames, 0);
     atomic_init(&p->requests, 0);
     atomic_init(&p->errors, 0);
+    atomic_init(&p->volume_bits, nau_float_bits(0.f));
     return p;
 }
 
@@ -440,7 +442,7 @@ int nau_player_init(struct nau_player *p, const struct nau_player_config *config
     p->mode = config->mode;
     p->sample_rate = config->sample_rate ? config->sample_rate : 48000;
     p->period_ms = config->period_ms;
-    p->volume = 1.f;
+    atomic_store_explicit(&p->volume_bits, nau_float_bits(1.f), memory_order_relaxed);
 
     const struct nau_engine_config engine_config = {
         .sample_rate  = p->sample_rate,
@@ -1220,14 +1222,16 @@ int nau_player_set_volume(struct nau_player *p, float volume)
     pthread_mutex_lock(&p->lock);
     int ret = nau_gain_set(p->master, volume);
     if (ret == NAU_OK)
-        p->volume = volume;
+        atomic_store_explicit(&p->volume_bits, nau_float_bits(volume), memory_order_relaxed);
     pthread_mutex_unlock(&p->lock);
     return ret;
 }
 
 float nau_player_get_volume(const struct nau_player *p)
 {
-    return p && p->engine ? p->volume : 0.f;
+    if (!p || !p->engine)
+        return 0.f;
+    return nau_bits_float(atomic_load_explicit(&p->volume_bits, memory_order_relaxed));
 }
 
 int nau_player_start_rendering(struct nau_player *p)
