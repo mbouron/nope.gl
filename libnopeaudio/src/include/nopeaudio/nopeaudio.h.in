@@ -81,6 +81,9 @@ extern "C" {
  *   are published atomically and adopted at a render block boundary.
  *   Offline media reads can wait for decoding.
  *
+ * Initialize an object before sharing it with other threads. Wait for their
+ * calls to finish before destroying it.
+ *
  * Audio is interleaved 32-bit float, at the sample rate and channel count of
  * the engine. Positions and durations are expressed in frames (one sample per
  * channel) at that rate, times in nanoseconds. The parameters of the effects
@@ -361,10 +364,12 @@ NAU_API int nau_gain_init(struct nau_node *node, struct nau_engine *engine, floa
 /**
  * Set the gain of a gain node.
  *
- * Can be called from any thread. The node ramps to the new gain from its next
- * block, independently of nau_engine_commit(). When the transport resumes
- * rendering after a pause, wait or loop hold, the gain applies immediately
- * because the output starts from silence.
+ * The node ramps to the new gain from its next block, independently of
+ * nau_engine_commit(). When the transport resumes rendering after a pause,
+ * wait or loop hold, the gain applies immediately because the output starts
+ * from silence.
+ *
+ * Can be called from any thread.
  *
  * @param node  gain node
  * @param gain  linear gain (1 is unity), finite and >= 0
@@ -481,8 +486,8 @@ NAU_API int nau_fader_set_ramps(struct nau_node *node, const struct nau_ramp *ra
  * Effect types.
  *
  * Each effect exposes its parameters through nau_effect_get_info(). A parameter
- * has a target, set from any thread, and optional automation. It ramps towards
- * the target until the first automation ramp takes over.
+ * has a target set with nau_effect_set_param() and optional automation. It
+ * ramps towards the target until the first automation ramp takes over.
  *
  * Automation is evaluated every 16 frames relative to the node's origin, so
  * splitting render calls does not shift it. Effects keep their processing
@@ -574,10 +579,12 @@ NAU_API int nau_effect_init(struct nau_node *node, struct nau_engine *engine, en
 /**
  * Set the value of a parameter of an effect.
  *
- * Can be called from any thread. The effect ramps towards the target from
- * its next block, unless the parameter is stepped. As with nau_gain_set(),
- * resuming from silence applies the target immediately. Automation uses this
- * value until its first ramp.
+ * The effect ramps towards the target from its next block, unless the
+ * parameter is stepped. As with nau_gain_set(), resuming from silence
+ * applies the target immediately. Automation uses this value until its
+ * first ramp.
+ *
+ * Can be called from any thread.
  *
  * @param node      effect node
  * @param param     index of the parameter
@@ -877,7 +884,9 @@ struct nau_clock {
 };
 
 /**
- * Get the clock of the last rendered frames. Can be called from any thread.
+ * Get the clock of the last rendered frames.
+ *
+ * Can be called from any thread.
  *
  * @param transport transport to query
  * @param clock     pointer to the clock to set; only valid on success
@@ -1032,7 +1041,9 @@ NAU_API int nau_media_init_source(struct nau_media *media, struct nau_node *node
  * Set the media range to decode repeatedly for a project loop.
  *
  * Decoding the next pass ahead lets the transport wrap without requesting a
- * seek. Can be called from any thread after initialization.
+ * seek.
+ *
+ * Can be called from any thread.
  *
  * @param media initialized media to configure
  * @param start first media frame of the range
@@ -1050,8 +1061,10 @@ struct nau_media_stats {
 };
 
 /**
- * Get the statistics of a media. Can be called from any thread.
+ * Get the statistics of a media.
  * An uninitialized media has zero statistics.
+ *
+ * Can be called from any thread.
  */
 NAU_API void nau_media_get_stats(const struct nau_media *media, struct nau_media_stats *stats);
 
@@ -1566,6 +1579,8 @@ NAU_API int nau_player_stop(struct nau_player *player);
 
 /**
  * Tell whether the player is playing. See nau_transport_is_playing().
+ *
+ * Can be called from any thread.
  */
 NAU_API int nau_player_is_playing(const struct nau_player *player);
 
@@ -1578,6 +1593,8 @@ NAU_API int nau_player_seek(struct nau_player *player, int64_t frame);
 
 /**
  * Get the position of the player. See nau_transport_get_position().
+ *
+ * Can be called from any thread.
  */
 NAU_API int64_t nau_player_get_position(const struct nau_player *player);
 
@@ -1586,6 +1603,8 @@ NAU_API int64_t nau_player_get_position(const struct nau_player *player);
  * nau_transport_get_position_at().
  *
  * While rendering is stopped, return nau_player_get_position() instead.
+ *
+ * Can be called from any thread.
  *
  * @param player    player to query
  * @param time      time in nanoseconds, in the time base of nau_sink_now(),
@@ -1647,7 +1666,9 @@ NAU_API int nau_player_set_loop_hold(struct nau_player *player, int64_t frames);
 NAU_API int nau_player_set_volume(struct nau_player *player, float volume);
 
 /**
- * Get the master volume. Can be called from any thread after initialization.
+ * Get the master volume.
+ *
+ * Can be called from any thread.
  *
  * @return the target of the volume ramp (initially 1), or 0 before
  *         initialization
@@ -1725,8 +1746,10 @@ struct nau_player_stats {
 /**
  * Get the statistics of a player.
  *
- * Can be called from any thread without waiting for edits. If the tracks are
- * being edited, return their last collected statistics.
+ * If the tracks are being edited, return their last collected statistics
+ * without waiting for the edit to finish.
+ *
+ * Can be called from any thread.
  */
 NAU_API void nau_player_get_stats(const struct nau_player *player, struct nau_player_stats *stats);
 
