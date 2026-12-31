@@ -1264,11 +1264,15 @@ NAU_API struct nau_player *nau_player_create(void);
  * volume. Effects can run before or after both controls (see
  * nau_track_effect_placement).
  *
- * Player calls must be serialized, except nau_player_render() on the render
- * thread, nau_player_get_stats(), and the playback getters
- * (nau_player_is_playing(), nau_player_get_position(),
- * nau_player_get_position_at()). A video renderer can use these getters
- * while the player is being edited.
+ * Player calls must be serialized, except for nau_player_render() on the
+ * render thread and the getters listed below. A video renderer can call
+ * these getters while the player is being edited.
+ *
+ * - nau_player_is_playing()
+ * - nau_player_get_position()
+ * - nau_player_get_position_at()
+ * - nau_player_get_volume()
+ * - nau_player_get_stats()
  *
  * In NAU_PLAYER_OFFLINE mode, render calls must also be serialized with edits
  * and seeks, which position sources directly. Opening media, exporting and
@@ -1643,7 +1647,10 @@ NAU_API int nau_player_set_loop_hold(struct nau_player *player, int64_t frames);
 NAU_API int nau_player_set_volume(struct nau_player *player, float volume);
 
 /**
- * Get the master volume.
+ * Get the master volume. Can be called from any thread after initialization.
+ *
+ * @return the target of the volume ramp (initially 1), or 0 before
+ *         initialization
  */
 NAU_API float nau_player_get_volume(const struct nau_player *player);
 
